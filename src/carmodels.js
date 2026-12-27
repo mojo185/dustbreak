@@ -7,6 +7,7 @@ import { Rig, crewParts, BAR } from './crew.js';
 import { Dents, dentable, refine, slice, force } from './dents.js';
 import { HALF } from './world.js';
 import { TILE, CELLS } from './soil.js';
+import { depthFor } from './warm.js';
 import { clamp, lerp, smooth } from './noise.js';
 let FINE = true; // false = zelfde vorm met veel minder driehoeken, voor afstand en schaduw
 let LUG = false;
@@ -355,7 +356,7 @@ function bodyGeo(type, id, fine) {
   for (const [g, col, mat, bone] of crewParts((rigs[type] ??= new Rig(S.crew)), S.crew, fine)) put(tint(g, col), S.crew.bike && bone ? 'R' : 'C', mat, bone);
   FINE = true; const geo = mergeVertices(mergeGeometries(out), 1e-4); occlude(geo, (cache['v' + type] ??= voxels(geo))); return { S, geo: dentable(geo) };
 }
-const M4 = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), P1 = new THREE.Vector3(), S1 = new THREE.Vector3(), X = V(1, 0, 0), Z = V(0, 0, 1), X1 = V(0, 0, 0), Z1 = V(0, 0, 0), shadowMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+const M4 = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), P1 = new THREE.Vector3(), S1 = new THREE.Vector3(), X = V(1, 0, 0), Z = V(0, 0, 1), X1 = V(0, 0, 0), Z1 = V(0, 0, 0), shadowMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), shadowMats = shadowMat.clone(); // de tweede voor alle wielen samen: een gedeeld materiaal wisselt elk beeld van shader
 // Alleen in de schaduwkaart tekenen: buiten die ronde staat het aantal driehoeken op nul.
 function caster(o, g) { const n = new THREE.BufferGeometry(); for (const k of ['position', 'aRig', 'aPart', 'aDent']) if (g.attributes[k]) n.setAttribute(k, g.attributes[k]); n.setIndex(g.index); n.setDrawRange(0, 0); n.boundingSphere = g.boundingSphere; o.geometry = n; o.castShadow = true; o.onBeforeShadow = () => n.setDrawRange(0, Infinity); o.onAfterShadow = () => n.setDrawRange(0, 0); return o; }
 // Veerpoot: schroefveer om een demper, lengte 1 langs z
@@ -369,7 +370,7 @@ export class Fleet {
     const rub = carMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.1 }, { key: 'rubber', instanced: true }); this.w = [cache.wh ??= mergeVertices(wheel(true), 1e-4), cache.wl ??= mergeVertices(wheel(false), 1e-4)].map((g, i) => { g = g.clone(); const a = new THREE.InstancedBufferAttribute(new Float32Array(N * 36), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aDirt', a); const o = mk(g, N * 9, rub, !i); o.dirt = a; return o; });
     this.arms = mk(cache.arm ??= clean(new THREE.CylinderGeometry(1, 1.2, 1, 6, 1, true).rotateX(Math.PI / 2)), N * 8, new THREE.MeshStandardMaterial({ metalness: 0.4, roughness: 0.5 }), false); this.arms.setColorAt(0, new THREE.Color()); this.c = [new THREE.Color(0x3a3531), new THREE.Color(0xc78a12)];
     this.coils = mk(cache.coil ??= coil(), N * 4, new THREE.MeshStandardMaterial({ color: 0xc78a12, metalness: 0.2, roughness: 0.45 }), false); this.arms.castShadow = true; this.cine = false; // cine = van dichtbij gefilmd, dus eerder de fijne vorm
-    this.ws = caster(mk(this.w[1].geometry, N * 5, shadowMat, false), this.w[1].geometry); // schaduw van de wielen
+    this.ws = caster(mk(this.w[1].geometry, N * 5, shadowMats, false), this.w[1].geometry); // schaduw van de wielen
     this.pan = mk(cache.pan ??= new THREE.BoxGeometry(1, 1, 1), 180, new THREE.MeshStandardMaterial({ metalness: 0.3, roughness: 0.5 }), false); this.pan.setColorAt(0, new THREE.Color());
     // zachte schaduw onder de auto, ook waar geen zon komt
     // een netje dat de hoogte van de grond volgt, met donkere plekken waar de banden staan
@@ -379,6 +380,7 @@ export class Fleet {
     this.blob = mk(cache.blob ??= new THREE.PlaneGeometry(1, 1, 6, 10).rotateX(-Math.PI / 2), N, bm, false); this.blob.renderOrder = 2;
     this.views = cars.map((c) => new CarView(c, scene, q, this)); this.scene = scene;
   }
+  spare() { return this.views.flatMap((v) => v.parts.filter(Boolean).map((p) => [p.geo, v.partMat])); } // onderdelen die er nog aan zitten, zie warm.js
   wheel(lo, m, v, burnt) { const o = this.w[lo]; if (o.count >= o.instanceMatrix.count) return; o.setMatrixAt(o.count, m); o.dirt.setXYZW(o.count, v.mud * (1 - 0.8 * v.soak), v.wet.value, burnt, v.dust); o.count++; }
   panel(o, q) { const p = this.pan; if (p.count >= 180) return; p.setMatrixAt(p.count, M4.compose(o.p, q, o.s)); p.setColorAt(p.count++, o.col); }
   arm(m, k) { const o = k === 2 ? this.coils : this.arms; if (o.count >= o.instanceMatrix.count) return; if (k === 2) return void o.setMatrixAt(o.count++, m); o.setMatrixAt(o.count, m); o.setColorAt(o.count++, this.c[k]); }
@@ -449,9 +451,9 @@ export class CarView {
   lose(id, push = 1) {
     this.dents.settle(); const g = this.parts[id - 1]; if (!g || this.gone[id]) return false; this.gone[id] = 1; const at = this.pose.value[id].clone(); this.pose.value[id].makeScale(0, 0, 0); this.swing[id].on = false; let geo = g.geo;
     if (this.dents.used) { // het onderdeel houdt zijn deuken
-      const H = this.hi.geometry.attributes, d = new Float32Array(g.map.length * 4), n = new Float32Array(g.map.length * 3); g.map.forEach((v, i) => { for (let q = 0; q < 4; q++) d[i * 4 + q] = H.aDent.array[v * 4 + q]; for (let q = 0; q < 3; q++) n[i * 3 + q] = H.normal.array[v * 3 + q]; });
+      const H = this.hi.geometry.attributes, d = new Float32Array(g.map.length * 4), n = new Float32Array(g.map.length * 3); const D = H.aDent.array, N = H.normal.array, M = g.map; for (let i = 0, k = M.length; i < k; i++) { const v = M[i], a = i * 4, b = v * 4, c = i * 3, e = v * 3; d[a] = D[b]; d[a + 1] = D[b + 1]; d[a + 2] = D[b + 2]; d[a + 3] = D[b + 3]; n[c] = N[e]; n[c + 1] = N[e + 1]; n[c + 2] = N[e + 2]; }
       geo = new THREE.BufferGeometry(); for (const k of Object.keys(g.geo.attributes)) geo.setAttribute(k, g.geo.attributes[k]); geo.setIndex(g.geo.index); geo.boundingBox = g.bb; geo.setAttribute('aDent', new THREE.BufferAttribute(d, 4)); geo.setAttribute('normal', new THREE.BufferAttribute(n, 3)); }
-    const mesh = new THREE.Mesh(geo, this.partMat); mesh.receiveShadow = true; mesh.castShadow = false; this.scene.add(mesh);
+    const mesh = new THREE.Mesh(geo, this.partMat); mesh.receiveShadow = true; mesh.castShadow = false; depthFor(mesh); this.scene.add(mesh);
     const out = P1.copy(g.c).applyMatrix4(at).applyQuaternion(this.root.quaternion).clone(), o = this.add(out.clone().add(this.root.position), g.r + 0.03, { part: g, mesh, hot: push > 0.8 && Math.random() < 0.6 }, push); if (!o) { mesh.removeFromParent(); return true; } out.normalize(); for (const [k, q] of [[0, out.x], [1, Math.max(0.2, out.y)], [2, out.z]]) o.v[k] += q * 5 * push; return true;
   }
   shards(n, x, y, z, rock) { const R = Math.random; for (let i = 0; i < n; i++) { const s = rock ? 0.06 + R() * R() * 0.32 : 0.05 + R() * 0.22; this.add(V(x + (R() - 0.5), y + R() * 0.4, z + (R() - 0.5)), s * 0.4, { panel: true, s: rock ? V(s, s * 0.7, s * 0.9) : V(s * 1.6, 0.025, s), col: new THREE.Color(rock ? (R() < 0.5 ? 0x7a4426 : 0x9b6a45) : R() < 0.55 ? PAL[this.car.look][i & 1] : 0x1a1816), life: 3 + R() * 4 }, rock ? 0.8 : 1.15); } }

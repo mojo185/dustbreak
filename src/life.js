@@ -151,7 +151,7 @@ export class Life {
       const b = this.boulders[i]; if (!b) continue; if (b.wait > 0 && (b.wait -= dt) <= 0) this.push(b, b.zone, this.rr()); if (!b.on) continue; if (!b.still) { this.roll(b, dt); if (b.still) { this.crumble(b); continue; } }
       for (const c of race.cars) this.bump(c, b);
     }
-    for (const c of race.cars) { const sp = Math.abs(c.speed); if (sp < 3 && !c.wrecked) continue; const { p, f, spec: s } = c; for (const o of this.things) { if (o.broken) continue; const dx = o.x - p[0], dz = o.z - p[2], m = 4 + (o.kind === 'poort' ? o.rad : 2); if (dx * dx + dz * dz > m * m || Math.abs(p[1] - o.y) > 2.6) continue; if (this.touches(o, p, f, s.box)) this.smash(o, c); } }
+    for (const c of race.cars) { const sp = Math.abs(c.speed); if (sp < 3 && !c.wrecked) continue; const { p, f, spec: s } = c, L = this.things, x = p[0], z = p[2]; for (let i = 0; i < L.length; i++) { const o = L[i]; if (o.broken) continue; const dx = o.x - x, dz = o.z - z, m = 4 + (o.kind === 'poort' ? o.rad : 2); if (dx * dx + dz * dz > m * m || Math.abs(p[1] - o.y) > 2.6) continue; if (this.touches(o, p, f, s.box)) this.smash(o, c); } }
     this.settle(dt);
   }
   settle(dt) { // losse stukken laten vallen
