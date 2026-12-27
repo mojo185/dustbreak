@@ -475,8 +475,8 @@ export function carMaterial(opts, { dirt, wet, rinse, wh, liv, pose, bones, key,
     float dcl = max(max(film,dm),uDirt.z); newR = mix(mix(newR, 0.85, max(film,uDirt.z)), mix(0.92,0.46,wetK), dm); newM *= 1.0-dcl; wetness = 1.0; newR *= 1.0-0.45*uRain*(1.0-uSnow); // nat van de regen
     ${instanced ? '' : 'if (uRinse.x > 0.004) { float sil = uRinse.x*(1.0-dm)*min(1.0,uDirt.x*2.5)*(1.0-lampK); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20,0.115,0.066)*mix(vec3(1.0),uDust,0.7), sil*(1.0-uSnow)*(0.22+0.55*rill*(0.5+a2.b))); newR *= 1.0-0.4*uRinse.x*(1.0-dm); }'} // dun bruin water over de lak`,
     normal: bump ? /* glsl */ `if (thick > -0.05 && uDirt.x > 0.02) { // modder ligt zichtbaar dik op de lak
-      float hM = smoothstep(-0.02,0.35,thick)*0.030 + a2.b*dm*0.022; vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition), R1 = cross(sY,normal), R2 = cross(normal,sX); float dt0 = dot(sX,R1);
-      vec3 gr = sign(dt0)*(clamp(dFdx(hM),-0.02,0.02)*R1+clamp(dFdy(hM),-0.02,0.02)*R2); normal = normalize(abs(dt0)*normal-gr); }` : '',
+      float hM = smoothstep(-0.05,0.40,thick)*0.030 + a2.b*dm*0.022; vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition), R1 = cross(sY,normal), R2 = cross(normal,sX); float dt0 = dot(sX,R1);
+      vec3 gr = sign(dt0)*(clamp(dFdx(hM),-0.009,0.009)*R1+clamp(dFdy(hM),-0.009,0.009)*R2); normal = normalize(abs(dt0)*normal-gr); }` : '',
     metal: 'float metalnessFactor = newM;', shine: vertexMat ? `if (uMirror.w > 0.5 && newR < 0.5) { // rotsen, wagens en vuur in de lak
       vec3 rV = normalize(vWP-cameraPosition), rR = reflect(rV, inverseTransformDirection(normal, viewMatrix)); if (distance(vWP,cameraPosition) < 45.0) { vec4 mi = mirror(vWP+rR*0.35, rR); mi.a *= 1.0-smoothstep(0.2,0.5,newR);
       radiance = mix(radiance, mi.rgb, mi.a);
