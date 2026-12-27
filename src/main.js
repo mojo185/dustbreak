@@ -48,11 +48,13 @@ function newRace() {
   for (let i = 0; i < 90; i++) for (const c of race.cars) c.step(1 / 120); for (const c of race.cars) c.events.length = 0; slow = 1; crashT = 0; lensMud = 0; count = 9; lapStart = 0; lastLap = -1; sat = 1; cam.yaw = Math.atan2(race.player.f[0], race.player.f[2]); cam.snap = true;
 }
 function setState(s) {
-  state = s; $('menu').hidden = s !== 'menu'; $('hud').hidden = !(s === 'race' || s === 'pause' || s === 'done'); $('panel').hidden = !(s === 'pause' || s === 'done'); $('touch').hidden = !(s === 'race' && (input.touch || mobile)); document.body.classList.toggle('touch', input.touch || mobile); document.body.classList.toggle('race', s === 'race');
+  state = s; const over = s === 'done'; $('preset').hidden = over; $('pagain').hidden = over; $('menu').hidden = s !== 'menu'; $('hud').hidden = !(s === 'race' || s === 'pause' || s === 'done'); $('panel').hidden = !(s === 'pause' || s === 'done'); $('touch').hidden = !(s === 'race' && (input.touch || mobile)); document.body.classList.toggle('touch', input.touch || mobile); document.body.classList.toggle('race', s === 'race');
   if (s === 'race' && (mobile || input.touch)) input.last = 'touch';
 }
 function start() { sound.start(); if (race.time > -4 || race.player.type !== type) newRace(); race.time = -3.6; menuT = 0; cam.snap = true; setState('race'); if (mobile && !TEST) { const d = document.documentElement; d.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } }
-function pause() { if (state === 'race') { setState('pause'); $('ptitle').textContent = 'Pauze'; $('plist').innerHTML = ''; $('pnote').textContent = ''; $('pgo').textContent = 'Verder'; } else if (state === 'pause') { sound.start(); setState('race'); } }
+const canReset = () => race.time > 0 && !race.player.wrecked && !race.player.finished;
+function reset() { if (canReset()) { race.respawn(race.player); say('Terug op de baan', 0.9); } }
+function pause() { if (state === 'race') { setState('pause'); $('ptitle').textContent = 'Pauze'; $('plist').replaceChildren(); $('preset').disabled = !canReset(); $('pnote').textContent = ''; $('pgo').textContent = 'Verder'; } else if (state === 'pause') { sound.start(); setState('race'); } }
 const fmt = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60); return `${m}:${(t - m * 60).toFixed(1).padStart(4, '0')}`; };
 function results() {
   setState('done'); const p = race.player; $('ptitle').textContent = p.pos === 1 ? 'Gewonnen' : `Plaats ${p.pos}`; $('plist').replaceChildren(...race.order.map((c, i) => { const li = document.createElement('li'); li.className = c.isPlayer ? 'me' : ''; for (const [tg, tx] of [['i', i + 1], ['span', `${c.name}, ${c.spec.kind.toLowerCase()}`], ['span', c.finished ? fmt(c.finished) : 'onderweg']]) { const e = document.createElement(tg); e.textContent = tx; li.append(e); } return li; })); $('pnote').textContent = bestLap ? `Snelste ronde: ${fmt(bestLap)}` : ''; $('pgo').textContent = 'Nog een race';
@@ -61,10 +63,15 @@ function ui() {
   const draw = () => { $('cars').replaceChildren(...Object.entries(SPECS).map(([k, s]) => { const b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'); n.textContent = s.name; t.textContent = s.kind; b.append(n, t); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === type); b.onclick = () => { if (type === k) return; type = k; store.set('car', k); newRace(); draw(); $('cars').querySelector('[aria-checked=true]').focus(); }; return b; })); $('desc').textContent = SPECS[type].desc; }; draw();
   $('qual').textContent = `Beeldkwaliteit: ${q.label}`; $('qual').onclick = () => { const n = Object.keys(QUAL); store.set('q', n[(n.indexOf(qName) + 1) % 3]); location.reload(); };
   $('fpsb').onclick = showFps; if (store.get('fps')) showFps();
-  $('start').onclick = start; $('pause').onclick = pause; $('pgo').onclick = () => (state === 'pause' ? pause() : (newRace(), start())); $('pmenu').onclick = () => { newRace(); setState('menu'); };
+  // focus loslaten en toetsen wissen, anders drukt de spatiebalk (handrem) of Enter dezelfde knop nog eens in
+  const on = (id, f) => { $(id).onclick = () => { $(id).blur(); f(); input.pressed.clear(); }; }, again = () => { newRace(); start(); };
+  on('start', start); on('pause', pause); on('reset', reset); on('pgo', () => (state === 'pause' ? pause() : again())); on('pagain', again); on('preset', () => { pause(); reset(); }); on('pmenu', () => { newRace(); setState('menu'); }); on('pfps', showFps);
+  sound.muted = !!store.get('stil'); const snd = document.querySelectorAll('.snd'); for (const b of snd) b.onclick = () => { b.blur(); mute(); input.pressed.clear(); }; soundLabel();
   addEventListener('resize', resize); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state === 'race') pause(); sound.ctx?.suspend(); } else sound.ctx?.resume(); });
 }
-function showFps() { $('fps').hidden = !$('fps').hidden; store.set('fps', $('fps').hidden ? '' : '1'); }
+function soundLabel() { for (const b of document.querySelectorAll('.snd')) b.textContent = `Geluid: ${sound.muted ? 'uit' : 'aan'}`; }
+function mute() { sound.mute(!sound.muted); store.set('stil', sound.muted ? '1' : ''); soundLabel(); }
+function showFps() { $('fps').hidden = !$('fps').hidden; store.set('fps', $('fps').hidden ? '' : '1'); for (const b of ['fpsb', 'pfps']) $(b).textContent = $('fps').hidden ? 'Toon fps' : 'Verberg fps'; }
 function resize() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, Math.sqrt((q.mp * 1e6) / (w * h))) * scale; renderer.setPixelRatio(1); renderer.setSize(w * pr, h * pr, false); post.size(w * pr, h * pr); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 function drawMap() { const c = document.createElement('canvas'); c.width = c.height = 220; const x = c.getContext('2d'), m = (v) => (v / SIZE + 0.5) * 240 - 10; x.lineJoin = 'round'; for (const [w, col] of [[9, '#150b06aa'], [4, '#f2e4c8']]) for (const R of [world.branch, world.main]) { x.strokeStyle = col; x.lineWidth = w * (R === world.main ? 1 : 0.7); x.beginPath(); for (let i = 0; i < R.n; i += 3) x[i ? 'lineTo' : 'moveTo'](m(R.x[i]), m(R.z[i])); if (R.closed) x.closePath(); x.stroke(); } mapBg = c; }
 const mapXY = (x, z) => [(x / SIZE + 0.5) * 240 - 10, (z / SIZE + 0.5) * 240 - 10];
@@ -120,10 +127,10 @@ function hud(dt) {
 }
 
 function update(dt) {
-  if (input.hit('KeyP') || input.hit('Escape')) pause(); if (input.hit('KeyC')) { camMode = (camMode + 1) % 3; cam.snap = true; } if (input.hit('KeyF')) showFps(); if (input.hit('KeyM')) sound.mute(!sound.muted); if (input.hit('Enter')) { if (state === 'menu') start(); else if (state === 'done') { newRace(); start(); } else if (state === 'pause') pause(); }
+  if (input.hit('KeyP') || input.hit('Escape')) pause(); if (input.hit('KeyC')) { camMode = (camMode + 1) % 3; cam.snap = true; } if (input.hit('KeyF')) showFps(); if (input.hit('KeyM')) mute(); if (input.hit('Enter')) { if (state === 'menu') start(); else if (state === 'done') { newRace(); start(); } else if (state === 'pause') pause(); }
   if (state === 'pause') { sound.update(race, camera, dt, 1, false); return 0; }
   slow += ((crashT > 0.55 ? 0.26 : 1) - slow) * (1 - Math.exp(-dt * 9)); const sd = dt * slow, p = race.player; U.uTime.value += sd;
-  if (state !== 'menu') { if (!p.finished && !race.demo) input.read(p.input, dt); if (input.hit('KeyR') && race.time > 0 && !p.wrecked && !p.finished) race.respawn(p); const n = Math.max(1, Math.ceil(sd / (1 / 100))); for (let i = 0; i < n; i++) race.step(sd / n); spray(sd); tracks.update(world); hud(dt); }
+  if (state !== 'menu') { if (!p.finished && !race.demo) input.read(p.input, dt); if (input.hit('KeyR')) reset(); const n = Math.max(1, Math.ceil(sd / (1 / 100))); for (let i = 0; i < n; i++) race.step(sd / n); spray(sd); tracks.update(world); hud(dt); }
   else if (Math.random() < dt * 5) { const a = Math.random() * 6.28; parts.add(DUST, p.p[0] + Math.cos(a) * 9, p.p[1] - 0.3, p.p[2] + Math.sin(a) * 9, -1.5, 0.3, 0.6, 5, 1.2, 4.5); }
   lensMud = Math.max(0, lensMud - dt * 0.11); if (state === 'race') { const m = p.inMud * smooth(10, 26, Math.abs(p.speed)); lensMud = Math.min(0.42, lensMud + m * dt * 0.3); for (const o of race.cars) if (o !== p && o.inMud > 0.4 && o.speed > 12) { const dx = o.p[0] - p.p[0], dz = o.p[2] - p.p[2], fw = dx * p.f[0] + dz * p.f[2]; if (fw > 2 && fw < 13 && Math.abs(dx * p.x[0] + dz * p.x[2]) < 3) lensMud = Math.min(0.5, lensMud + dt * 0.4); } }
   flash *= Math.exp(-dt * 7); sat += ((crashT > 0.5 ? 0.66 : 0.94) - sat) * (1 - Math.exp(-dt * 6)); return sd;

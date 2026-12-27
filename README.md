@@ -12,7 +12,9 @@ Lokaal: `npm start` en open http://localhost:8080.
 | Gas / rem | omhoog / omlaag | RT / LT | gas gaat vanzelf, knop Rem |
 | Boost | Shift | A | knop Boost |
 | Handrem | spatie | B of RB | |
-| Camera, herstart, pauze, geluid, fps | C, R, P, M, F | Start | pauzeknop |
+| Terug op de baan | R | | knop Reset |
+| Menu (verder, herstarten, hoofdmenu) | P of Esc | Start | knop Menu |
+| Camera, geluid, fps | C, M, F | | in het menu (geluid, fps) |
 
 Boost verhit de motor. Bij een volle balk ontploft hij. Modder en sprongen koelen af.
 
