@@ -49,7 +49,7 @@ function newRace() {
   for (let i = 0; i < 90; i++) for (const c of race.cars) c.step(1 / 120); for (const c of race.cars) c.events.length = 0; slow = 1; crashT = 0; lensMud = 0; count = 9; lapStart = 0; lastLap = -1; sat = 1; cam.yaw = Math.atan2(race.player.f[0], race.player.f[2]); cam.snap = true;
 }
 function setState(s) {
-  state = s; const over = s === 'done'; $('preset').hidden = over; $('pagain').hidden = over; $('menu').hidden = s !== 'menu'; $('hud').hidden = !(s === 'race' || s === 'pause' || s === 'done'); $('panel').hidden = !(s === 'pause' || s === 'done'); $('touch').hidden = !(s === 'race' && (input.touch || mobile)); document.body.classList.toggle('touch', input.touch || mobile); document.body.classList.toggle('race', s === 'race');
+  state = s; const over = s === 'done'; $('preset').hidden = over; document.querySelector('#panel .vol').hidden = over; $('pagain').hidden = over; $('menu').hidden = s !== 'menu'; $('hud').hidden = !(s === 'race' || s === 'pause' || s === 'done'); $('panel').hidden = !(s === 'pause' || s === 'done'); $('touch').hidden = !(s === 'race' && (input.touch || mobile)); document.body.classList.toggle('touch', input.touch || mobile); document.body.classList.toggle('race', s === 'race');
   if (s === 'race' && (mobile || input.touch)) input.last = 'touch';
 }
 function start() { sound.unlock(); if (race.time > -4 || race.player.type !== type) newRace(); race.time = -3.6; menuT = 0; cam.snap = true; setState('race'); if (mobile && !TEST) { const d = document.documentElement; d.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } }
