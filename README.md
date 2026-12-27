@@ -39,6 +39,7 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/driver.js`: het brein van de tegenstanders. Per rijder staan karakter en vaardigheden in `DRIVERS`: tempo, agressie, foutgevoeligheid, routevoorkeur, verdedigen en wrok
 - `src/shading.js`, `src/post.js`, `src/effects.js`: licht, materialen, nabewerking, stof en modder. Stof, rook en vuur worden apart op halve resolutie getekend, zodat dikke wolken betaalbaar blijven
 - `src/landscape.js`, `src/carmodels.js`: decor en voertuigen
+- `src/dents.js`: schade aan het plaatwerk. Elke klap drukt de vorm rond de geraakte plek in en deuken stapelen zich op; onderdelen raken los, gaan klapperen en vallen eraf. Alleen beeld, de botsingen zelf rekenen met de vaste vorm
 - `src/crew.js`: de bestuurders. Een pop met botten die meebeweegt met sturen, klappen en sprongen; de vorm zit in die van de auto, dus dat kost geen extra tekenopdracht
 - `src/intro.js`: de filmische start in drie shots. Overslaan met een tik, spatie of Enter; `Herstart race` slaat hem altijd over
 - `src/culling.js`, `src/pvs.js`: overslaan wat achter wanden, buiten beeld of te ver weg is. Draai `node tools/build-pvs.mjs` na elke wijziging aan `src/world.js` of `src/tracks.js`

@@ -153,7 +153,7 @@ function spray(dt) {
     if (c.boosting) for (let i = 0; i < 2; i++) if (Math.random() < dt * 60) { const e = fleet.views[id].exhaust, w = v3.set(...e).applyQuaternion(fleet.views[id].root.quaternion).add(fleet.views[id].root.position); parts.add(FIRE, w.x, w.y, w.z, c.v[0] * 0.93, c.v[1] + 0.3, c.v[2] * 0.93, 0.11, 0.13, 0.32); }
     for (const e of c.events) {
       if (e.t === 'land') { const n = Math.min(26, 8 + e.a * 16) * q.rate; for (let i = 0; i < n; i++) { const w = c.wheels[i & 3], a = Math.random() * 6.28, f = 2 + Math.random() * 4; parts.add(w.mud > 0.4 ? MUD : DUST, w.px, w.py + 0.2, w.pz, c.v[0] * 0.5 + Math.cos(a) * f, 0.6 + Math.random() * (w.mud > 0.4 ? 5 : 1.6), c.v[2] * 0.5 + Math.sin(a) * f, 0.9 + Math.random() * 1.2, w.mud > 0.4 ? 0.1 : 0.4, w.mud > 0.4 ? 0.15 : 2.4); } if (dist < 40) { sound.land(c, e.a); if (c.isPlayer) shake = Math.max(shake, Math.min(0.4, e.a * 0.26)); } }
-      if (e.t === 'hit' && seen) fleet.views[id].dent(e);
+      if (e.t === 'hit') fleet.views[id].dent(e);
       if (e.t === 'roll') { if (c.isPlayer) say(e.n > 1 ? `${e.n}x barrelroll` : 'Barrelroll', 1.3); }
       if (e.t === 'hit' && dist < 70) { const n = Math.min(14, e.a * 1.4) * q.rate; for (let i = 0; i < n; i++) parts.add(SPARK, e.x, e.y, e.z, c.v[0] * 0.6 + R() * 9, 1 + Math.random() * 5, c.v[2] * 0.6 + R() * 9, 0.3 + Math.random() * 0.4, 0.022, 0); if (!(c.ht > U.uTime.value - 0.15)) { c.ht = U.uTime.value; sound.hit(c, e); if (c.isPlayer) shake = Math.max(shake, Math.min(0.7, e.a * 0.05)); } }
       if (e.t === 'wreck') { c.second = false; if (dist < 260) fleet.views[id].wreck(q.high ? 1 : 0.7); parts.boom(c.p[0], c.p[1], c.p[2], c.v, (e.why === 'dak' || e.why === 'val' || e.why === 'geplet' ? 0.75 : 1) * (c.spec.open ? 0.6 : 1)); sound.wreck(c); if (dist < 26) shake = Math.max(shake, 0.8 * (1 - dist / 30)); if (c.isPlayer) { startCrash(c); flash = 0.5; say({ oververhit: 'Motor ontploft', geramd: 'Geramd', dak: c.spec.open ? 'Over de kop' : 'Op zijn dak', val: 'Gevallen', geplet: 'Geplet', steen: 'Geraakt door een rots' }[e.why] || 'Total loss', 1.8); } else if (e.why === 'door jou') say(`${c.name} uitgeschakeld`, 1.4); else if (e.why === 'geplet' && c.by?.isPlayer) say(`${c.name} geplet`, 1.4); }
@@ -173,7 +173,7 @@ function startCrash(c) {
   shot = o.find(ok) || o[o.length - 1]; shot.new = true; shot.a = Math.random() < 0.5 ? 1 : -1; document.body.classList.add('cine');
 }
 function moveCamera(dt) {
-  if (crashT <= 0 && shot) { shot = null; document.body.classList.remove('cine'); }
+  fleet.nose = camMode === 2; if (crashT <= 0 && shot) { shot = null; document.body.classList.remove('cine'); }
   const c = race.player, P = v3.set(...c.p), s = Math.abs(c.speed), { dist: L, big, eye } = c.spec.view; let fov = 60, tgt, pos;
   if (state === 'menu') {
     menuT += dt; const a = Math.atan2(c.f[0], c.f[2]) + 0.62 + Math.sin(menuT * 0.16) * 0.42, d = (L + 1.0) * (camera.aspect < 0.8 ? 1.75 : 1), sd = camera.aspect > 1.6 ? 2.0 * big : camera.aspect > 1 ? 1.5 * big : 0; tgt = new THREE.Vector3(P.x - Math.cos(a) * sd, P.y + (camera.aspect < 0.8 ? -0.6 : 0.42) * big, P.z + Math.sin(a) * sd); pos = new THREE.Vector3(P.x + Math.sin(a) * d, P.y + 0.45 * big, P.z + Math.cos(a) * d); fov = 44; cam.p.copy(pos); cam.t.copy(tgt);

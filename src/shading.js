@@ -5,7 +5,7 @@ import { rng, clamp, smooth } from './noise.js';
 import { TILE, S, CELLS, LO, SPAN, THICK, SOIL_SLOPE } from './soil.js';
 
 export const sunDir = new THREE.Vector3(...SUN);
-export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) } };
+export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tTrack: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) } };
 // Sfeer van een baan: kleurtoon van de grond, kleur van de nevel en van het stof. De nevelkleur loopt via scene.fog, dan krijgt elk materiaal hem vanzelf.
 export function setLook(look, scene) { U.uTone.value.set(...look.tone); U.uLush.value = look.lush || 0; U.uDust.value.set(...look.dust); U.fogColor.value.setRGB(...look.haze); scene.fog.color.copy(U.fogColor.value); }
 
@@ -73,22 +73,46 @@ function cliffTex(n) {
   }
   return packTex(n, h, g, 2.4);
 }
+// Rijsporen: links-rechts is 16 meter dwars op de baan, op en neer verlopen ze langzaam. r = helling dwars, g = opgeworpen gruis, b = aangereden, a = fijne strepen.
+function trackTex() {
+  const w = 512, n = 128, r = rng(47), d = new Uint8Array(w * n * 4), h = new Float32Array(w * n), B = new Float32Array(w * n), G = new Float32Array(w * n), F = new Float32Array(w * n), M = w / 16;
+  const wave = () => { const a = [1, 2, 3].map((k) => [k, r() * 6.28, r() / k]); return (v) => a.reduce((s, [k, t, m]) => s + Math.sin(v * k * 6.283 + t) * m, 0); };
+  for (let q = 0; q < 17; q++) { // stelletjes van twee banden
+    const c = (q + r()) / 17 * w, half = (0.75 + r() * 0.35) * M, wd = (0.13 + r() * 0.12) * M, go = wave(), on = wave(), deep = 0.45 + r() * 0.55;
+    for (let y = 0; y < n; y++) { const k = clamp(0.45 + on(y / n) * 0.85) * deep; if (k > 0.02) for (const s of [-1, 1]) { const m = c + s * half + go(y / n) * 0.32 * M; for (let x = Math.floor(m - wd * 3); x <= m + wd * 3; x++) {
+      const t = Math.abs(x - m) / wd, o = y * w + ((x + w * 2) % w), pit = 1 - smooth(0.75, 1.15, t), rim = smooth(0.9, 1.35, t) * (1 - smooth(1.5, 2.8, t));
+      h[o] += (rim * 0.45 - pit) * k * (1 - B[o] * 0.6); B[o] = Math.max(B[o] * (1 - rim * k * 0.7), pit * k); G[o] = Math.max(G[o] * (1 - pit * k), rim * k); F[o] = Math.max(F[o], pit * k * (0.5 + 0.5 * Math.sin((x - m) * 6.283 / (0.085 * M)))); } } }
+  }
+  for (let y = 0; y < n; y++) for (let x = 0; x < w; x++) { const o = y * w + x, s = h[y * w + (x + 1) % w] - h[y * w + (x + w - 1) % w]; d[o * 4] = clamp(0.5 + s * 0.5) * 255; d[o * 4 + 1] = G[o] * 255; d[o * 4 + 2] = B[o] * 255; d[o * 4 + 3] = F[o] * 255; }
+  const t = new THREE.DataTexture(d, w, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+}
 export function makeTextures(n) {
   U.tCliff.value = cliffTex(n); const r = rng(9);
   { const a = tileFbm(n, 4, 6, r, true), [f1, f2] = tileCells(n, 7, r), g = tileFbm(n, 16, 4, r), h = new Float32Array(n * n); for (let i = 0; i < h.length; i++) h[i] = clamp(a[i] * 0.62 + clamp((f2[i] - f1[i]) * 2.2) * 0.26 + g[i] * 0.16 - 0.05); U.tRock.value = packTex(n, h, g, 3.2); }
-  { // zand met grind: hoekige steentjes in wisselende maten, in groepjes in plaats van overal; a = toon van het steentje
-    const a = tileFbm(n, 5, 6, r), gr = tileFbm(n, 48, 2, r), [f1, f2] = tileCells(n, 46, r), [f3, f4] = tileCells(n, 17, r), h = new Float32Array(n * n), p = new Float32Array(n * n);
-    for (let i = 0; i < h.length; i++) { const s1 = clamp((f2[i] - f1[i] - 0.30) * 3.2) * smooth(0.46, 0.62, a[i]), s2 = clamp((f4[i] - f3[i] - 0.52) * 3.6) * smooth(0.40, 0.52, 1 - a[i]); p[i] = Math.max(s1 * 0.7, s2); h[i] = clamp(a[i] * 0.62 + (gr[i] - 0.5) * 0.22 + s1 * 0.13 + s2 * 0.24 + 0.05); } U.tSand.value = packTex(n, h, p, 3.0); }
+  { // zand met losse stenen: hoekig, van gruis tot vuist, op willekeurige plekken en in groepjes. a = steen, met zijn eigen toon
+    const a = tileFbm(n, 5, 6, r), gr = tileFbm(n, 48, 2, r), h = new Float32Array(n * n), p = new Float32Array(n * n), k = n / 512;
+    for (let i = 0; i < h.length; i++) h[i] = 0.10 + a[i] * 0.62 + (gr[i] - 0.5) * 0.20;
+    for (let q = 0; q < 2600; q++) {
+      const x = r() * n, y = r() * n, R = Math.min(17, 1.5 / Math.pow(r() + 0.004, 0.52)) * k, at = a[(y | 0) * n + (x | 0)]; if (r() > smooth(0.62, 0.36, at) + 0.10) continue;
+      const m = 5 + ((r() * 3) | 0), t0 = r() * 6.28, F = Array.from({ length: m }, (_, i) => { const t = t0 + (i + r() * 0.7) / m * 6.28; return [Math.cos(t), Math.sin(t), R * (0.62 + r() * 0.38)]; }), sx = (r() - 0.5) * 0.5, sy = (r() - 0.5) * 0.5, up = 0.07 + 0.012 * R / k, tone = 0.45 + r() * 0.55, L = Math.ceil(R * 1.4), base = h[(y | 0) * n + (x | 0)];
+      for (let v = -L; v <= L; v++) for (let u = -L; u <= L; u++) {
+        let d = 99; for (const [c, s, w] of F) d = Math.min(d, w - u * c - v * s); if (d <= -1) continue;
+        const o = ((Math.floor(y) + v + n) % n) * n + ((Math.floor(x) + u + n) % n), c = clamp(d + 1), top = base + up * Math.min(1, 0.45 + d / (R * 0.45)) * (1 + (sx * u + sy * v) / R);
+        if (d < 0) { h[o] = Math.max(h[o] - 0.05 * c, h[o] * (1 - c) + top * c - 0.05); p[o] = Math.max(p[o], 0.25 * c * tone); } else { h[o] = Math.max(h[o], top); p[o] = tone; }
+      }
+    }
+    U.tSand.value = packTex(n, h, p, 3.0); }
+  U.tTrack.value = trackTex();
 }
 export function bakeTextures(world) {
-  const d = new Uint8Array(W * W * 4), hgt = new Uint16Array(W * W * 2); // hoogte en soort ondergrond
+  const d = new Uint8Array(W * W * 4), hgt = new Uint16Array(W * W * 4), half = THREE.DataUtils.toHalfFloat; // hoogte, soort ondergrond, plek dwars op de baan, afstand tot de rand
   for (let o = 0; o < W * W; o++) {
-    d[o * 4] = world.sun[o] * 255; d[o * 4 + 1] = world.ao[o] * 255; d[o * 4 + 2] = world.mud[o] * 255; d[o * 4 + 3] = clamp((world.edge[o] + 16) / 40) * 255; hgt[o * 2] = THREE.DataUtils.toHalfFloat(world.H[o]); hgt[o * 2 + 1] = THREE.DataUtils.toHalfFloat(world.kind[o]);
+    d[o * 4] = world.sun[o] * 255; d[o * 4 + 1] = world.ao[o] * 255; d[o * 4 + 2] = world.mud[o] * 255; d[o * 4 + 3] = clamp((world.edge[o] + 16) / 40) * 255; hgt[o * 4] = half(world.H[o]); hgt[o * 4 + 1] = half(world.kind[o]); hgt[o * 4 + 2] = half(clamp(world.side[o], -60, 60)); hgt[o * 4 + 3] = half(Math.min(60, world.edge[o]));
   }
   U.tBake.value?.dispose(); U.tGround.value?.dispose();
   const mk = (a, f, ty) => { const t = new THREE.DataTexture(a, W, W, f, ty); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
   for (const k of ['tBake', 'tGround', 'tSoil', 'tSoilIx']) U[k].value?.dispose();
-  U.tBake.value = mk(d, THREE.RGBAFormat, THREE.UnsignedByteType); U.tGround.value = mk(hgt, THREE.RGFormat, THREE.HalfFloatType);
+  U.tBake.value = mk(d, THREE.RGBAFormat, THREE.UnsignedByteType); U.tGround.value = mk(hgt, THREE.RGBAFormat, THREE.HalfFloatType);
   // modderlaag: alle tegels in een plaat, plus een kleine kaart die zegt welke tegel waar ligt
   const s = world.soil, ix = new Uint8Array(s.n * s.n * 4); s.index.forEach((k, o) => { if (k < 0) return; const [x, y] = s.slot(k); ix[o * 4] = x / S; ix[o * 4 + 1] = y / S; ix[o * 4 + 2] = 255; });
   U.tSoil.value = new THREE.DataTexture(s.px, s.w, s.hgt); U.tSoil.value.magFilter = U.tSoil.value.minFilter = THREE.LinearFilter; U.tSoil.value.needsUpdate = true; soilV = s.version;
@@ -152,8 +176,8 @@ export function patchFast(mat, { tone = false, pars = '', color = '', vpars = ''
           wq = instanceMatrix*wq; wn = mat3(instanceMatrix)*wn;
         #endif
         vWP = (modelMatrix*wq).xyz; vWN = mat3(modelMatrix)*wn;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tCliff,tGround,tMix,tSky,tSoil,tSoilIx; uniform vec3 uSun,uDust; uniform float uLush; uniform vec4 uTone; vec3 groundTone(vec3 c, float mud){ float l=dot(c,vec3(0.35,0.5,0.15)); return mix(c,uTone.rgb*(l/(l+0.2))*mix(vec3(1.0),vec3(0.40,0.36,0.33),mud),uTone.a); } varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${pars}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); vec3 extra = vec3(0.0);\n${color}\n${tone ? 'diffuseColor.rgb = groundTone(diffuseColor.rgb, smoothstep(0.25,0.7,bake.b));' : ''}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tCliff,tGround,tTrack,tMix,tSky,tSoil,tSoilIx; uniform vec3 uSun,uDust; uniform float uLush; uniform vec4 uTone; vec3 groundTone(vec3 c, float mud){ float l=dot(c,vec3(0.35,0.5,0.15)); return mix(c,uTone.rgb*(l/(l+0.2))*mix(vec3(1.0),vec3(0.40,0.36,0.33),mud),uTone.a); } varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${pars}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); vec3 extra = vec3(0.0);\n${color}\n${tone ? 'diffuseColor.rgb *= 1.0+(1.0-bake.r)*clamp(dot(newN-normalize(vWN),vec3(uSun.x,0.0,uSun.z))*0.9,-0.45,0.5); /* ook schaduw krijgt licht van een kant, zo blijft er structuur */ diffuseColor.rgb = groundTone(diffuseColor.rgb, smoothstep(0.25,0.7,bake.b));' : ''}`)
       .replace('#include <normal_fragment_maps>', normal ? 'normal = normalize((viewMatrix*vec4(newN,0.0)).xyz);' : 'newN = normalize((vec4(normal,0.0)*viewMatrix).xyz);')
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= bake.r;')
       .replace('#include <lights_fragment_maps>', '').replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*0.35 + mix(vec3(0.26,0.145,0.075)*uDust, vec3(0.20,0.25,0.13), uLush)*(1.0-bake.r))*bake.g; totalEmissiveRadiance += extra;`);
@@ -230,21 +254,31 @@ export function terrainMaterial(far, lite = false) {
     float edge = bake.a*40.0-16.0;
     if (edge < 7.0) {
       ${far ? 'vec4 dt = vec4(0.5);' : 'vec4 dt = texture2D(tSand, vWP.xz*0.055+0.37);'}
-      float road = (1.0-smoothstep(-3.5,2.0,edge+(dt.b-0.5)*7.0))*(1.0-rk);
-      float ruts = 0.5+0.5*sin(edge*2.6+(dt.b-0.5)*3.0);
+      vec4 gd = texture2D(tGround, bakeUv(vWP.xz)); edge = gd.a;
+      float road = (1.0-smoothstep(-3.5,2.0,edge+(dt.b-0.5)*9.0))*(1.0-rk);
+      // rijsporen lopen met de baan mee; waar twee banen samenkomen verspringt de dwarsmaat en vervagen ze
+      float worn = 1.0-smoothstep(-4.5,-0.5,edge+(m.b-0.5)*5.0);
+      ${far ? 'vec4 tr = vec4(0.5,0.25,0.35,0.2); float lane = 0.6*worn;' : `vec2 q1 = dFdx(vWP.xz), q2 = dFdy(vWP.xz); float l1 = dFdx(gd.b), l2 = dFdy(gd.b), dq = q1.x*q2.y-q1.y*q2.x; vec2 cr = (l1*vec2(q2.y,-q2.x)+l2*vec2(-q1.y,q1.x))/(abs(dq)<1e-9?1e-9:dq);
+      float lane = worn*(1.0-smoothstep(1.25,1.7,length(cr)))*(0.45+0.55*smoothstep(0.38,0.58,m.g*0.5+dt.b*0.5)); vec4 tr = texture2D(tTrack, vec2(gd.b/16.0+(dt.b-0.5)*0.028, m.b*0.75+m.r*0.75));`}
+      float pack = tr.b*lane, berm = tr.g*lane;
       // soort ondergrond: los zand, aangereden aarde, grind of kale rots
-      float kd = texture2D(tGround, bakeUv(vWP.xz)).g + (dt.b-0.5)*0.22, sand = 1.0-smoothstep(0.22,0.38,kd), rock = smoothstep(0.76,0.84,kd), grit = smoothstep(0.54,0.62,kd)*(1.0-rock);
-      vec3 dirt = mix(vec3(0.34,0.19,0.115), vec3(0.54,0.345,0.220), dt.b)*(0.50+0.80*s1.b)*(0.78+0.28*ruts)*(1.0-0.2*s1.a);
-      vec3 sandC = mix(vec3(0.58,0.375,0.220), vec3(0.76,0.540,0.345), dt.b)*(0.66+0.50*s1.b)*(0.86+0.17*ruts);
+      float kd = gd.g + (dt.b-0.5)*0.22, sand = 1.0-smoothstep(0.22,0.38,kd), rock = smoothstep(0.76,0.84,kd), grit = smoothstep(0.54,0.62,kd)*(1.0-rock);
+      float big = 0.72+0.56*smoothstep(0.30,0.70,dt.b*0.6+m.g*0.4), cav = 0.42+0.95*s1.b, stone = s1.a*(1.0-pack*0.75);
+      vec3 dirt = mix(vec3(0.33,0.185,0.112), vec3(0.50,0.315,0.200), smoothstep(0.25,0.75,dt.b))*cav*big;
+      vec3 sandC = mix(vec3(0.55,0.350,0.205), vec3(0.74,0.520,0.330), smoothstep(0.25,0.75,dt.b))*(0.52+0.75*s1.b)*big;
       ${far ? `vec3 gritC = vec3(0.33,0.225,0.165), rockC = vec3(0.40,0.205,0.125);` : `
       vec4 gt = ${lite ? 's1' : 'texture2D(tSand, vWP.xz*0.43+0.19)'}, rt = texture2D(tRock, vWP.xz*0.085); // lite: grind gebruikt de zandtextuur die er al is
-      vec3 gritC = mix(vec3(0.225,0.145,0.100), mix(vec3(0.36,0.235,0.165), vec3(0.50,0.420,0.350), fract(gt.b*9.0+m.b*5.0)), smoothstep(0.10,0.45,max(gt.a,s1.a)))*(0.55+0.85*gt.b)*(0.88+0.14*ruts);
-      vec3 rockC = mix(vec3(0.27,0.120,0.068), vec3(0.56,0.315,0.195), rt.b)*(0.45+0.95*rt.b)*(0.92+0.12*ruts); rockC = mix(rockC, sandC*0.85, smoothstep(0.42,0.26,rt.b)*0.75);
-      float rp = sin(dot(vWP.xz,vec2(1.9,3.1))*2.1+(dt.r+dt.b)*9.0+s1.b*2.0); vec2 up = vec2(0.52,0.85)*rp*0.13*sand*(1.0-ruts*0.5);
-      newN = normalize(newN + road*(vec3(up.x,0.0,up.y) + vec3(gt.r-0.5,0.0,gt.g-0.5)*2.6*grit + vec3(rt.r-0.5,0.0,rt.g-0.5)*2.8*rock));`}
+      stone = max(stone, gt.a*grit*(1.0-pack*0.6));
+      vec3 gritC = mix(vec3(0.255,0.160,0.108), vec3(0.385,0.262,0.186), smoothstep(0.3,0.7,dt.b))*(0.38+1.05*mix(s1.b,gt.b,0.6))*big;
+      vec3 rockC = mix(vec3(0.27,0.120,0.068), vec3(0.56,0.315,0.195), rt.b)*(0.45+0.95*rt.b); rockC = mix(rockC, sandC*0.85, smoothstep(0.42,0.26,rt.b)*0.75);
+      float rp = sin(dot(vWP.xz,vec2(1.9,3.1))*2.1+(dt.r+dt.b)*9.0+s1.b*2.0); vec2 up = vec2(0.52,0.85)*rp*0.13*sand*(1.0-lane);
+      vec2 sl = (up + (gt.rg-0.5)*2.2*grit*(1.0-pack*0.7) + (rt.rg-0.5)*2.8*rock) - cr*(tr.r-0.5)*2.1*lane*(1.0-rock*0.7);
+      newN = normalize(mix(newN, normalize(vWN), road*(0.25+0.55*pack)) + road*vec3(sl.x,0.0,sl.y));`}
       dirt = mix(mix(mix(dirt, sandC, sand), gritC, grit), rockC, rock);
+      // aangereden grond is vaster en donkerder, ernaast ligt licht los gruis; steentjes houden de kleur van de grond waarin ze liggen
+      dirt *= mix(vec3(1.0), vec3(0.66,0.62,0.60)*(1.0-0.22*tr.a), pack*(1.0-rock*0.6)); dirt *= 1.0+0.22*berm; dirt = mix(dirt, dirt*mix(vec3(0.62,0.60,0.62), vec3(1.50,1.44,1.38), fract(stone*7.3+0.2)), smoothstep(0.15,0.5,stone)*0.75);
       dirt = mix(dirt, dirt*vec3(0.44,0.44,0.44), uLush); // natte, donkere bosgrond
-      diffuseColor.rgb = mix(diffuseColor.rgb, dirt, road*0.88);
+      diffuseColor.rgb = mix(diffuseColor.rgb, dirt, road*0.94);
       float mud = smoothstep(0.25,0.75, bake.b + (dt.b-0.5)*0.5)*(1.0-rk*0.8);
       if (mud > 0.01) {
         vec4 so = vec4((${THICK.toFixed(2)}*smoothstep(0.2,0.85,bake.b)-(${LO.toFixed(3)}))/${SPAN.toFixed(3)},0.0,0.5,0.5);
@@ -275,22 +309,33 @@ export function rockMaterial(bias = 0, far = false) {
 export function propMaterial(opts, extra = {}) { const { roughness, metalness, ...o } = opts; return patchFast(new THREE.MeshLambertMaterial(o), { normal: false, ...extra, key: 'prop' + (extra.key || '') }); }
 
 // Autolak met livrei, stof en modder. aMat per hoekpunt: ruwheid, metaal, licht (1 lamp, 2 remlicht), lak (1 = krijgt livrei).
-// aRig: bot (zie crew.js) en hoe ingesloten het hoekpunt ligt (omgevingsschaduw). gone = onderdelen die eraf zijn.
+// aRig: bot (zie crew.js) en hoe ingesloten het hoekpunt ligt (omgevingsschaduw). pose = stand van de losse onderdelen (hangend, klapperend of weg), aDent = deuken (zie dents.js).
 // uDirt = modder, remlicht, verbrand, stof. uWet = hoe nat de modder nog is. uWh = plaats van de wielen, waar de modder vandaan komt.
-const RIG = { pars: 'attribute vec2 aRig; attribute float aPart; uniform float uGone[8]; uniform mat4 uBone[12];', vert: 'if (aRig.x > 0.5) transformed = (uBone[int(aRig.x+0.5)]*vec4(transformed,1.0)).xyz; if (uGone[int(aPart+0.5)] > 0.5) transformed = vec3(0.0);' };
+const RIG = { pars: 'attribute vec2 aRig; attribute float aPart; attribute vec4 aDent; uniform mat4 uPart[8]; uniform mat4 uBone[12];', vert: 'transformed += aDent.xyz; if (aRig.x > 0.5) transformed = (uBone[int(aRig.x+0.5)]*vec4(transformed,1.0)).xyz; if (aPart > 0.5) transformed = (uPart[int(aPart+0.5)]*vec4(transformed,1.0)).xyz;' };
 // Schaduw van de auto: dezelfde bewegende bestuurder en dezelfde afgebroken onderdelen als in beeld.
-export function carDepth(gone, bones) {
-  const m = new THREE.MeshDepthMaterial(); m.onBeforeCompile = (s) => { s.uniforms.uGone = gone; s.uniforms.uBone = bones; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${RIG.pars}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${RIG.vert}`); }; m.customProgramCacheKey = () => 'cardepth'; return m;
+export function carDepth(pose, bones) {
+  const m = new THREE.MeshDepthMaterial(); m.onBeforeCompile = (s) => { s.uniforms.uPart = pose; s.uniforms.uBone = bones; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${RIG.pars}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${RIG.vert}`); }; m.customProgramCacheKey = () => 'cardepth'; return m;
 }
-export function carMaterial(opts, { dirt, wet, wh, liv, gone, bones, key, vertexMat = false, instanced = false, coat = false, bump = false }) {
+// Ruiten: barsten rond de klap, en waar het echt misgaat valt het glas eruit.
+export function glassMaterial() {
+  const m = new THREE.MeshStandardMaterial({ color: 0x0a0c0d, roughness: 0.06, transparent: true, opacity: 0.42, envMapIntensity: 1.8 });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aDent; varying vec4 vCr;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCr = vec4(position,aDent.w); transformed += aDent.xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vCr; vec2 h2(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }
+      vec3 cr(vec2 p){ vec2 i=floor(p), f=p-i; float a=9.0,b=9.0,k=0.0; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y), o=g+h2(i+g)-f; float d=dot(o,o); if(d<a){ b=a; a=d; k=h2(i+g+3.7).x; } else if(d<b) b=d; } return vec3(sqrt(b)-sqrt(a),k,0.0); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nif (vCr.w > 0.10) { vec3 c = cr(vec2(vCr.x+vCr.z*0.7,vCr.y*1.2-vCr.z*0.35)*mix(5.0,11.0,clamp(vCr.w,0.0,1.0))); if (vCr.w > 0.62+0.36*c.y) discard; float ln = (1.0-smoothstep(0.02,0.09,c.x))*smoothstep(0.10,0.28,vCr.w), fr = smoothstep(0.3,0.8,vCr.w)*0.35; diffuseColor = mix(diffuseColor, vec4(0.72,0.76,0.76,0.85), max(ln,fr*(0.5+0.5*c.y))); }`);
+  };
+  m.customProgramCacheKey = () => 'ruit'; return m;
+}
+export function carMaterial(opts, { dirt, wet, wh, liv, pose, bones, key, vertexMat = false, instanced = false, coat = false, bump = false, dent = false }) {
   const m = new THREE[coat ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial'](opts);
   return patch(m, {
-    key: key + coat + bump, term: true, vnorm: vertexMat ? 'if (aRig.x > 0.5) objectNormal = mat3(uBone[int(aRig.x+0.5)])*objectNormal;' : '', uniforms: dirt ? { uDirt: dirt, uWet: wet, uWh: wh, ...(liv && { uLiv: liv }), ...(gone && { uGone: gone, uBone: bones }) } : {},
-    vpars: (vertexMat ? 'attribute vec4 aMat; varying vec4 vMat; varying float vOcc;' + RIG.pars : '') + (instanced ? 'attribute vec4 aDirt; varying vec4 vDirt;' : ''), vert: (vertexMat ? 'vMat = aMat; vOcc = aRig.y;' + RIG.vert : '') + (instanced ? 'vDirt = aDirt;' : ''),
-    pars: (vertexMat ? 'varying vec4 vMat; varying float vOcc;' : '') + (liv ? 'uniform vec4 uLiv;' : '') + (instanced ? 'varying vec4 vDirt;\n#define uDirt vDirt\n#define uWet vDirt.y' : 'uniform vec4 uDirt; uniform float uWet; uniform vec4 uWh;') + /* glsl */ `
+    key: key + coat + bump, term: true, vnorm: vertexMat ? 'if (aRig.x > 0.5) objectNormal = mat3(uBone[int(aRig.x+0.5)])*objectNormal; if (aPart > 0.5) objectNormal = mat3(uPart[int(aPart+0.5)])*objectNormal;' : '', uniforms: dirt ? { uDirt: dirt, uWet: wet, uWh: wh, ...(liv && { uLiv: liv }), ...(pose && { uPart: pose, uBone: bones }) } : {},
+    vpars: (vertexMat ? 'attribute vec4 aMat; varying vec4 vMat; varying float vOcc,vHurt;' + RIG.pars : dent ? 'attribute vec4 aDent;' : '') + (instanced ? 'attribute vec4 aDirt; varying vec4 vDirt;' : ''), vert: (vertexMat ? 'vMat = aMat; vOcc = aRig.y; vHurt = aDent.w;' + RIG.vert : dent ? 'transformed += aDent.xyz;' : '') + (instanced ? 'vDirt = aDirt;' : ''),
+    pars: (vertexMat ? 'varying vec4 vMat; varying float vOcc,vHurt;' : '') + (liv ? 'uniform vec4 uLiv;' : '') + (instanced ? 'varying vec4 vDirt;\n#define uDirt vDirt\n#define uWet vDirt.y' : 'uniform vec4 uDirt; uniform float uWet; uniform vec4 uWh;') + /* glsl */ `
     float splash(float z, float y){ return exp(-1.5*abs(z+0.55))*(1.0-smoothstep(0.15,1.15,y)); }`, color: /* glsl */ `
-    vec3 lp = vLP; newR = roughness; float newM = metalness, lampK = 0.0;
-    ${vertexMat ? 'newR = vMat.x; newM = vMat.y; lampK = step(0.5,vMat.z); occ = vOcc;' : ''}
+    vec3 lp = vLP; float scuff = 0.0, lampOn = 1.0; newR = roughness; float newM = metalness, lampK = 0.0;
+    ${vertexMat ? 'newR = vMat.x; newM = vMat.y; lampK = step(0.5,vMat.z); occ = vOcc*(1.0-0.35*vHurt);' : ''}
     ${liv ? /* glsl */ `if (vMat.w > 0.5) { // livrei: scherpe banen in plaats van losse vlakken
       float y0 = lp.y-uWh.z, st = uLiv.a, a = 0.0, q = lp.z+y0*0.85, e = fwidth(q)*0.8+1e-4;
       if (st < 0.5) { a = 1.0-smoothstep(-e,e,q+0.35); a = max(a, smoothstep(-e,e,q+0.18)*(1.0-smoothstep(-e,e,q-0.02))); }
@@ -301,11 +346,16 @@ export function carMaterial(opts, { dirt, wet, wh, liv, gone, bones, key, vertex
     }` : ''}
     vec4 a1 = texture2D(tRock, vec2(lp.z+lp.x*0.83, lp.y+lp.x*0.37-lp.z*0.21)*${instanced ? '0.4' : '0.31'}), a2 = texture2D(tRock, vec2(lp.z+lp.y*0.25+lp.x*0.6, lp.y-lp.x*0.45+lp.z*0.1)*0.9);
     ${instanced ? 'float base = 0.75;' : 'float y1 = lp.y-uWh.w; float base = (1.0-smoothstep(-0.1,1.0,y1))*0.62 + 0.85*max(splash(lp.z-uWh.x,y1), splash(lp.z+uWh.y,y1)) + 0.10;'}
-    ${vertexMat ? 'if (vMat.w > 0.5) { float chip = smoothstep(0.74,0.80,texture2D(tRock, vec2(lp.z+lp.x*0.5, lp.y-lp.x*0.4)*7.3).b + (base-0.55)*0.16 + (a1.b-0.5)*0.25)*(1.0-smoothstep(4.0,11.0,length(vWP-cameraPosition))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17,0.15,0.135), chip*0.5); newR = mix(newR,0.6,chip); }' : ''} // steenslag
+    ${vertexMat ? /* glsl */ `if (vMat.w > 0.5) { float chip = smoothstep(0.74,0.80,texture2D(tRock, vec2(lp.z+lp.x*0.5, lp.y-lp.x*0.4)*7.3).b + (base-0.55)*0.16 + (a1.b-0.5)*0.25)*(1.0-smoothstep(4.0,11.0,length(vWP-cameraPosition))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17,0.15,0.135), chip*0.5); newR = mix(newR,0.6,chip); }
+    if (vHurt > 0.02) { // gehavend plaatwerk: krassen, dan grondverf, dan blank staal met zwarte vouwen
+      float h1 = texture2D(tRock, vec2(lp.z*0.9+lp.x*0.7, lp.y*6.5+lp.x*2.1+lp.z*0.5)*1.6).b, h2 = vHurt*1.15+(h1-0.5)*0.95+(a2.b-0.5)*0.35, prim = smoothstep(0.30,0.36,h2), bare = smoothstep(0.52,0.60,h2)*step(0.5,vMat.w), fo = smoothstep(0.35,0.9,vHurt)*smoothstep(0.50,0.36,a2.b);
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb*0.42, vec3(0.16,0.145,0.135), 0.45), prim*0.85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44,0.42,0.40)*(0.6+0.8*h1), bare); newR = mix(mix(newR,0.72,prim), 0.42, bare); newM = mix(newM*(1.0-prim*0.6), 0.75, bare); diffuseColor.rgb *= 1.0-0.6*fo; scuff = max(prim,fo);
+      float dead = smoothstep(0.30,0.42,vHurt)*lampK; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03), dead*0.8); lampOn = 1.0-dead;
+    }` : ''} // steenslag en schade
     float thick = uDirt.x*(0.08+1.15*base) + (a1.b-0.55)*0.75*min(1.0,uDirt.x*3.0) + (a2.b-0.5)*0.55*min(1.0,uDirt.x*3.0) + (1.0-occ)*0.45*min(1.0,uDirt.x*3.0) - 0.55; // modder kruipt in de hoeken
     float dm = smoothstep(0.0,0.09,thick)*(1.0-lampK*0.75), wetK = uWet*(0.55+0.45*a1.b);
     float film = clamp(uDirt.w*(0.22+0.42*max(vWN.y,0.0)+0.55*base+0.9*(1.0-occ))*(0.45+0.9*a1.b),0.0,0.85)*(1.0-lampK*0.8);
-    ${vertexMat ? 'totalEmissiveRadiance += (vMat.z > 1.5 ? vec3(1.0,0.028,0.008)*uDirt.y : vMat.z > 0.5 ? vec3(1.0,0.72,0.39)*5.0*(1.0-uDirt.z) : vec3(0.0))*(1.0-dm*0.7);' : ''}
+    ${vertexMat ? 'totalEmissiveRadiance += (vMat.z > 1.5 ? vec3(1.0,0.028,0.008)*uDirt.y : vMat.z > 0.5 ? vec3(1.0,0.72,0.39)*5.0*(1.0-uDirt.z) : vec3(0.0))*(1.0-dm*0.7)*lampOn;' : ''}
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45,0.295,0.19)*uDust, film);
     vec3 mudC = mix(vec3(0.30,0.18,0.11), vec3(0.125,0.068,0.040), wetK)*mix(vec3(1.0),uDust,0.7)*(0.62+0.75*a2.b);
     diffuseColor.rgb = mix(diffuseColor.rgb, mudC, dm);
@@ -314,7 +364,7 @@ export function carMaterial(opts, { dirt, wet, wh, liv, gone, bones, key, vertex
     normal: bump ? /* glsl */ `if (thick > -0.05 && uDirt.x > 0.02) { // modder ligt zichtbaar dik op de lak
       float hM = smoothstep(-0.02,0.35,thick)*0.030 + a2.b*dm*0.022; vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition), R1 = cross(sY,normal), R2 = cross(normal,sX); float dt0 = dot(sX,R1);
       vec3 gr = sign(dt0)*(clamp(dFdx(hM),-0.02,0.02)*R1+clamp(dFdy(hM),-0.02,0.02)*R2); normal = normalize(abs(dt0)*normal-gr); }` : '',
-    metal: 'float metalnessFactor = newM;', coat: coat && vertexMat ? 'material.clearcoat *= vMat.w*(1.0-dcl);' : '',
+    metal: 'float metalnessFactor = newM;', coat: coat && vertexMat ? 'material.clearcoat *= vMat.w*(1.0-max(dcl,scuff));' : '',
   });
 }
 

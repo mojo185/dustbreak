@@ -113,7 +113,7 @@ export function buildWorld(id = 'ravijn') {
   };
 
   // Afstand en hoogte van de dichtstbijzijnde baan stempelen in het raster.
-  const M = W * W, H = new Float32Array(M), dist = new Float32Array(M).fill(99), mud = new Float32Array(M);
+  const M = W * W, H = new Float32Array(M), dist = new Float32Array(M).fill(99), side = new Float32Array(M), mud = new Float32Array(M);
   const wSum = new Float32Array(M), ySum = new Float32Array(M), edge = new Float32Array(M).fill(99);
   for (const R of routes) {
     const d2 = new Float32Array(M).fill(1e9), idx = new Int32Array(M).fill(-1), rad = Math.ceil(52 / CELL);
@@ -132,7 +132,7 @@ export function buildWorld(id = 'ravijn') {
       const d = Math.max(lat, Math.sqrt(d2[o]) - R.step), f = clamp(Math.abs(along) / R.step), q = R.at(i + Math.sign(along));
       const y = lerp(R.y[i], R.y[q], f), wd = lerp(R.w[i], R.w[q], f), e = d - wd;
       const w = Math.pow(1 - smooth(-3, 34, e), 3) + 1e-5; wSum[o] += w; ySum[o] += w * y;
-      if (e < edge[o]) { edge[o] = e; dist[o] = d; }
+      if (e < edge[o]) { edge[o] = e; dist[o] = d; side[o] = (x - R.x[i]) * -R.tz[i] + (z - R.z[i]) * R.tx[i]; }
       mud[o] = Math.max(mud[o], lerp(R.mud[i], R.mud[q], f) * (1 - smooth(-2.5, 2, e + (vnoise(x * 0.2, z * 0.2) - 0.5) * 5)));
     }
   }
@@ -210,7 +210,7 @@ export function buildWorld(id = 'ravijn') {
   const kind = new Float32Array(M).fill(0.45);
   for (let o = 0; o < M; o++) if (edge[o] < 12) { const x = (o % W) * CELL - HALF, z = ((o / W) | 0) * CELL - HALF; kind[o] = clamp(0.47 + (coarse(can, x, z) - 0.58) * 0.8 + (fbm(x * 0.013 + 80, z * 0.013 + 20, 3) - 0.5) * 2.3); if (land.kinds) kind[o] = lerp(0.47, kind[o], land.kinds); }
 
-  const world = { id, track: T, routes, main, branch, jumps, fords, waterAt, H, dist, edge, mud, kind, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), kindAt: sampler(kind), rocks, rocksNear, arch, belt, ruin, log, falls, trees, life };
+  const world = { id, track: T, routes, main, branch, jumps, fords, waterAt, H, dist, side, edge, mud, kind, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), kindAt: sampler(kind), rocks, rocksNear, arch, belt, ruin, log, falls, trees, life };
   world.soil = new Soil(world, SIZE); // modderlaag waar de wielen sporen in drukken
   world.top = (x, z) => height(x, z) + world.soil.at(x, z); // bovenkant van wat je ziet: grond plus modder
   return world;

@@ -212,7 +212,7 @@ export class Car {
     const j = (-(1 + rest) * vn) / this.invMass(rx, ry, rz, nx, ny, nz); this.impulse(rx, ry, rz, nx * j, ny * j, nz * j);
     let tx = px - vn * nx, ty = py - vn * ny, tz = pz - vn * nz; const tl = Math.hypot(tx, ty, tz);
     if (tl > 0.05) { tx /= tl; ty /= tl; tz /= tl; const jt = Math.min(mu * j, tl / this.invMass(rx, ry, rz, tx, ty, tz)); this.impulse(rx, ry, rz, -tx * jt, -ty * jt, -tz * jt); }
-    if (-vn > 3) { this.hit = Math.max(this.hit, Math.min(1, -vn / 16)); this.events.push({ t: 'hit', a: -vn, x: p[0] + rx, y: p[1] + ry, z: p[2] + rz }); }
+    if (-vn > 3) { this.hit = Math.max(this.hit, Math.min(1, -vn / 16)); this.events.push({ t: 'hit', a: -vn, x: p[0] + rx, y: p[1] + ry, z: p[2] + rz, n: [nx, ny, nz] }); }
     if (-vn > 9 && ny < 0.75) this.topple(-vn * 0.05); if (-vn > 5 && ny < 0.8) this.damage = Math.min(1, this.damage + (-vn - 5) * 0.022); if (-vn > limit * (1 - 0.3 * this.damage)) this.wreck(why);
   }
   rocks() {
@@ -244,7 +244,7 @@ export function collideCars(a, b) {
     const top = ny > 0.55 ? a : ny < -0.55 ? b : null, low = top === a ? b : a, stomp = top && !top.wrecked && vn < -1.8 && (top.p[1] - low.p[1]) > low.spec.box[1] && fall[top === a ? 0 : 1] < -1;
     const mx = b.p[0] + bx + nx * rb, my = b.p[1] + by + ny * rb, mz = b.p[2] + bz + nz * rb;
     for (const [c, o] of [[a, b], [b, a]]) {
-      const dv = J / c.spec.mass; if (-vn > 1.5) { c.hit = Math.max(c.hit, Math.min(1, dv / 9)); c.events.push({ t: 'hit', a: -vn, x: mx, y: my, z: mz, by: o }); }
+      const dv = J / c.spec.mass; if (-vn > 1.5) { c.hit = Math.max(c.hit, Math.min(1, dv / 9)); c.events.push({ t: 'hit', a: -vn, x: mx, y: my, z: mz, by: o, n: c === a ? [nx, ny, nz] : [-nx, -ny, -nz] }); }
       if (stomp) { if (c === low && !c.wrecked) { c.wreck('geplet'); c.by = o; } continue; }
       if (dv > 3.1 && !c.wrecked && c.ghost <= 0) { // klap in de zij: de geraakte auto kan omrollen
         const side = (c === a ? 1 : -1) * (nx * c.x[0] + ny * c.x[1] + nz * c.x[2]); if (Math.abs(side) > 0.55) { c.topple(dv * 0.13); const k = -side * Math.min(5, dv * 0.55); for (let i = 0; i < 3; i++) c.w[i] += c.f[i] * k; c.v[1] += Math.min(3, dv * 0.35); }

@@ -161,7 +161,7 @@ export class Life {
       const rx = cx - nx * s.box[0] * 0.8 - p[0], ry = cy - ny * 0.4 - p[1], rz = cz - nz * s.box[0] * 0.8 - p[2], a = Math.min(pen, 0.6) * 0.3; p[0] += nx * a; p[1] += ny * a; p[2] += nz * a; b.p[0] -= nx * a * 0.5; b.p[2] -= nz * a * 0.5;
       const vn = (v[0] + w[1] * rz - w[2] * ry - b.v[0]) * nx + (v[1] + w[2] * rx - w[0] * rz - b.v[1]) * ny + (v[2] + w[0] * ry - w[1] * rx - b.v[2]) * nz; if (vn >= 0) continue;
       const J = (-1.2 * vn) / (c.invMass(rx, ry, rz, nx, ny, nz) + 1 / b.mass); c.impulse(rx, ry, rz, nx * J, ny * J, nz * J); b.v[0] -= (nx * J) / b.mass; b.v[1] -= (ny * J) / b.mass; b.v[2] -= (nz * J) / b.mass; b.still = false; b.rest = 0;
-      if (vn < -3) { c.hit = Math.max(c.hit, Math.min(1, -vn / 16)); c.events.push({ t: 'hit', a: -vn, x: cx - nx * s.box[0], y: cy - ny * s.box[0], z: cz - nz * s.box[0] }); if (b.r >= 0.7) { c.damage = Math.min(1, c.damage + Math.max(0, -vn - 5) * 0.022); if (-vn > (s.mass > 3000 ? 21 : 15) * (1 - 0.3 * c.damage)) c.wreck('steen'); else if (-vn > 9) c.topple(-vn * 0.05); } }
+      if (vn < -3) { c.hit = Math.max(c.hit, Math.min(1, -vn / 16)); c.events.push({ t: 'hit', a: -vn, x: cx - nx * s.box[0], y: cy - ny * s.box[0], z: cz - nz * s.box[0], n: [nx, ny, nz] }); if (b.r >= 0.7) { c.damage = Math.min(1, c.damage + Math.max(0, -vn - 5) * 0.022); if (-vn > (s.mass > 3000 ? 21 : 15) * (1 - 0.3 * c.damage)) c.wreck('steen'); else if (-vn > 9) c.topple(-vn * 0.05); } }
     }
   }
 
