@@ -13,6 +13,7 @@ import { Intro, INTRO, COUNT } from './intro.js';
 import { Post } from './post.js';
 import { Sound } from './audio.js';
 import { Input } from './input.js';
+import { installButton, keepOffline, refreshOnReturn } from './app.js';
 import { clamp, lerp, smooth } from './noise.js';
 
 const $ = (i) => document.getElementById(i), params = new URLSearchParams(location.search), TEST = params.has('test');
@@ -41,7 +42,7 @@ async function boot() {
   sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.70, 0.41), 8.6); sun.castShadow = true; sun.shadow.mapSize.set(q.shadow, q.shadow); const S = sun.shadow.camera; S.left = S.bottom = -q.box; S.right = S.top = q.box; S.near = 1; S.far = 220; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
   await document.fonts?.load('40px Anton').catch(() => {}); makeTextures(q.tex); await buildTrack(); post = new Post(renderer, q); parts = new Particles(scene, q.parts * 0.6 | 0, false); parts.other = new Particles(post.softScene, q.parts, true); post.softMat = parts.other.mat; post.out.uniforms.tN.value = U.tRock.value; U.tRock.value.needsUpdate = true;
   prog(0.92, 'Motoren warmdraaien'); await tick(); newRace(); ui(); resize(); setState('menu'); frame(1 / 60); prog(1); await tick(); $('load').classList.add('off');
-  input.pressed.clear(); if (!TEST) requestAnimationFrame(loop); else window.ready = true;
+  input.pressed.clear(); if (!TEST) { requestAnimationFrame(loop); keepOffline(); refreshOnReturn(() => state === 'menu'); } else window.ready = true;
 }
 // Een baan opbouwen. Staat er al een, dan maakt die eerst plaats: vormen meteen, materialen pas na afloop, zodat de shaders blijven staan.
 async function buildTrack() {
@@ -73,7 +74,7 @@ function setState(s) {
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 function startIntro() { intro = new Intro(race); race.time = -INTRO; fleet.cine = true; $('ttrack').textContent = world.track.name; $('tinfo').textContent = mode === 'cup' ? `Kampioenschap, race ${cup.round + 1} van ${ROUNDS.length}` : `8 rijders, ${race.laps} ronden`; $('skip').textContent = mobile || input.touch ? 'Tik om over te slaan' : 'Spatie: overslaan'; $('title').hidden = false; $('title').className = ''; document.body.classList.add('cine', 'intro'); }
 function stopIntro(cut = false) { if (!intro) return; intro = film = null; fleet.cine = false; const me = fleet.views[race.player.id]; me.crew.look = null; $('title').hidden = true; document.body.classList.remove('cine', 'intro'); if (cut) race.time = -COUNT; cam.snap = true; input.pressed.clear(); }
-function start(long = !TEST) { sound.unlock(); if (race.time > -4 || race.player.type !== type) newRace(); race.time = -COUNT; menuT = 0; cam.snap = true; if (long === true && !calm) startIntro(); setState('race'); if (mobile && !TEST) { const d = document.documentElement; d.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } }
+function start(long = !TEST) { sound.unlock(); if (race.time > -4 || race.player.type !== type) newRace(); race.time = -COUNT; menuT = 0; cam.snap = true; if (long === true && !calm) startIntro(); setState('race'); if (mobile && !TEST && !matchMedia('(display-mode:fullscreen)').matches) { const d = document.documentElement; d.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } }
 const canReset = () => race.time > 0 && !(race.player.wrecked && crashT > CRASH - 0.5) && !race.player.finished;
 function reset() { if (canReset()) { race.respawn(race.player); say('Terug op de baan', 0.9); } }
 function pause() { if (state === 'race') { setState('pause'); $('ptitle').textContent = 'Pauze'; $('plist').replaceChildren(); $('preset').disabled = !canReset(); $('pnote').textContent = ''; $('pgo').textContent = 'Verder'; } else if (state === 'pause') { sound.unlock(); setState('race'); } }
@@ -100,6 +101,7 @@ function menuUi() {
 function ui() {
   menuUi();
   $('qual').textContent = `Beeldkwaliteit: ${q.label}`; $('qual').onclick = () => { const n = Object.keys(QUAL); store.set('q', n[(n.indexOf(qName) + 1) % 3]); location.reload(); };
+  installButton($('inst'), (t) => { $('desc').textContent = t; });
   $('fpsb').onclick = showFps; if (store.get('fps')) showFps();
   // focus loslaten en toetsen wissen, anders drukt de spatiebalk (handrem) of Enter dezelfde knop nog eens in
   const on = (id, f) => { $(id).onclick = () => { $(id).blur(); f(); input.pressed.clear(); }; }, again = () => { newRace(); start(false); }, next = () => { if (mode === 'cup') { if (cup.done) newCup(); toTrack(true); } else again(); };
