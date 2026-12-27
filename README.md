@@ -28,8 +28,10 @@ Boost verhit de motor. Bij een volle balk ontploft hij, piepjes waarschuwen voor
 - `src/shading.js`, `src/post.js`, `src/effects.js`: licht, materialen, nabewerking, stof en modder. Stof, rook en vuur worden apart op halve resolutie getekend, zodat dikke wolken betaalbaar blijven
 - `src/landscape.js`, `src/carmodels.js`: decor en voertuigen
 - `src/culling.js`, `src/pvs.js`: overslaan wat achter wanden, buiten beeld of te ver weg is. Draai `node tools/build-pvs.mjs` na elke wijziging aan `src/world.js`
+- `src/synth.js`, `src/music.js`: alle klanken en de muziek, in code uitgerekend door `src/audioworker.js`
+- `src/audio.js`: afspelen, plaatsen en mengen, plus de versnellingen die je hoort
 - `src/main.js`: menu, camera, HUD en spelverloop
 
-`npm test` rijdt volledige races zonder beeld en controleert of alle wagens finishen.
+`npm test` controleert de klanken, rijdt volledige races zonder beeld en kijkt of alle wagens finishen.
 
 De map `vendor/` bevat three.js 0.186 (MIT) en het lettertype Anton (OFL).

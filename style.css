@@ -22,6 +22,7 @@ h1{font:400 clamp(56px,13vmin,132px)/1 var(--disp);text-transform:uppercase;tran
 .big{font:400 26px/1 var(--disp);text-transform:uppercase;background:var(--bone);color:var(--soot);padding:14px 30px 13px;min-height:52px}
 .big:hover{background:var(--amber)}
 .plain{min-height:44px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#f2e4c880}
+.vol{display:flex;gap:18px;flex-wrap:wrap}.vol label{display:flex;align-items:center;gap:10px;min-height:44px}.vol input{width:clamp(100px,17vw,130px);height:32px;accent-color:var(--amber);touch-action:none}
 .keys{font-size:14px;opacity:.85;text-shadow:0 1px 5px #000}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:2;text-shadow:0 2px 10px #000a,0 0 2px #0008}
 #hud b{font:400 1em/.85 var(--disp);font-variant-numeric:tabular-nums}
