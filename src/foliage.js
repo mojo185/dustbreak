@@ -103,7 +103,7 @@ function fallsMaterial() {
 }
 
 export function buildJungle(world, scene, q, culler) {
-  const fields = [], r = rng(8181), d = new THREE.Object3D(), map = atlas(q.high ? 1024 : 512), tall = leafMaterial(map, false), low = leafMaterial(map, true), nn = [0, 1, 0], V = q.view;
+  const fields = [], r = rng(8181), d = new THREE.Object3D(), map = atlas(q.high ? 1024 : 512), tall = leafMaterial(map, false), low = leafMaterial(map, true), single = leafMaterial(map, true), nn = [0, 1, 0], V = q.view;
   const put = (l, x, y, z, rx, ry, rz, sx, sy, sz, rad) => { d.position.set(x, y, z); d.rotation.set(rx, ry, rz); d.scale.set(sx, sy, sz); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: rad }); };
   // --- bomen --- (plaatsen komen uit world.trees, zodat botsen en zien altijd kloppen)
   for (let k = 0; k < 3; k++) { const l = []; for (const t of world.trees) if (t.k === k) put(l, t.x, t.y, t.z, t.tilt, t.rot, 0, t.s, t.s, t.s, (TREES[k].top + TREES[k].crown) * t.s); if (l.length) fields.push(new Field(scene, l, { geo: treeGeo(k, false, q.high), lod: treeGeo(k, true, q.high), lodAt: q.high ? 85 : 34, mat: tall, max: (R) => (120 + R * 9) * V, sort: true })); }
@@ -119,7 +119,7 @@ export function buildJungle(world, scene, q, culler) {
   // --- lianen langs steile wanden ---
   { const n = 1300 * m, l = []; for (let t = 0; t < n * 20 && l.length < n; t++) { const R = world.routes[r() < 0.8 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + 5 + r() * 26), x = R.x[i] - R.tz[i] * side, z = R.z[i] + R.tx[i] * side; if (world.normal(x, z, nn)[1] > 0.52 || world.edgeAt(x, z) < 4) continue; const f = Math.hypot(nn[0], nn[2]), a = nn[0] / f, b = nn[2] / f, s = 3 + r() * 4; put(l, x + a * 0.25, world.height(x, z) + 0.4, z + b * 0.25, 0, Math.atan2(a, b), 0, s * 0.8, s, 1, s); d.rotation.set(-Math.acos(clamp(f)) * 0.9, Math.atan2(a, b), 0, 'YXZ'); d.updateMatrix(); l[l.length - 1].m.copy(d.matrix); d.rotation.order = 'XYZ'; } if (l.length) fields.push(new Field(scene, l, { geo: plant.liaan(), mat: low, max: () => 170 * V, sort: true })); }
   const add = (g, mat, max, shadow = false) => { const o = new THREE.Mesh(g, mat); o.castShadow = shadow; o.receiveShadow = true; scene.add(o); culler.prop(o, max); return o; };
-  if (world.log) fallenGiant(world, r, add, low); if (world.ruin) temple(world, r, add, low); if (world.falls) world.spout = waterfall(world, scene, culler);
+  if (world.log) fallenGiant(world, r, add, single); if (world.ruin) temple(world, r, add, single); if (world.falls) world.spout = waterfall(world, scene, culler);
   return fields;
 }
 

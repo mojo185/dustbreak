@@ -16,12 +16,13 @@ import { Weather } from './weather.js';
 import { Post } from './post.js';
 import { Sound } from './audio.js';
 import { Input } from './input.js';
-import { Pace } from './pace.js';
+import { Pace, Rhythm } from './pace.js';
 import { FIELDS, SettingsPanel, changes, complete, kept, readOwn, withOwn } from './settings.js';
 import { BotPanel, readBots, botTypes } from './bots.js';
 import { Lobby } from './lobby.js';
 import { cleanName } from './net.js';
 import { installButton, keepOffline, refreshOnReturn } from './app.js';
+import { warm } from './warm.js';
 import { clamp, lerp, smooth } from './noise.js';
 
 const $ = (i) => document.getElementById(i), params = new URLSearchParams(location.search), TEST = params.has('test');
@@ -55,7 +56,7 @@ async function boot() {
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(60, 1, 0.15, 4000); scene.fog = new THREE.Fog(0xffffff, 1, 2);
   sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.70, 0.41), SUNLIGHT); sun.shadow.camera.near = 1; sun.shadow.camera.far = 220; setShadow(); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
   await document.fonts?.load('40px Anton').catch(() => {}); makeTextures(q.tex); await buildTrack(); post = new Post(renderer, q); parts = new Particles(scene, PARTS * 0.6 | 0, false); parts.other = new Particles(post.softScene, PARTS, true); parts.limit(q.parts * 0.6 | 0, q.parts); linkPost(); U.tRock.value.needsUpdate = true;
-  prog(0.92, 'Motoren warmdraaien'); await tick(); newRace(); ui(); resize(); setState('menu'); frame(1 / 60); prog(1); await tick(); $('load').classList.add('off');
+  prog(0.92, 'Motoren warmdraaien'); await tick(); newRace(); ui(); resize(); setState('menu'); heat(); frame(1 / 60); prog(1); await tick(); $('load').classList.add('off');
   input.pressed.clear(); if (!TEST) { requestAnimationFrame(loop); keepOffline(); refreshOnReturn(() => state === 'menu'); } else window.ready = true;
 }
 // Een baan opbouwen. Staat er al een, dan maakt die eerst plaats: vormen meteen, materialen pas na afloop, zodat de shaders blijven staan.
@@ -72,16 +73,20 @@ async function toTrack(go = false) {
   // stale = andere beeldstand gekozen: texturen en stenen horen daar ook bij, dus opnieuw laden, maar niet midden in een kamer
   if (building) return; if (stale && !go && !online) return location.reload();
   if (world.id !== trackId()) { building = true; setState('load'); $('load').classList.remove('off'); try { await buildTrack(); } catch (e) { console.error(e); return fail('Laden mislukt: ' + e.message); } finally { building = false; } }
-  newRace(); setState('menu'); menuUi(); frame(1 / 60); $('load').classList.add('off'); input.pressed.clear(); if (go) start(!TEST);
+  newRace(); setState('menu'); menuUi(); heat(); frame(1 / 60); $('load').classList.add('off'); input.pressed.clear(); if (go) start(!TEST);
 }
 function fail(m) { $('loadmsg').textContent = m; document.querySelector('.bar').hidden = true; }
 
-function clearCars() { scene.remove(carGroup); carGroup.traverse((o) => { if (o.isMesh) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); }); for (const o of fleet.w) o.geometry.dispose(); tracks.g.dispose(); carGroup = null; }
+// Oude materialen gaan pas weg als de nieuwe wagens er staan, anders gooit three.js de shaders weg en moet hij ze meteen opnieuw vertalen
+const worn = [], toss = () => { const live = new Set(); carGroup.traverse((o) => live.add(o.material)); for (const m of worn.splice(0)) if (!live.has(m)) m.dispose(); };
+function clearCars() { scene.remove(carGroup); carGroup.traverse((o) => { if (o.isMesh) worn.push(o.material); if (o.isInstancedMesh) o.dispose(); }); for (const o of fleet.w) o.geometry.dispose(); tracks.g.dispose(); carGroup = null; }
 function newRace() {
   document.body.classList.remove('cine'); shot = null; stopIntro(); if (carGroup) clearCars();
   carGroup = new THREE.Group(); scene.add(carGroup); const plan = online?.plan; race = plan ? new Race(world, type, plan.seed, plan.laps, null, plan.crew) : new Race(world, type, (Math.random() * 1e6) | 0, mode === 'cup' ? CUP_LAPS : world.track.laps, mode === 'cup' ? cup.grid() : null, null, mode === 'cup' ? CUP_BOTS : bots, mode === 'cup' ? [] : botTypes(botCars)); $('field').textContent = `van ${race.cars.length}`; weather = new Weather(race); blast.clear(); fleet = new Fleet(carGroup, race.cars, q); tracks = new Tracks(carGroup, race.cars, q.high ? 300 : 110);
-  for (let i = 0; i < 90; i++) for (const c of race.cars) c.step(1 / 120); for (const c of race.cars) c.events.length = 0; slow = 1; crashT = 0; lensMud = 0; count = 9; lapStart = 0; lastLap = -1; sat = 1; cam.yaw = Math.atan2(race.player.f[0], race.player.f[2]); cam.snap = true; if (plan) online.play.attach(race); drawTags(true);
+  for (let i = 0; i < 90; i++) for (const c of race.cars) c.step(1 / 120); for (const c of race.cars) c.events.length = 0; slow = 1; crashT = 0; lensMud = 0; count = 9; lapStart = 0; lastLap = -1; sat = 1; cam.yaw = Math.atan2(race.player.f[0], race.player.f[2]); cam.snap = true; if (plan) online.play.attach(race); drawTags(true); if (state !== 'load') { warm(renderer, post.main, scene, camera, sun, [carGroup], fleet.spare()); toss(); }
 }
+// Alles wat deze baan kan laten zien alvast naar de grafische chip, zodat er onderweg niets meer geladen wordt
+function heat() { warm(renderer, post.main, scene, camera, sun, [scene], [...land.spare(), ...fleet.spare()]); toss(); }
 function setState(s) {
   state = s; const over = s === 'done'; $('preset').hidden = over; document.querySelector('#panel .vol').hidden = over; $('pagain').hidden = over || !!race?.net; $('pmenu').textContent = race?.net ? 'Verlaat kamer' : 'Hoofdmenu'; $('menu').hidden = s !== 'menu'; $('hud').hidden = !(s === 'race' || s === 'pause' || s === 'done'); $('panel').hidden = !(s === 'pause' || s === 'done'); $('touch').hidden = !(s === 'race' && (input.touch || mobile)); document.body.classList.toggle('touch', input.touch || mobile); document.body.classList.toggle('race', s === 'race');
   if (s === 'race' && (mobile || input.touch)) input.last = 'touch';
@@ -163,7 +168,7 @@ function soundLabel() { for (const b of document.querySelectorAll('.snd')) b.tex
 function mute() { sound.mute(!sound.muted); store.set('stil', sound.muted ? '1' : ''); soundLabel(); }
 function showFps() { $('fps').hidden = !$('fps').hidden; store.set('fps', $('fps').hidden ? '' : '1'); for (const b of ['fpsb', 'pfps']) $(b).textContent = $('fps').hidden ? 'Toon fps' : 'Verberg fps'; }
 // Het canvas houdt zijn maat; alleen het 3D-beeld wordt kleiner bij slim opschalen of als de tempobewaker ingrijpt.
-function resize() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, Math.sqrt((q.mp * 1e6) / (w * h))); renderer.setPixelRatio(1); renderer.setSize(w * pr, h * pr, false); post.size(w * pr, h * pr, q.up * pace.level.k); post.fx = pace.level.fx; camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, Math.sqrt((q.mp * 1e6) / (w * h))); const c = renderer.domElement; if (c.width !== Math.floor(w * pr) || c.height !== Math.floor(h * pr)) { renderer.setPixelRatio(1); renderer.setSize(w * pr, h * pr, false); } /* zelfde maat opnieuw zetten wist het canvas */ post.size(w * pr, h * pr, q.up * pace.level.k); post.fx = pace.level.fx; camera.aspect = w / h; camera.updateProjectionMatrix(); }
 // ---------- beeldinstellingen, meteen toegepast ----------
 const PARTS = 2200; let panel = null;
 function setShadow() { const s = sun.shadow, S = s.camera, on = q.shadow > 0; if (sun.castShadow !== on) sun.castShadow = on; if (on && s.mapSize.x !== q.shadow) { s.mapSize.set(q.shadow, q.shadow); s.map?.dispose(); s.map = null; } S.left = S.bottom = -q.box; S.right = S.top = q.box; S.updateProjectionMatrix(); }
@@ -173,7 +178,7 @@ function choose() {
   store.set('beeld', JSON.stringify(own)); const was = { ...q }, to = withOwn(complete(QUAL[preset]), own); for (const k of FIELDS) q[k] = to[k]; const diff = (...k) => k.some((x) => q[x] !== was[x]);
   if (diff('shadow', 'box')) setShadow(); if (diff('parts')) parts.limit(q.parts * 0.6 | 0, q.parts); if (diff('lod', 'fine', 'view', 'flakes')) land.detail(q);
   if (Post.kind(q) !== post.made) { const old = post; post = new Post(renderer, q); post.softScene.add(...old.softScene.children); linkPost(); old.dispose(); }
-  pace.reset(); resize(); qualLabel();
+  pace.reset(); rhythm.reset(); resize(); qualLabel();
 }
 function drawMap() { const c = document.createElement('canvas'); c.width = c.height = 220; const x = c.getContext('2d'), m = (v) => (v / SIZE + 0.5) * 240 - 10; x.lineJoin = 'round'; for (const [w, col] of [[9, '#150b06aa'], [4, '#f2e4c8']]) for (const R of [world.branch, world.main]) { x.strokeStyle = col; x.lineWidth = w * (R === world.main ? 1 : 0.7); x.beginPath(); for (let i = 0; i < R.n; i += 3) x[i ? 'lineTo' : 'moveTo'](m(R.x[i]), m(R.z[i])); if (R.closed) x.closePath(); x.stroke(); } mapBg = c; }
 const mapXY = (x, z) => [(x / SIZE + 0.5) * 240 - 10, (z / SIZE + 0.5) * 240 - 10];
@@ -291,9 +296,9 @@ function frame(dt) {
   // het oog went aan licht en donker: in de schaduw van de wanden gaat de belichting langzaam omhoog
   { const lx = camera.position.x + p.f[0] * 12, lz = camera.position.z + p.f[2] * 12, want = lerp(1.95, 0.78, (world.sunAt(lx, lz) + world.sunAt(p.p[0], p.p[2])) / 2) * world.track.look.expo; post.film?.track(camera, race.cars, dt, !!film?.cut); expo += (want - expo) * (state === 'menu' || film?.cut ? 1 : 1 - Math.exp(-dt * 1.6)); } post.render(scene, camera, sunDir, { time: (U.uTime.value * 7) % 10, blur: (q.blur === 1 || (q.blur === 2 && !post.film)) && post.fx === 1 && (state === 'race' || state === 'done') ? smooth(16, 60, s) * 0.10 + (p.boosting ? 0.07 : 0) : 0, mud: state === 'race' ? lensMud : 0, flash, sat, expo, boost: p.boosting ? 1 : 0, storm: weather.here });
 }
-let last = 0, fpsT = 0, fpsN = 0, smooth_ = 1 / 60, pace = new Pace();
+let last = 0, fpsT = 0, fpsN = 0, smooth_ = 1 / 60, pace = new Pace(), rhythm = new Rhythm();
 function loop(t) {
-  requestAnimationFrame(loop); if (q.fps && t - last < 1000 / q.fps - 2.5) return; // grens aan het aantal beelden: deze keer niets tekenen
+  requestAnimationFrame(loop); if (!q.fps ? q.even && rhythm.skip(t) : t - last < 1000 / q.fps - 2.5) return; // grens aan het aantal beelden: deze keer niets tekenen
   const raw = t - last; last = t; if (raw <= 0 || state === 'load') return;
   // tijdstap afvlakken: losse uitschieters geven anders zichtbare schokjes
   smooth_ += (Math.min(0.05, raw / 1000) - smooth_) * (raw > 100 ? 1 : 0.25); frame(smooth_);
@@ -301,7 +306,7 @@ function loop(t) {
     const n = Math.round((fpsN * 1000) / (t - fpsT)), c = renderer.domElement; fpsT = t; fpsN = 0; if (panel.open) panel.fps.textContent = `Nu ${n} beelden per seconde`;
     if (!$('fps').hidden) $('fps').textContent = `${n} fps, ${c.width}x${c.height}${post.k < 0.99 ? ` (3D op ${Math.round(post.k * 100)}%)` : ''}, ${renderer.info.render.calls} tekenopdrachten, ${Math.round(renderer.info.render.triangles / 1000)}k driehoeken`;
   }
-  if (q.auto && pace.step(raw, t, q.fps)) resize();
+  const even = q.even && !q.fps; if (even) rhythm.step(raw, t, !q.auto || pace.stuck(t), pace.i > 0); if (q.auto && pace.step(raw, t, q.fps || (even ? rhythm.goal : 0))) resize();
 }
 addEventListener('error', (e) => { if (state === 'load') fail('Laden mislukt: ' + e.message); });
 if (TEST) window.game = { get online() { return online; }, get lobby() { return lobby; }, frame, update, sound, get slow() { return slow; }, sim(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { lastSd = update(dt); moveCamera(dt); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); land.culler.update(camera, film || race.player); fleet.update(lastSd, race, land.culler, state === 'menu'); } }, get race() { return race; }, get renderer() { return renderer; }, get camera() { return camera; }, start, setState, setType(t) { type = t; newRace(); }, async setMode(m) { mode = m; await toTrack(); }, get cup() { return cup; }, get scene() { return scene; }, get world() { return world; }, results, cam, get state() { return state; }, get warns() { return warns; }, get land() { return land; }, get show() { return show; }, get fleet() { return fleet; }, get post() { return post; }, get weather() { return weather; }, get pace() { return pace; }, get panel() { return panel; }, q, choose, input, set mode(m) { camMode = m; }, set crash(v) { crashT = v; }, parts: () => parts, U };

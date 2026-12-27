@@ -32,7 +32,13 @@ export function slice(g, as, at) {
 export function dentable(geo) { // eenmalig per vorm
   const n = geo.attributes.position.count; const a = new THREE.BufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aDent', a); geo.attributes.normal.setUsage(THREE.DynamicDrawUsage); geo.userData.rest = geo.attributes.normal.array.slice(); return geo;
 }
-const fold = (t) => Math.abs((((t % 2) + 2) % 2) - 1) * 2 - 1; // zigzag van -1 tot 1: scherpe vouwen in plaats van golven
+// De vorm in groepjes van 64 opeenvolgende punten, elk met zijn omhullende doos. Een klap raakt maar een klein deel; de andere groepjes slaat hij in een keer over.
+const RUN = 64;
+function boxes(P) {
+  const n = Math.ceil(P.length / 3 / RUN), b = new Float32Array(n * 6); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { let lo = 1e9, hi = -1e9; for (let v = i * RUN, e = Math.min(P.length / 3, v + RUN); v < e; v++) { const x = P[v * 3 + k]; if (x < lo) lo = x; if (x > hi) hi = x; } b[i * 6 + k] = lo; b[i * 6 + k + 3] = hi; } return b;
+}
+const off = (x, lo, hi) => (x < lo ? lo - x : x > hi ? x - hi : 0);
+const fold = (t) => Math.abs(t - 2 * Math.floor(t * 0.5) - 1) * 2 - 1; // zigzag van -1 tot 1: scherpe vouwen in plaats van golven
 export class Dents {
   constructor(geos, limit) { this.geos = geos.filter(Boolean); this.limit = limit; this.total = 0; this.used = true; this.reset(); }
   reset() { if (!this.used) return; this.used = false; this.total = 0; for (const g of this.geos) { g.attributes.aDent.array.fill(0); g.userData.mark?.fill(0); g.userData.late = false; g.attributes.normal.array.set(g.userData.rest); g.attributes.aDent.needsUpdate = g.attributes.normal.needsUpdate = true; } }
@@ -42,11 +48,11 @@ export class Dents {
   hit(l, d, deep, rad, hurt) {
     this.used = true; this.total += deep; const lim = this.limit;
     for (const g of this.geos) {
-      const P = g.attributes.position.array, D = g.attributes.aDent.array, R = g.attributes.aRig?.array, n = P.length / 3, mark = (g.userData.mark ??= new Uint8Array(n)), glass = R ? 1 : 1.7; let any = false;
-      for (let v = 0; v < n; v++) {
+      const P = g.attributes.position.array, D = g.attributes.aDent.array, R = g.attributes.aRig?.array, n = P.length / 3, mark = (g.userData.mark ??= new Uint8Array(n)), glass = R ? 1 : 1.7, B = (g.userData.boxes ??= boxes(P)), far = rad * rad * 1.0001; let any = false;
+      for (let b = 0; b < B.length; b += 6) if (off(l.x, B[b], B[b + 3]) ** 2 + off(l.y, B[b + 1], B[b + 4]) ** 2 + off(l.z, B[b + 2], B[b + 5]) ** 2 < far) for (let v = (b / 6) * RUN, end = Math.min(n, v + RUN); v < end; v++) {
         if (R && R[v * 2] > 0.5) continue; const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], q = ((x - l.x) ** 2 + (y - l.y) ** 2 + (z - l.z) ** 2) / (rad * rad); if (q >= 1) continue;
         const w = (1 - q) * (1 - q), o = v * 4, f1 = fold(x * 3.1 + y * 5.3 + z * 1.7), f2 = fold(z * 4.7 - y * 3.4 + x * 1.3), k = deep * w * (0.86 + 0.26 * f1), c = deep * w * 0.34;
-        let a = D[o] + d.x * k + c * f2 * (1 - Math.abs(d.x)), b = D[o + 1] + d.y * k + c * f1 * 0.7, e = D[o + 2] + d.z * k + c * fold(x * 4.1 - y * 2.9) * (1 - Math.abs(d.z)); const m = Math.hypot(a, b, e); if (m > lim) { const s = (lim + (m - lim) * 0.15) / m; a *= s; b *= s; e *= s; }
+        let a = D[o] + d.x * k + c * f2 * (1 - Math.abs(d.x)), b = D[o + 1] + d.y * k + c * f1 * 0.7, e = D[o + 2] + d.z * k + c * fold(x * 4.1 - y * 2.9) * (1 - Math.abs(d.z)); const m = Math.sqrt(a * a + b * b + e * e); if (m > lim) { const s = (lim + (m - lim) * 0.15) / m; a *= s; b *= s; e *= s; }
         D[o] = a; D[o + 1] = b; D[o + 2] = e; D[o + 3] = Math.min(1, D[o + 3] + hurt * glass * w * (0.8 + 0.3 * f2)); mark[v] = 1; any = true;
       }
       if (any) { g.userData.late = true; g.attributes.aDent.needsUpdate = true; }
@@ -59,9 +65,9 @@ export class Dents {
     for (let i = 0; i < n; i += 3) {
       const a = I ? I[i] : i, b = I ? I[i + 1] : i + 1, c = I ? I[i + 2] : i + 2; if (!(mark[a] || mark[b] || mark[c])) continue;
       const ax = P[a * 3] + D[a * 4], ay = P[a * 3 + 1] + D[a * 4 + 1], az = P[a * 3 + 2] + D[a * 4 + 2], ux = P[b * 3] + D[b * 4] - ax, uy = P[b * 3 + 1] + D[b * 4 + 1] - ay, uz = P[b * 3 + 2] + D[b * 4 + 2] - az, vx = P[c * 3] + D[c * 4] - ax, vy = P[c * 3 + 1] + D[c * 4 + 1] - ay, vz = P[c * 3 + 2] + D[c * 4 + 2] - az, x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-      for (const v of [a, b, c]) if (mark[v]) { N[v * 3] += x; N[v * 3 + 1] += y; N[v * 3 + 2] += z; }
+      if (mark[a]) { N[a * 3] += x; N[a * 3 + 1] += y; N[a * 3 + 2] += z; } if (mark[b]) { N[b * 3] += x; N[b * 3 + 1] += y; N[b * 3 + 2] += z; } if (mark[c]) { N[c * 3] += x; N[c * 3 + 1] += y; N[c * 3 + 2] += z; }
     }
-    const R = g.userData.rest; for (let v = 0; v < mark.length; v++) if (mark[v]) { const o = v * 3, l = Math.hypot(N[o], N[o + 1], N[o + 2]); if (l > 1e-9) { N[o] /= l; N[o + 1] /= l; N[o + 2] /= l; } else { N[o] = R[o]; N[o + 1] = R[o + 1]; N[o + 2] = R[o + 2]; } } g.attributes.normal.needsUpdate = true;
+    const R = g.userData.rest; for (let v = 0; v < mark.length; v++) if (mark[v]) { const o = v * 3, l = Math.sqrt(N[o] * N[o] + N[o + 1] * N[o + 1] + N[o + 2] * N[o + 2]); if (l > 1e-9) { N[o] /= l; N[o + 1] /= l; N[o + 2] /= l; } else { N[o] = R[o]; N[o + 1] = R[o + 1]; N[o + 2] = R[o + 2]; } } g.attributes.normal.needsUpdate = true;
   }
 }
 export const force = (a, open) => clamp((a - 1.5) * 0.043, 0, 0.44) * (open ? 0.5 : 1); // klap in m/s naar diepte

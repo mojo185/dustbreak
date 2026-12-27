@@ -2,7 +2,7 @@
 // Een nieuw effect krijgt hier een regel in OPTIONS: `name`, uitleg in `hint` en per keuze welke velden van q veranderen. `later` = werkt pas vanaf de volgende race, `keep` = blijft staan als de speler een andere beeldstand kiest.
 export const OPTIONS = [
   { group: 'Snelheid' },
-  { key: 'fps', name: 'Beelden per seconde', hint: 'Een grens houdt je telefoon koeler en spaart de batterij', pick: [['Vrij', { fps: 0 }], ['30', { fps: 30 }], ['60', { fps: 60 }], ['120', { fps: 120 }]] },
+  { key: 'fps', name: 'Beelden per seconde', hint: 'Gelijkmatig zoekt het hoogste tempo zonder schokken. Een grens houdt je telefoon koeler', pick: [['Gelijkmatig', { fps: 0, even: true }], ['Vrij', { fps: 0, even: false }], ['30', { fps: 30, even: false }], ['60', { fps: 60, even: false }], ['120', { fps: 120, even: false }]] },
   { key: 'auto', name: 'Automatisch bijregelen', hint: 'Verlaagt de resolutie als het spel te traag wordt', pick: [['Uit', { auto: false }], ['Aan', { auto: true }]] },
   { key: 'mp', name: 'Resolutie', hint: 'Scheelt het meest', pick: [['Laag', { mp: 0.33 }], ['Gewoon', { mp: 0.55 }], ['Scherp', { mp: 0.9 }], ['Extra scherp', { mp: 1.3 }], ['Hoogste', { mp: 2.1 }]] },
   { key: 'up', name: 'Slim opschalen', hint: 'Rekent minder beeldpunten uit en verscherpt het resultaat', pick: [['Uit', { up: 1 }], ['Licht', { up: 0.8 }], ['Sterk', { up: 0.65 }]] },
@@ -28,7 +28,7 @@ export const OPTIONS = [
 const REAL = OPTIONS.filter((o) => o.key), byKey = Object.fromEntries(REAL.map((o) => [o.key, o]));
 export const FIELDS = [...new Set(REAL.flatMap((o) => o.pick.flatMap(([, set]) => Object.keys(set))))];
 // Vult een kwaliteitsstand aan met de velden die hij niet zelf noemt
-export const complete = (b) => ({ fps: 0, auto: true, up: 1, glow: true, folk: true, storm: true, blur: b.film ? 2 : 1, ao: !!b.film, light: !!b.film, coat: b.high, mirror: b.film ? 2 : b.label === 'laag' ? 0 : 1, blast: b.label !== 'laag', ...b, fine: b.fine ?? !b.lite });
+export const complete = (b) => ({ fps: 0, even: true, auto: true, up: 1, glow: true, folk: true, storm: true, blur: b.film ? 2 : 1, ao: !!b.film, light: !!b.film, coat: b.high, mirror: b.film ? 2 : b.label === 'laag' ? 0 : 1, blast: b.label !== 'laag', ...b, fine: b.fine ?? !b.lite });
 export const chosen = (o, q) => o.pick.findIndex(([, set]) => Object.entries(set).every(([k, v]) => q[k] === v));
 // own = eigen keuzes, bewaard als { sleutel: naam van de keuze }. Onbekende of verouderde keuzes tellen niet mee.
 export function withOwn(base, own) { const q = { ...base }; for (const [k, n] of Object.entries(own)) { const p = byKey[k]?.pick.find((x) => x[0] === n); if (p) Object.assign(q, p[1]); } return q; }
