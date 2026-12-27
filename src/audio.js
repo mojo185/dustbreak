@@ -89,10 +89,10 @@ export class Sound {
   }
 
   // ---- elk beeld ----
-  update(race, cam, dt, slow, scene) {
+  update(race, cam, dt, slow, scene, show) {
     if (scene !== this.scene) { this.was = this.scene; this.scene = scene; } if (!this.on || this.muted) return; const t = this.ctx.currentTime, p = race.player, play = scene === 'race' || scene === 'done', still = scene === 'pause', s = Math.hypot(...p.v); this.cam = cam; this.music(race, t);
     this.tp = lerp(0.6, 1, slow); to(this.world.frequency, still ? 300 : 700 * 26 ** clamp(slow * 1.1), t, 0.08); to(this.gate.gain, still ? 0 : 1, t, 0.06); if (!this.ready || still) return;
-    if (!this.loops) { this.loops = {}; for (const k of ['grind', 'wind', 'modder', 'water', 'schuif', 'boost', 'schraap', 'vuur', 'oerwoud']) { const n = this.ctx.createBufferSource(), g = this.ctx.createGain(), pan = this.panner(); n.buffer = this.buf[k]; n.loop = true; g.gain.value = 0; n.connect(g); g.connect(pan); pan.connect(this.world); n.start(t, Math.random()); this.loops[k] = { n, g, pan }; } }
+    if (!this.loops) { this.loops = {}; for (const k of ['grind', 'wind', 'modder', 'water', 'schuif', 'boost', 'schraap', 'vuur', 'oerwoud', 'publiek', 'rotor']) { const n = this.ctx.createBufferSource(), g = this.ctx.createGain(), pan = this.panner(); n.buffer = this.buf[k]; n.loop = true; g.gain.value = 0; n.connect(g); g.connect(pan); pan.connect(this.world); n.start(t, Math.random()); this.loops[k] = { n, g, pan }; } }
     const loop = (k, v, rate = 1, pan = 0) => { const L = this.loops[k]; to(L.g.gain, play ? v : 0, t, 0.05); if (v > 0.002) { to(L.n.playbackRate, rate * this.tp, t); if (L.pan.pan) to(L.pan.pan, pan, t); } };
     for (let i = this.later.length; i--; ) { const o = this.later[i]; if ((o.t -= dt * slow) <= 0) { this.later.splice(i, 1); this.play(o.n, o.o); } }
 
@@ -107,6 +107,9 @@ export class Sound {
     const gr = p.ground / 4, slip = Math.max(...p.wheels.map((w) => w.slip)), wet = Math.min(1, p.inWater * 2), dry = clamp(1 - p.inMud * 1.3 - wet), big = p.type === 'kolos' ? 0.8 : p.spec.bike ? 1.2 : 1, k = clamp(s / 42);
     loop('grind', gr * dry * (0.04 * clamp(s / 3) + 0.21 * k ** 1.2) * (0.75 + 0.55 * p.kind), (0.62 + 0.5 * k) * big * (0.86 + 0.3 * p.kind)); loop('schuif', gr * dry * smooth(2.2, 9, slip) * 0.26 * clamp(s / 8), 0.75 + 0.35 * k); loop('modder', gr * smooth(0.12, 0.7, p.inMud) * 0.38 * clamp(s / 14 + slip * 0.05), (0.7 + 0.5 * k + Math.min(0.25, slip * 0.03)) * big); loop('water', gr * wet * 0.42 * clamp(s / 12), 0.8 + 0.35 * k);
     { const w = race.world, f = w.spout, q = f && this.spot(f.x, f.y + 3, f.z); loop('oerwoud', w.trees.length ? 0.34 * (1 - 0.5 * k) : 0); if (f && wet < 0.1 && q.d < 90) loop('water', 0.5 * q.v ** 0.7, 0.62, q.pan); } // sfeer van het bos, en de waterval als je in de buurt bent
+    { // publiek: zachter geroezemoes, gejuich als je hard voorbij komt of springt; helikopter: de dichtstbijzijnde
+      const c = show?.cheer(cam.position), m = c && this.spot(c.s.x, c.s.y + 1.5, c.s.z), up = clamp(0.3 + s / 40 + (p.air > 0.3 ? 0.5 : 0)); this.joy = lerp(this.joy ?? 0, up, 1 - Math.exp(-dt * 3)); loop('publiek', c ? (0.34 * (0.35 + 0.65 * this.joy)) / (1 + (c.d / 22) ** 1.6) : 0, 0.94 + 0.1 * this.joy, m ? m.pan : 0);
+      let h = null, hd = 1e9; for (const o of show?.heli || []) { const a = this.spot(...o.h.p); if (a.d < hd) { hd = a.d; h = [a, o.h]; } } if (h) { const [a, o] = h, vr = ((o.v[0] - p.v[0]) * (o.p[0] - cam.position.x) + (o.v[2] - p.v[2]) * (o.p[2] - cam.position.z)) / a.d; loop('rotor', 0.42 / (1 + (a.d / 26) ** 1.8), clamp(340 / (340 + vr), 0.85, 1.18), a.pan); } }
     loop('wind', 0.22 * k ** 2 * (gr ? 0.75 : 1.25), 0.7 + 0.6 * k); loop('boost', p.boosting ? 0.27 : 0, 0.85 + p.heat * 0.45);
     if (p.boosting && !this.boosted) this.play('ontsteek', { v: 0.55, echo: 0.2 }); this.boosted = p.boosting;
     // tikken en dreunen van de vering over losse hobbels

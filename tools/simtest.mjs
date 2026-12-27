@@ -51,13 +51,24 @@ const check = (name, ok) => { if (!ok) bad++; console.log(name, ok ? 'ok' : 'FOU
   v.ai.wreckedBy(a); check('wie wordt uitgeschakeld is uit op wraak', v.ai.grudge.get(a) > 1);
   r.demo = false; r.hunter = a; for (const c of r.cars) if (c !== a) { c.ai.rest = 0; c.ai.pickTarget(); } check('hooguit een aanvaller tegelijk op de speler', !r.cars.some((c) => c !== a && c.ai.target?.isPlayer));
 }
+for (const o of worlds) { // leven op de baan: publiek staat veilig, spullen breken zonder de wagen te slopen, rotsen halen de baan en laten ruimte over
+  const L = o.life, R = o.main, solo = (type) => { const r = new Race(o, type, 7, 1); r.cars = [r.player]; r.time = 10; return r; };
+  check(`${o.id}: publiek staat naast de baan`, L.crowd.length > 300 && L.crowd.every((p) => o.edgeAt(p.x, p.z) > 3)); check(`${o.id}: de aanloop naar de start is vrij`, L.things.every((t) => t.kind === 'hek' || L.gap(R, L.index(R, t.x, t.z), R.at(-Math.round(64 / R.step))) > 64));
+  for (const type of Object.keys(SPECS)) for (const kind of ['hek', 'tonnen', 'kratten', 'banden', 'poort']) {
+    const r = solo(type), c = r.player, t = L.things.find((x) => x.kind === kind), [ax, az, bx, bz] = t.lines[0], X = (ax + bx) / 2, Z = (az + bz) / 2, Q = o.routes.map((q) => [q, L.index(q, X, Z)]).sort((a, b) => Math.hypot(a[0].x[a[1]] - X, a[0].z[a[1]] - Z) - Math.hypot(b[0].x[b[1]] - X, b[0].z[b[1]] - Z))[0], [q, i] = Q; c.place(X - q.tx[i] * 5, Z - q.tz[i] * 5, q.tx[i], q.tz[i]); c.v = [q.tx[i] * 22, 0, q.tz[i] * 22];
+    for (let k = 0; k < 50 && !t.broken; k++) { c.step(1 / 120); L.step(1 / 120, r); } const ok = t.broken && !c.wrecked && c.speed > 15; if (!ok) check(`${o.id}: ${type} rijdt door ${kind}`, false); L.reset(1); if (t.broken || t.pieces.some((p) => p.awake || p.p[1] !== p.home[1])) check(`${o.id}: ${kind} staat na een herstart weer overeind`, false);
+  }
+  for (const z of L.zones) { const r = solo('pickup'); r.player.p[1] += 500; L.drop(z); let hit = 0; for (let t = 0; t < 1200; t++) { L.step(1 / 120, r); hit = Math.max(hit, L.boulders.filter((b) => b.zone === z && o.edgeAt(b.p[0], b.p[2]) < 0).length); } const big = L.boulders.filter((b) => b.zone === z && b.r >= 0.7 && o.edgeAt(b.p[0], b.p[2]) < -1), ok = hit > 0 && big.length <= 1; check(`${o.id}: rotsen vallen op de baan en laten ruimte over`, ok); }
+  check(`${o.id}: genoeg plekken met steenslag`, L.zones.length >= 3); L.reset(1);
+}
 { // kampioenschap: punten, stand, startopstelling en opslag
   const names = new Race(w, 'motor', 1).cars.map((c) => c.name), back = [...names].reverse(), cup = new Cup(); check('eerste race: gewone opstelling', cup.grid() === null); cup.record(back); cup.record(names); cup.record(back);
   const st = cup.standings(); check('punten tellen op', st[0].name === 'Jij' && st[0].points === 10 + 1 + 10 && st[0].won === 10 && st.reduce((a, x) => a + x.points, 0) === 3 * POINTS.reduce((a, b) => a + b)); check('de leider start achteraan', cup.grid()[7] === 'Jij');
   const r = new Race(w, 'motor', 1, 2, cup.grid()), prog = (c) => c.total; check('de opstelling klopt op de baan', [...r.cars].sort((a, b) => prog(b) - prog(a)).slice(6).some((c) => c.isPlayer) && new Set(r.cars.map((c) => c.p[0].toFixed(1) + c.p[2].toFixed(1))).size === 8);
   check('opslaan en laden', Cup.load(cup.save()).save() === cup.save() && Cup.load('{kapot').round === 0 && Cup.load('[["Jij"]]').round === 0 && Cup.load(null).round === 0); while (!cup.done) cup.record(names); check('klaar na alle races', cup.done && cup.round === ROUNDS.length);
 }
-for (const w of worlds) for (const seed of [1, 2, 3, 4]) {
+const only = process.argv.find((a) => a.startsWith('--baan='))?.slice(7);
+for (const w of worlds.filter((o) => !only || o.id === only)) for (const seed of [1, 2, 3, 4]) {
   const r = new Race(w, ['buggy', 'pickup', 'kolos', 'motor'][seed - 1], seed, 2); r.demo = true; const st = {}, wr = {}, wh = {}; let air = 0, maxv = 0, t = 0; const t0 = Date.now();
   while (r.finishOrder.length < 8 && r.time < 400) { r.step(1 / 120); t++; for (const c of r.cars) { maxv = Math.max(maxv, c.speed); air = Math.max(air, c.air); if (!Number.isFinite(c.p[0])) throw new Error('NaN'); for (const e of c.events) { if (e.t === 'wreck') wr[e.why] = (wr[e.why] || 0) + 1; if (e.t === 'respawn') { st[c.name] = (st[c.name] || 0) + 1; const k = (c.route === w.main ? 'm' : 'b') + Math.round(c.idx / 20) * 20; wh[k] = (wh[k] || 0) + 1; } } c.events.length = 0; } }
   const ok = r.finishOrder.length === 8; if (!ok) bad++;

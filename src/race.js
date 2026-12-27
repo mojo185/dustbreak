@@ -7,7 +7,7 @@ export class Race {
   constructor(world, playerType = 'pickup', seed = 5, laps = world.track.laps, grid = null) { // grid = namen van voor naar achter
     this.world = world; this.laps = laps; this.time = -4; this.r = rng(seed); this.cars = []; this.finishOrder = []; this.demo = false;
     this.hunter = null; this.truce = 0; this.news = null; this.rams = 0; this.errs = {}; // hunter = wie de speler nu wil rammen, truce = tot wanneer de speler rust heeft
-    const R = world.main; world.soil?.reset(); // nieuwe race, verse modder
+    const R = world.main; world.soil?.reset(); world.life?.reset(seed); // nieuwe race, verse modder, en alles staat weer overeind
     for (let i = 0; i < 8; i++) {
       const pl = i === 7, c = new Car(pl ? playerType : DRIVERS[i].type, world), slot = grid ? grid.indexOf(pl ? 'Jij' : DRIVERS[i].name) : i, back = 8 + Math.floor(slot / 2) * 9, j = R.at(-Math.round(back / R.step)), side = slot % 2 ? -3.2 : 3.2;
       c.place(R.x[j] + R.tz[j] * side, R.z[j] - R.tx[j] * side, R.tx[j], R.tz[j]);
@@ -34,7 +34,7 @@ export class Race {
   respawn(c) {
     const R = c.route; let i = R.at(c.idx - 2), best = 0;
     // vrije plek kiezen
-    for (const s of [0, 3, -3, 5, -5]) { const x = R.x[i] + R.tz[i] * s, z = R.z[i] - R.tx[i] * s; if (!this.cars.some((o) => o !== c && Math.hypot(o.p[0] - x, o.p[2] - z) < 5)) { best = s; break; } }
+    for (const s of [0, 3, -3, 5, -5]) { const x = R.x[i] + R.tz[i] * s, z = R.z[i] - R.tx[i] * s; if (!this.cars.some((o) => o !== c && Math.hypot(o.p[0] - x, o.p[2] - z) < 5) && !this.world.life?.near(x, z, 3)) { best = s; break; } }
     c.place(R.x[i] + R.tz[i] * best, R.z[i] - R.tx[i] * best, R.tx[i], R.tz[i]);
     const s = 14; c.v = [R.tx[i] * s, 0, R.tz[i] * s]; c.ghost = 1.6; c.off = 0; c.lat = best; c.ai.reset(); c.respawns++; c.events.push({ t: 'respawn' });
   }
@@ -63,6 +63,7 @@ export class Race {
       }
     }
     for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) this.collide(this.cars[i], this.cars[j]);
+    if (go) this.world.life?.step(dt, this);
     this.rank();
   }
   rank() {

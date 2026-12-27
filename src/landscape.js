@@ -60,7 +60,7 @@ class MudSkin {
   }
 }
 
-function rockGeo(seed, detail, flat = 1) {
+export function rockGeo(seed, detail, flat = 1) {
   let g = mergeVertices(new THREE.IcosahedronGeometry(1, detail).deleteAttribute('uv').deleteAttribute('normal'), 1e-3); const p = g.attributes.position, r = rng(seed), pl = [];
   for (let i = 0; i < 11; i++) { const v = new THREE.Vector3(r() - 0.5, (r() - 0.5) * flat, r() - 0.5).normalize(); pl.push([v, 0.62 + r() * 0.3]); }
   const v = new THREE.Vector3();
