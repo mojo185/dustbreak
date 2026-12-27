@@ -132,7 +132,7 @@ export class Car {
           wh.gx = mx; wh.gz = mz; wh.carry = Math.min(1, wh.carry + md * dt * 2.5);
         } else { wh.gx = null; if (wh.carry > 0) wh.carry = Math.max(0, wh.carry - (Math.abs(vl) * (wd > 0.05 ? 0.12 : 0.022) + 0.01) * dt); }
         const steep = smooth(0.45, 0.72, n3[1]);
-        let mu = s.grip * lerp(1.12, lerp(0.82, 1.05, 1 - Math.min(1, s.mudDrag)), md) * (0.15 + 0.85 * steep) * (1 - 0.05 * sand) * (1 + 0.05 * smooth(0.78, 0.9, kd) - 0.05 * smooth(0.5, 0.6, kd) * (1 - smooth(0.7, 0.8, kd)));
+        let mu = s.grip * lerp(1.12, lerp(0.82, 1.05, 1 - Math.min(1, s.mudDrag)), md) * (0.15 + 0.85 * steep) * (1 - 0.05 * sand) * (world.grip ?? 1) * (1 + (world.slick ? -world.slick : 0.05) * smooth(0.78, 0.9, kd) - 0.05 * smooth(0.5, 0.6, kd) * (1 - smooth(0.7, 0.8, kd)));
         const hb = input.hand && !wh.front && alive;
         const nEff = lerp(F, (m * G) / 4, 0.35), grip = mu * nEff;
         const sa = Math.atan2(vs, Math.abs(vl) + 2.2);
@@ -143,7 +143,7 @@ export class Car {
         Fs = clamp(Fs, -Math.abs(vs) * m * 0.25 / dt, Math.abs(vs) * m * 0.25 / dt);
         Fs += wall * nEff * 0.85;
         if (hb) Fl = -Math.sign(vl) * Math.min(grip * 0.75, Math.abs(vl) * m * 0.2 / dt);
-        Fl -= vl * m * (0.006 + 0.007 * sand + md * s.mudDrag * (0.042 + 0.042 * soft) + Math.min(0.5, wd) * 0.11);
+        Fl -= vl * m * (0.006 + 0.007 * sand + md * s.mudDrag * (world.suck ?? 1) * (0.042 + 0.042 * soft) + Math.min(0.5, wd) * 0.11);
         if (alive && input.gas < 0.05 && input.brake < 0.05) Fl -= vl * m * 0.03;
         Fl = clamp(Fl, -grip * 1.25, grip * 1.25);
         // aangrijpingspunt iets hoger dan het wiel, minder kantelen

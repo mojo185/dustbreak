@@ -1,10 +1,13 @@
 // Occlusion culling vooraf: per stuk baan bepalen welke terreinblokken vanaf daar zichtbaar kunnen zijn (PVS).
 // Draai opnieuw na elke wijziging aan world.js: node tools/build-pvs.mjs
+// Is maar een baan veranderd, dan gaat het sneller met de naam erbij: node tools/build-pvs.mjs sneeuw
 import fs from 'fs';
 import { TRACKS } from '../src/tracks.js';
+import { PVS } from '../src/pvs.js';
 import { buildWorld, worldHash, W, N, CELL, HALF } from '../src/world.js';
-const Q = 48, C = N / Q, STEP = 8, S = 6, B = N / S, made = {};
+const Q = 48, C = N / Q, STEP = 8, S = 6, B = N / S, made = {}, only = process.argv.slice(2);
 for (const id of Object.keys(TRACKS)) {
+if (only.length && !only.includes(id) && PVS[id]) { made[id] = PVS[id]; continue; } // npm test meldt het als deze toch verouderd is
 const w = buildWorld(id), H = w.H, over = w.trees.length ? 13 : 3; // boomkruinen steken boven een rand uit
 // hoogste punt per deelvak van 6x6 cellen: dat moet achter een rand verborgen zijn
 const top = new Float32Array(B * B), tx = new Float32Array(B * B), tz = new Float32Array(B * B);

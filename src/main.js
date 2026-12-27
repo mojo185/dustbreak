@@ -22,9 +22,9 @@ const store = { get(k) { try { return localStorage.getItem('dustbreak.' + k); } 
 const mobile = matchMedia('(pointer:coarse)').matches && !matchMedia('(pointer:fine)').matches;
 const QUAL = {
   // mp = doel in miljoen beeldpunten, view = zichtafstand voor klein spul, lod = afstand waarop terrein grover wordt
-  laag: { label: 'laag', mp: 0.33, msaa: 0, shadow: 512, box: 22, parts: 650, tex: 256, sky: 1024, lod: 0.5, view: 0.6, high: false, lite: true, rate: 0.5 },
-  midden: { label: 'midden', mp: 0.55, msaa: 0, shadow: 1024, box: 28, parts: 1200, tex: 512, sky: 1536, lod: 0.8, view: 0.8, high: false, lite: true, rate: 0.75 },
-  hoog: { label: 'hoog', mp: 2.1, msaa: 4, shadow: 2048, box: 42, parts: 2200, tex: 512, sky: 3072, lod: 1.5, view: 1.4, high: true, lite: false, rate: 1 },
+  laag: { label: 'laag', mp: 0.33, msaa: 0, shadow: 512, box: 22, parts: 650, flakes: 260, tex: 256, sky: 1024, lod: 0.5, view: 0.6, high: false, lite: true, rate: 0.5 },
+  midden: { label: 'midden', mp: 0.55, msaa: 0, shadow: 1024, box: 28, parts: 1200, flakes: 520, tex: 512, sky: 1536, lod: 0.8, view: 0.8, high: false, lite: true, rate: 0.75 },
+  hoog: { label: 'hoog', mp: 2.1, msaa: 4, shadow: 2048, box: 42, parts: 2200, flakes: 1400, tex: 512, sky: 3072, lod: 1.5, view: 1.4, high: true, lite: false, rate: 1 },
 };
 // film: scherper beeld, bewegingsonscherpte per wagen, diepteschaduw en zonlicht in het stof. Op een telefoon lichter dan op een computer.
 QUAL.film = { ...(mobile ? { ...QUAL.midden, mp: 1.3, shadow: 2048, lod: 1.2, fine: true } : QUAL.hoog), label: 'film', film: true };
@@ -43,18 +43,18 @@ async function boot() {
   renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(60, 1, 0.15, 4000); scene.fog = new THREE.Fog(0xffffff, 1, 2);
   sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.70, 0.41), SUNLIGHT); sun.castShadow = true; sun.shadow.mapSize.set(q.shadow, q.shadow); const S = sun.shadow.camera; S.left = S.bottom = -q.box; S.right = S.top = q.box; S.near = 1; S.far = 220; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
-  await document.fonts?.load('40px Anton').catch(() => {}); makeTextures(q.tex); await buildTrack(); post = new Post(renderer, q); parts = new Particles(scene, q.parts * 0.6 | 0, false); parts.other = new Particles(post.softScene, q.parts, true); post.softMat = parts.other.mat; post.out.uniforms.tN.value = U.tRock.value; U.tRock.value.needsUpdate = true;
+  await document.fonts?.load('40px Anton').catch(() => {}); makeTextures(q.tex); await buildTrack(); post = new Post(renderer, q); post.look(world.track.look); parts = new Particles(scene, q.parts * 0.6 | 0, false); parts.other = new Particles(post.softScene, q.parts, true); post.softMat = parts.other.mat; post.out.uniforms.tN.value = U.tRock.value; U.tRock.value.needsUpdate = true;
   prog(0.92, 'Motoren warmdraaien'); await tick(); newRace(); ui(); resize(); setState('menu'); frame(1 / 60); prog(1); await tick(); $('load').classList.add('off');
   input.pressed.clear(); if (!TEST) { requestAnimationFrame(loop); keepOffline(); refreshOnReturn(() => state === 'menu'); } else window.ready = true;
 }
 // Een baan opbouwen. Staat er al een, dan maakt die eerst plaats: vormen meteen, materialen pas na afloop, zodat de shaders blijven staan.
 async function buildTrack() {
   const old = land, was = show; prog(0.05, 'Baan uithakken'); await tick(); if (old) { parts.clear(); if (carGroup) clearCars(); old.clear(); was.clear(); }
-  world = buildWorld(trackId()); bestLap = +store.get(world.track.best) || 0; setLook(world.track.look, scene); prog(0.35, 'Zonlicht berekenen'); await tick();
+  world = buildWorld(trackId()); bestLap = +store.get(world.track.best) || 0; setLook(world.track.look, scene); sun.color.setRGB(...(world.track.look.sun ?? [1.0, 0.70, 0.41])); prog(0.35, 'Zonlicht berekenen'); await tick();
   for (const p of bakeLight(world)) { prog(0.35 + p * 0.25); await tick(); }
   prog(0.62, 'Zand en rots mengen'); await tick(); bakeTextures(world); bakeMix(renderer); prog(0.75, 'Lucht schilderen'); await tick();
   sky?.dispose(); sky = makeSky(renderer, q.sky); scene.environment = sky.env; scene.environmentIntensity = 0.8; scene.add(sky.dome);
-  prog(0.82, 'Stenen neerleggen'); await tick(); land = buildLandscape(world, scene, q); show = new Spectacle(world, scene, q, land.culler); drawMap(); old?.dispose(); was?.dispose();
+  prog(0.82, 'Stenen neerleggen'); await tick(); land = buildLandscape(world, scene, q); post?.look(world.track.look); show = new Spectacle(world, scene, q, land.culler); drawMap(); old?.dispose(); was?.dispose();
 }
 // Wisselen van baan met het laadscherm ervoor. go = daarna meteen starten.
 async function toTrack(go = false) {
@@ -98,7 +98,7 @@ function menuUi() {
   pick('where', [...Object.entries(TRACKS).map(([k, t]) => [k, t.name, `${t.laps} ronden`]), ['cup', 'Kampioenschap', cup.round && !cup.done ? `Race ${cup.round + 1} van ${ROUNDS.length}` : `${ROUNDS.length} races`]], mode, (k) => { mode = k; if (k === 'cup' && cup.done) newCup(); store.set('mode', k); sound.click(); toTrack(); });
   pick('cars', Object.entries(SPECS).map(([k, s]) => [k, s.name, s.kind]), type, (k) => { type = k; store.set('car', k); newRace(); sound.rev(); });
   const on = mode === 'cup', st = cup.standings(), me = st.findIndex((x) => x.name === 'Jij'); $('desc').textContent = SPECS[type].desc;
-  $('wdesc').textContent = !on ? TRACKS[mode].desc : cup.round ? `Nu ${TRACKS[cup.track].name}. Je staat ${me + 1}e met ${st[me].points} punten.` : `Zes races op drie banen. Punten per plaats, de leider start achteraan.`;
+  $('wdesc').textContent = !on ? TRACKS[mode].desc : cup.round ? `Nu ${TRACKS[cup.track].name}. Je staat ${me + 1}e met ${st[me].points} punten.` : `Acht races op vier banen. Punten per plaats, de leider start achteraan.`;
   $('start').textContent = on ? `Start race ${cup.round + 1}` : 'Start race'; $('cupnew').hidden = !on || !cup.round;
 }
 function ui() {
@@ -126,7 +126,7 @@ function say(t, d = 1.2) { $('msg').textContent = t; $('msg').classList.add('on'
 
 // Laag groen gaat plat onder de vier wagens die het dichtst bij de camera rijden
 function flatten() {
-  if (!world.trees.length) return; const cp = camera.position, l = race.cars.map((c) => [Math.hypot(c.p[0] - cp.x, c.p[2] - cp.z), c]).sort((a, b) => a[0] - b[0]);
+  if (!world.track.look.lush) return; const cp = camera.position, l = race.cars.map((c) => [Math.hypot(c.p[0] - cp.x, c.p[2] - cp.z), c]).sort((a, b) => a[0] - b[0]);
   U.uPush.value.forEach((v, i) => { const c = l[i][1]; v.set(c.p[0], c.p[2], c.spec.box[2] * 0.75 + 0.9, clamp(1.4 - (c.p[1] - world.height(c.p[0], c.p[2])) * 0.5)); });
 }
 function spray(dt) {

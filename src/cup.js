@@ -1,7 +1,7 @@
-// Kampioenschap: zes races, punten per plaats en een stand. Geen beeld, zodat Node dit kan testen.
+// Kampioenschap: acht races, punten per plaats en een stand. Geen beeld, zodat Node dit kan testen.
 import { DRIVERS } from './driver.js';
 
-export const ROUNDS = ['ravijn', 'zout', 'jungle', 'ravijn', 'zout', 'jungle'], POINTS = [10, 8, 6, 5, 4, 3, 2, 1], CUP_LAPS = 2;
+export const ROUNDS = ['ravijn', 'zout', 'jungle', 'sneeuw', 'ravijn', 'zout', 'jungle', 'sneeuw'], POINTS = [10, 8, 6, 5, 4, 3, 2, 1], CUP_LAPS = 2;
 const NAMES = [...DRIVERS.map((d) => d.name), 'Jij'];
 
 export class Cup {
