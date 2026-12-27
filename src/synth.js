@@ -97,6 +97,13 @@ export const LOOPS = {
     for (let i = 0; i < 7; i++) { const t = r() * 8; for (let k = 0; k < 4; k++) call(t + k * 0.07, 0.05, () => 330, 0.06); }
     return toRms(o, 0.1);
   },
+  // menigte: tientallen stemmen die door elkaar roepen, met af en toe een fluit
+  publiek() {
+    const o = buf(6), r = rng(131), n = o.length; let sum; for (let k = 0; k < 46; k++) { const s = (r() * n) | 0, len = (0.5 + r() * 1.3) * SR, f0 = (r() < 0.4 ? 210 : 125) * (0.85 + r() * 0.6), a = 0.5 + r() * 0.6, bend = 0.1 + r() * 0.25; let ph = r(); const v = new Float32Array(n); for (let i = 0; i < len; i++) { const t = i / len; ph += (f0 * (1 + bend * Math.sin(Math.PI * t) + 0.012 * Math.sin(i * 0.0011 + k))) / SR; v[(s + i) % n] = ((ph % 1) * 2 - 1) * Math.sin(Math.PI * t) ** 0.7 * a; } if (!(k % 8)) sum = new Float32Array(n); mix(sum, v); if (k % 8 === 7 || k === 45) { const g = 0.85 + r() * 0.35; for (const [f, w] of [[720 * g, 1], [1180 * g, 0.7], [2650 * g, 0.3]]) mix(o, filt(sum.slice(), 'bp', f, 5, P2), w); } }
+    toRms(o, 0.14); mix(o, toRms(lfo(filt(noise(n, 132), 'bp', 1250, 0.6, P2), [[5, 0.3, 0], [13, 0.25, 2], [29, 0.2, 1]]), 0.08)); for (let k = 0; k < 4; k++) { const s = (r() * n) | 0, len = (0.25 + r() * 0.3) * SR, f = 1900 + r() * 900; let ph = 0; for (let i = 0; i < len; i++) { const t = i / len; ph += (TAU * f * (1 + 0.25 * Math.sin(Math.PI * t))) / SR; o[(s + i) % n] += Math.sin(ph) * Math.sin(Math.PI * t) * 0.09; } } return toRms(o, 0.16);
+  },
+  // rotorbladen: elke slag een doffe klap, met de turbine erboven
+  rotor() { const beats = 26, o = buf(2), n = o.length, z = noise(n, 141), per = n / beats; for (let k = 0; k < beats; k++) for (let i = 0; i < per; i++) { const t = i / SR, p = (Math.round(k * per) + i) % n; o[p] += Math.sin(TAU * (62 + 90 * Math.exp(-t / 0.012)) * t) * Math.exp(-t / 0.03) + z[p] * 0.5 * Math.exp(-t / 0.018); } filt(o, 'pk', 420, 0.8, { db: 7, passes: 2 }); mix(o, toRms(filt(noise(n, 142), 'bp', 2100, 6, P2), 0.05)); filt(o, 'hp', 35, 0.7, P2); return toRms(o, 0.2); },
   // fluit van de turbo: een toon met wat lucht, de toonhoogte volgt de afspeelsnelheid
   turbo() { const n = buf(1).length, o = filt(noise(n, 91), 'bp', 3000, 9, P2); toRms(o, 0.05); for (let i = 0; i < n; i++) o[i] += 0.2 * Math.sin((TAU * 3000 * i) / SR) + 0.05 * Math.sin((TAU * 4500 * i) / SR + 0.4 * Math.sin((TAU * 7 * i) / SR)); return o; },
 };
@@ -114,6 +121,9 @@ export const SHOTS = {
   // plaatwerk en wielen die nog neerkletteren
   kletter0: () => clatter(1), kletter1: () => clatter(2), kletter2: () => clatter(3),
   glas: () => { const o = buf(0.9), r = rng(77); for (let k = 0; k < 26; k++) { const t = r() ** 2 * 0.5; mix(o, modal(0.3, 700 + k, { n: 4, lo: 2600, hi: 11000, dec: 0.03, tilt: 0.1 }), 0.25 * (1 - t), t); } mix(o, hitNoise(0.2, 78, 5200, 0.5, 0.03), 0.9); return fadeOut(toPeak(o, 0.8)); },
+  // vallend gesteente: lang gerommel, een zware klap van een blok, en brekend hout
+  rommel: () => { const o = buf(3.2), r = rng(151), low = env(filt(noise(o.length, 152), 'lp', 150, 0.9), (t) => Math.min(1, t / 0.5) * Math.exp(-Math.max(0, t - 1.2) / 0.7)); mix(o, toPeak(low, 0.8)); for (let k = 0; k < 46; k++) { const t = 0.1 + r() * 2.5; mix(o, hitNoise(0.18, 153 + k, 260 + r() * 1300, 0.7, 0.012 + r() * 0.03), (0.4 + r()) * (1 - t / 3.2), t); } return fadeOut(toPeak(drive(o, 1.4), 0.92), 0.4); },
+  steen0: () => boulder(1), steen1: () => boulder(2), hout0: () => timber(1), hout1: () => timber(2),
   land0: () => landing(1), land1: () => landing(2),
   plons: () => { const o = noise(buf(1.2).length, 501); sweep(o, (t) => 700 + 4200 * Math.exp(-Math.abs(t - 0.07) / 0.16), 0.9); env(o, (t) => Math.min(1, t / 0.025) * Math.exp(-t / 0.26)); toPeak(o, 0.9); grains(o.subarray(0, (0.9 * SR) | 0), 502, 90, { lo: 500, hi: 2200, dMin: 0.004, dMax: 0.016, pow: 2, chirp: 1 }); mix(o, boomSine(0.4, 130, 50, 0.05, 0.09), 0.7); return fadeOut(toPeak(o, 0.9), 0.3); },
   plof0: () => backfire(1), plof1: () => backfire(2), plof2: () => backfire(3),
@@ -126,6 +136,8 @@ export const SHOTS = {
   start: () => horn(1), aftel: () => horn(0), klik: () => fadeOut(toPeak(mix(hitNoise(0.1, 641, 2400, 1.2, 0.012), boomSine(0.1, 330, 190, 0.02, 0.025), 0.6), 0.6)),
 };
 function clatter(s) { const o = buf(1.3), r = rng(s * 5); let t = 0, g = 0.4 + r() * 0.12, a = 0.9; for (let k = 0; k < 6 && t < 1; k++) { mix(o, modal(0.4, s * 100 + (k % 3), { n: 13, lo: 420, hi: 5200, dec: 0.07, tilt: 0.35 }), a * 0.3, t); mix(o, hitNoise(0.06, s * 60 + k, 2600, 0.7, 0.007), a * 0.8, t); t += g; g *= 0.62; a *= 0.72; } return fadeOut(toPeak(o, 0.85), 0.1); }
+function boulder(s) { const o = boomSine(0.8, 105 + s * 12, 38, 0.05, 0.14), r = rng(s * 11); mix(o, hitNoise(0.4, s + 160, 480, 0.6, 0.045), 2.4); for (let k = 0; k < 9; k++) { const t = 0.02 + r() * 0.4; mix(o, hitNoise(0.1, s * 20 + k + 170, 900 + r() * 1800, 1.1, 0.008 + r() * 0.01), 0.9 * (1 - t * 1.8), t); } return fadeOut(toPeak(drive(o, 1.6), 0.92), 0.12); }
+function timber(s) { const o = buf(1.0), r = rng(s * 23); for (let k = 0, t = 0; k < 9 && t < 0.7; k++) { mix(o, modal(0.25, s * 50 + k, { n: 9, lo: 230, hi: 2400, dec: 0.022, tilt: 0.35 }), 0.32 * (1 - t), t); mix(o, hitNoise(0.08, s * 70 + k, 1300 + r() * 1700, 0.7, 0.007), 1.3 * (1 - t), t); t += 0.02 + r() * 0.11; } mix(o, boomSine(0.3, 170, 70, 0.02, 0.05), 0.7); return fadeOut(toPeak(drive(o, 1.5), 0.92), 0.1); }
 function landing(s) { const o = boomSine(0.7, 125, 41, 0.05, 0.13); mix(o, hitNoise(0.3, s * 9 + 800, 340, 0.6, 0.05), 2.6); mix(o, modal(0.5, s * 13 + 810, { n: 12, lo: 190, hi: 1900, dec: 0.05, tilt: 0.6 }), 0.16, 0.012); mix(o, hitNoise(0.5, s + 820, 1900, 0.5, 0.11), 0.5, 0.03); drive(o, 1.7); return fadeOut(toPeak(o, 0.9), 0.1); }
 function backfire(s) { const o = buf(0.4), r = rng(s * 3); for (let k = 0, t = 0; k < s; k++) { mix(o, hitNoise(0.2, s * 40 + k + 900, 700 + r() * 500, 0.5, 0.018), 2.6, t); mix(o, boomSine(0.2, 210, 70, 0.012, 0.03), 0.9, t); t += 0.045 + r() * 0.05; } return fadeOut(toPeak(drive(o, 2.6), 0.9), 0.05); }
 // luchthoorn: aftellen laag, start hoog

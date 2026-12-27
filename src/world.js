@@ -3,6 +3,7 @@ import { fbm, vnoise, clamp, lerp, smooth, rng } from './noise.js';
 import { TRACKS } from './tracks.js';
 import { Soil } from './soil.js';
 import { plantTrees, canopyShade, findFalls } from './jungle.js';
+import { Life } from './life.js';
 
 export const SIZE = 1024, N = 768, CELL = SIZE / N, W = N + 1, HALF = SIZE / 2;
 export const SUN = (() => { const v = [0.80, 0.37, 0.30], l = Math.hypot(...v); return v.map((x) => x / l); })();
@@ -199,6 +200,8 @@ export function buildWorld(id = 'ravijn') {
   // Bomen in het oerwoud: stammen dicht bij de baan zijn hard, met een onzichtbare steen als botsvorm
   const falls = T.falls ? findFalls(fords, height) : null, trees = land.plants ? plantTrees({ routes, edgeAt: sampler(edge), height, normal, rocks, spots: [ruin, log].filter(Boolean), fords, falls }, land.plants) : [];
   for (const t of trees) if (edge[clamp(Math.round((t.z + HALF) / CELL), 0, N) * W + clamp(Math.round((t.x + HALF) / CELL), 0, N)] < 14) rocks.push({ x: t.x, z: t.z, y: t.y + 0.9, r: Math.max(0.72, t.trunk * 1.25), hidden: true });
+  // Publiek, breekbare spullen en losse rotsen. Tenten en busjes komen ook als onzichtbare steen in de lijst.
+  const life = new Life({ routes, main, branch, jumps, fords, waterAt, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, trees, arch, belt, ruin, log, falls });
   const grid = new Map(), key = (x, z) => (Math.floor(x / 8) + 200) * 1000 + Math.floor(z / 8) + 200;
   for (const k of rocks) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = key(k.x + a * 8, k.z + b * 8); (grid.get(q) || grid.set(q, []).get(q)).push(k); }
   const rocksNear = (x, z) => grid.get(key(x, z)) || [];
@@ -207,7 +210,7 @@ export function buildWorld(id = 'ravijn') {
   const kind = new Float32Array(M).fill(0.45);
   for (let o = 0; o < M; o++) if (edge[o] < 12) { const x = (o % W) * CELL - HALF, z = ((o / W) | 0) * CELL - HALF; kind[o] = clamp(0.47 + (coarse(can, x, z) - 0.58) * 0.8 + (fbm(x * 0.013 + 80, z * 0.013 + 20, 3) - 0.5) * 2.3); if (land.kinds) kind[o] = lerp(0.47, kind[o], land.kinds); }
 
-  const world = { id, track: T, routes, main, branch, jumps, fords, waterAt, H, dist, edge, mud, kind, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), kindAt: sampler(kind), rocks, rocksNear, arch, belt, ruin, log, falls, trees };
+  const world = { id, track: T, routes, main, branch, jumps, fords, waterAt, H, dist, edge, mud, kind, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), kindAt: sampler(kind), rocks, rocksNear, arch, belt, ruin, log, falls, trees, life };
   world.soil = new Soil(world, SIZE); // modderlaag waar de wielen sporen in drukken
   world.top = (x, z) => height(x, z) + world.soil.at(x, z); // bovenkant van wat je ziet: grond plus modder
   return world;
