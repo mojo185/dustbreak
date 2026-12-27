@@ -13,14 +13,14 @@ function smokeTex() {
 }
 export const DUST = 0, MUD = 1, FIRE = 2, SPARK = 3, SMOKE = 4;
 export class Particles {
-  constructor(scene, max) {
-    this.max = max; this.i = 0; this.fresh = 0; const g = (this.geo = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  constructor(scene, max, soft) { // soft = stof, rook en vuur op halve resolutie; anders modderspetters en vonken in het gewone beeld
+    this.soft = soft; this.max = max; this.i = 0; this.fresh = 0; const g = (this.geo = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.a = ['iP', 'iV', 'iS'].map((k) => { const b = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); return b; }); for (let i = 0; i < max; i++) this.a[0].array[i * 4 + 3] = -99; g.instanceCount = max;
-    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U, tS: { value: smokeTex() } },
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: !soft, defines: soft ? { SOFT: 1 } : {}, uniforms: { ...U, tS: { value: soft ? smokeTex() : null }, tDepth: { value: null }, uRes: { value: new THREE.Vector2(1, 1) } },
       vertexShader: /* glsl */ `attribute vec4 iP,iV,iS; uniform float uTime; uniform sampler2D tBake,tGround; varying vec2 vU,vA; varying float vT,vK,vSun,vAo; varying vec3 vW,vR,vUp; varying float vSeed; varying vec4 vH; ${BAKE_UV} ${HAZE}
       void main(){ float age=uTime-iP.w, life=iV.w, t=age/life; float k=iS.z; vK=k; vT=t; vSeed=iS.w; vA=vec2(0.0); if(t<0.0||t>1.0){ gl_Position=vec4(2.0,2.0,2.0,1.0); return; }
         vec3 p; float sz, drag = k<0.5?1.9:k>3.5?0.9:k<2.5&&k>1.5?2.2:0.25; float e=(1.0-exp(-drag*age))/drag; p=iP.xyz+iV.xyz*e;
-        if(k<0.5){ p.y+=age*0.32; p.xz+=vec2(-0.7,0.35)*age*age*0.22; sz=mix(iS.x,iS.y,1.0-exp(-t*2.6)); }
+        if(k<0.5){ p.y+=age*0.42; p.xz+=vec2(-0.7,0.35)*age*age*0.20; sz=mix(iS.x,iS.y,1.0-exp(-t*3.0)); }
         else if(k<1.5){ p.y-=6.75*age*age; sz=mix(iS.x,iS.y,t); }
         else if(k<2.5){ p.y+=age*age*2.2; sz=mix(iS.x,iS.y,sqrt(t)); }
         else if(k<3.5){ p.y-=6.0*age*age; sz=iS.x; }
@@ -31,18 +31,24 @@ export class Particles {
         vec3 w=p+(R*r.x+Up*r.y)*sz; vW=w; vR=R*cos(a)+Up*sin(a); vUp=Up*cos(a)-R*sin(a); vU=q*0.5+0.5; vec4 b=texture2D(tBake,bakeUv(p.xz)); float hh=texture2D(tGround,bakeUv(p.xz)).r; vSun=mix(b.r,1.0,smoothstep(3.0,16.0,p.y-hh)); vAo=b.g; vec3 cv=w-cameraPosition; vH=vec4(hazeColor(normalize(cv)),hazeAmount(cv,cameraPosition.y)); vA=vec2(sz,distance(cameraPosition,p));
         if(vA.y<sz*0.35+0.45){ gl_Position=vec4(2.0,2.0,2.0,1.0); return; } // te dicht op de camera: vult het hele scherm
         gl_Position=projectionMatrix*viewMatrix*vec4(w,1.0); }`,
-      fragmentShader: /* glsl */ `varying vec2 vU,vA; varying float vT,vK,vSun,vAo,vSeed; varying vec3 vW,vR,vUp; uniform sampler2D tS,tGround,tRock; uniform vec3 uSun; varying vec4 vH; ${BAKE_UV}
-      void main(){ vec2 cell=vec2(step(0.5,vSeed),step(0.5,fract(vSeed*7.0)))*0.5; vec4 s=texture2D(tS,cell+vU*0.5); vec3 V=normalize(vW-cameraPosition); float soft=clamp((vW.y-texture2D(tGround,bakeUv(vW.xz)).r)/(vA.x*0.55)+0.12,0.0,1.0)*smoothstep(0.4,3.2,vA.y-vA.x*0.35); vec3 c; float a;
-        if(vK<0.5||vK>3.5){ vec3 n=normalize(vR*(s.g-0.5)*2.2+vUp*(s.b-0.5)*2.2-V*0.55); float dif=clamp(dot(n,uSun)*0.6+0.45,0.0,1.0); float ph=0.55+2.0*pow(max(dot(V,uSun),0.0),6.0);
-          vec3 al=vK<0.5?mix(vec3(0.62,0.37,0.215),vec3(0.70,0.47,0.30),vSeed):mix(vec3(0.05),vec3(0.20,0.18,0.17),vT); c=al*(vec3(2.75,1.95,1.25)*dif*ph*vSun + vec3(0.42,0.44,0.52)*vAo); float fade=smoothstep(0.0,0.05,vT)*pow(1.0-vT,1.5); a=s.r*fade*soft*(vK<0.5?0.62:0.5); }
+      fragmentShader: /* glsl */ `varying vec2 vU,vA; varying float vT,vK,vSun,vAo,vSeed; varying vec3 vW,vR,vUp; uniform sampler2D tS,tGround,tRock; uniform vec3 uSun; varying vec4 vH; uniform highp sampler2D tDepth; uniform vec2 uRes; ${BAKE_UV}
+      void main(){ vec2 cell=vec2(step(0.5,vSeed),step(0.5,fract(vSeed*7.0)))*0.5; vec4 s=texture2D(tS,cell+vU*0.5); vec3 V=normalize(vW-cameraPosition); vec3 c; float a;
+        #ifdef SOFT // zacht overgaan in alles wat er staat: grond, rots en auto's
+        float zS=0.6000225/(4000.15-(texture2D(tDepth,gl_FragCoord.xy/uRes).r*2.0-1.0)*3999.85)*2000.0, zP=1.0/gl_FragCoord.w; float soft=clamp((zS-zP)/(vA.x*0.45)+0.25,0.0,1.0)*smoothstep(0.4,3.2,vA.y-vA.x*0.35); if(soft<=0.0||zS<zP-vA.x*0.3) discard;
+        #else
+        float soft=1.0;
+        #endif
+        if(vK<0.5||vK>3.5){ float wn=texture2D(tRock,(vU-0.5)*(0.30+0.25*vT)+vSeed*vec2(7.3,3.1)+vT*0.05).b; s.r=smoothstep(0.0,1.0,s.r*1.35-(1.0-wn)*(0.62+0.55*vT)); /* rafelen, zodat het geen bolletjes zijn */
+          vec3 n=normalize(vR*(s.g-0.5)*1.1+vUp*((s.b-0.5)*1.1+(wn-0.5)*0.9)-V*0.6); float dif=clamp(dot(n,uSun)*0.42+0.58,0.0,1.0); float ph=0.62+2.3*pow(max(dot(V,uSun),0.0),4.0)*(1.15-s.r*0.65);
+          vec3 al=vK<0.5?mix(vec3(0.56,0.37,0.235),vec3(0.68,0.49,0.335),vSeed):mix(vec3(0.05),vec3(0.20,0.18,0.17),vT); c=al*(vec3(3.2,2.2,1.35)*dif*ph*vSun + vec3(0.74,0.60,0.50)*vAo*(0.75+0.35*s.r)); float fade=smoothstep(0.0,0.14,vT)*pow(1.0-vT,1.4)*mix(0.30,1.0,smoothstep(3.0,12.0,vA.y)); /* dun tussen camera en eigen auto, dik daarachter */ a=s.r*fade*soft*(vK<0.5?0.58:0.65); }
         else if(vK<1.5){ float d=length(vU-0.5)*2.0+(texture2D(tRock,vU*0.4+vSeed).b-0.5)*0.9; a=(1.0-smoothstep(0.6,0.85,d))*step(0.05,soft)*(1.0-smoothstep(0.8,1.0,vT)); c=vec3(0.12,0.062,0.034)*(vec3(1.6,1.2,0.85)*vSun*(1.2-d)+0.45); c+=vec3(1.0,0.8,0.55)*pow(max(1.0-length(vU-vec2(0.4,0.65))*3.6,0.0),3.0)*vSun*0.5; }
         else if(vK<2.5){ float f=s.r*(1.0-vT); float h=clamp(s.r*1.7-vT*1.35,0.0,1.0); c=mix(vec3(0.9,0.13,0.015),vec3(3.0,0.80,0.10),h*h)*h*1.5; a=0.9*s.r*(1.0-vT); c*=smoothstep(0.0,0.05,vT); }
         else { a=(1.0-smoothstep(0.0,1.0,length(vU-0.5)*2.0))*(1.0-vT); c=vec3(14.0,6.5,1.6)*a; a*=0.2; gl_FragColor=vec4(c,a); return; }
         if(vK<1.5||vK>3.5){ c=mix(c,vH.rgb,vH.a); c*=a; } gl_FragColor=vec4(c,a); }` });
     const m = new THREE.Mesh(g, this.mat); m.frustumCulled = false; m.renderOrder = 20; scene.add(m);
   }
-  add(k, x, y, z, vx, vy, vz, life, s0, s1, delay = 0) { const i = this.i * 4, [P, Q, S] = this.a; P.array[i] = x; P.array[i + 1] = y; P.array[i + 2] = z; P.array[i + 3] = U.uTime.value + delay; Q.array[i] = vx; Q.array[i + 1] = vy; Q.array[i + 2] = vz; Q.array[i + 3] = life; S.array[i] = s0; S.array[i + 1] = s1; S.array[i + 2] = k; S.array[i + 3] = Math.random(); this.i = (this.i + 1) % this.max; this.fresh++; }
-  flush() { // alleen de nieuwe deeltjes naar de grafische chip sturen
+  add(k, x, y, z, vx, vy, vz, life, s0, s1, delay = 0) { if (!this.soft && k !== MUD && k !== SPARK) return this.other.add(k, x, y, z, vx, vy, vz, life, s0, s1, delay); const i = this.i * 4, [P, Q, S] = this.a; P.array[i] = x; P.array[i + 1] = y; P.array[i + 2] = z; P.array[i + 3] = U.uTime.value + delay; Q.array[i] = vx; Q.array[i + 1] = vy; Q.array[i + 2] = vz; Q.array[i + 3] = life; S.array[i] = s0; S.array[i + 1] = s1; S.array[i + 2] = k; S.array[i + 3] = Math.random(); this.i = (this.i + 1) % this.max; this.fresh++; }
+  flush() { if (this.other) this.other.flush(); // alleen de nieuwe deeltjes naar de grafische chip sturen
     const n = Math.min(this.fresh, this.max); this.fresh = 0; if (!n) return; const s = (this.i - n + this.max) % this.max; for (const a of this.a) { a.clearUpdateRanges(); if (s + n <= this.max) a.addUpdateRange(s * 4, n * 4); else { a.addUpdateRange(s * 4, (this.max - s) * 4); a.addUpdateRange(0, (s + n - this.max) * 4); } a.needsUpdate = true; }
   }
   boom(x, y, z, v) { const R = () => Math.random() - 0.5; for (let i = 0; i < 15; i++) this.add(FIRE, x + R(), y + R(), z + R(), v[0] * 0.4 + R() * 13, 2 + Math.random() * 7, v[2] * 0.4 + R() * 13, 0.35 + Math.random() * 0.6, 0.5, 2 + Math.random() * 2.4, Math.random() * 0.12); for (let i = 0; i < 20; i++) this.add(SMOKE, x + R() * 2, y + R(), z + R() * 2, v[0] * 0.35 + R() * 8, 2 + Math.random() * 6, v[2] * 0.35 + R() * 8, 1.6 + Math.random() * 1.8, 0.8, 3.5 + Math.random() * 2.5, 0.08 + Math.random() * 0.3); for (let i = 0; i < 46; i++) this.add(SPARK, x, y, z, v[0] * 0.5 + R() * 26, Math.random() * 14, v[2] * 0.5 + R() * 26, 0.5 + Math.random() * 0.9, 0.035, 0); for (let i = 0; i < 22; i++) this.add(DUST, x + R() * 2, y - 0.4, z + R() * 2, R() * 18, Math.random() * 3, R() * 18, 1.6 + Math.random() * 1.6, 0.8, 4.5); }
@@ -53,7 +59,7 @@ export class Tracks {
     this.n = len; const L = cars.flatMap((c) => c.wheels.filter((w) => !w.front).map((w) => ({ c, w, k: 0, d: 0, lx: 1e9, lz: 0, on: 0, full: false }))); this.list = L; const g = (this.g = new THREE.BufferGeometry()), I = [], tot = L.length * len;
     // elk stukje heeft eigen hoekpunten, zodat de ring zonder verschuiven kan doorlopen
     for (let i = 0; i < tot; i++) I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2); this.P = new THREE.BufferAttribute(new Float32Array(tot * 12), 3).setUsage(THREE.DynamicDrawUsage); this.Q = new THREE.BufferAttribute(new Float32Array(tot * 12), 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.P); g.setAttribute('iq', this.Q); g.setIndex(I);
-    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: U, vertexShader: `attribute vec3 iq; varying vec3 vq; varying vec3 vC; uniform sampler2D tBake; ${BAKE_UV} ${HAZE} void main(){ vq=iq; vec3 v=position-cameraPosition; vec4 b=texture2D(tBake,bakeUv(position.xz)); vC=mix(vec3(0.17,0.085,0.045),vec3(0.05,0.026,0.015),smoothstep(0.3,0.7,b.b))*(0.35+1.5*b.r); vq.z*=0.62*(1.0-hazeAmount(v,cameraPosition.y))*(1.0-smoothstep(60.0,130.0,length(v))); gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }`, fragmentShader: `varying vec3 vq,vC; void main(){ float e=1.0-smoothstep(0.55,1.0,abs(vq.x)); float tread=0.72+0.28*step(0.42,fract(vq.y*4.5+abs(vq.x)*0.6)); gl_FragColor=vec4(vC,e*tread*vq.z); }` });
+    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: U, vertexShader: `attribute vec3 iq; varying vec3 vq; varying vec3 vC; uniform sampler2D tBake; ${BAKE_UV} ${HAZE} void main(){ vq=iq; vec3 v=position-cameraPosition; vec4 b=texture2D(tBake,bakeUv(position.xz)); vC=mix(vec3(0.17,0.085,0.045),vec3(0.05,0.026,0.015),smoothstep(0.3,0.7,b.b))*(0.35+1.5*b.r); vq.z*=0.62*(1.0-hazeAmount(v,cameraPosition.y))*(1.0-smoothstep(60.0,130.0,length(v))); gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }`, fragmentShader: `varying vec3 vq,vC; void main(){ float e=1.0-smoothstep(0.55,1.0,abs(vq.x)); float tread=0.72+0.28*step(0.42,fract(vq.y*4.5+abs(vq.x)*0.6)); gl_FragColor=vec4(vC,e*tread*vq.z*0.72); }` });
     const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 1; scene.add(m);
   }
   update(world) {

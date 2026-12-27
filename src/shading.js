@@ -1,22 +1,22 @@
 // Gedeelde belichting: procedurele texturen, lucht, nevel en het rots/zand-materiaal.
 import * as THREE from 'three';
 import { SUN, W, CELL, HALF } from './world.js';
-import { rng, clamp } from './noise.js';
+import { rng, clamp, smooth } from './noise.js';
 
 export const sunDir = new THREE.Vector3(...SUN);
-export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tMix: { value: null }, tSky: { value: null }, uSun: { value: sunDir } };
+export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, uSun: { value: sunDir } };
 
 // ---------- nevel met gloed richting de zon ----------
 export const HAZE = /* glsl */ `
 vec3 hazeColor(vec3 d){
   float s = max(dot(d, normalize(vec3(${SUN.map((v) => v.toFixed(5)).join(',')}))), 0.0);
-  vec3 c = mix(vec3(0.62,0.50,0.43), vec3(0.50,0.52,0.58), clamp(-dot(d.xz, normalize(vec2(${SUN[0].toFixed(5)},${SUN[2].toFixed(5)})))*0.6+0.35,0.0,1.0));
-  return c + vec3(1.0,0.60,0.28)*(pow(s,5.0)*0.58) + vec3(1.0,0.78,0.5)*pow(s,40.0)*0.9;
+  vec3 c = mix(vec3(0.74,0.55,0.41), vec3(0.50,0.50,0.54), clamp(-dot(d.xz, normalize(vec2(${SUN[0].toFixed(5)},${SUN[2].toFixed(5)})))*0.6+0.35,0.0,1.0));
+  return c + vec3(1.0,0.60,0.28)*(pow(s,4.0)*0.72) + vec3(1.0,0.78,0.5)*pow(s,32.0)*1.1;
 }
 float hazeAmount(vec3 v, float camY){
   float d = length(v); float dy = v.y;
   float k = 0.016; float a = exp(-max(camY,0.0)*k); float b = abs(dy) > 0.5 ? (1.0-exp(-clamp(dy*k,-3.0,20.0)))/(dy*k) : 1.0;
-  return 1.0 - exp(-max(d-14.0,0.0)*0.00235*a*b);
+  return 1.0 - exp(-max(d-14.0,0.0)*0.0030*a*b);
 }`;
 THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFogV;\n#endif';
 THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\nvFogV = (vec4(mvPosition.xyz,0.0)*viewMatrix).xyz;\n#endif';
@@ -51,10 +51,24 @@ function packTex(n, h, extra, str) { // rg = helling, b = hoogte, a = extra
   }
   const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
+// Gelaagde zandsteen: banken van wisselende dikte, met verticale breuken en uitgesleten voegen.
+function cliffTex(n) {
+  const r = rng(31), wa = tileFbm(n, 3, 5, r), wb = tileFbm(n, 4, 5, r), fine = tileFbm(n, 14, 5, r, true), g = tileFbm(n, 24, 3, r), h = new Float32Array(n * n), beds = [];
+  for (let y = 0; y < 0.97;) { const t = 0.03 + r() * r() * 0.17, k = 2 + ((r() * 7) | 0), J = Array.from({ length: k }, (_, i) => (i + 0.15 + r() * 0.7) / k); beds.push({ y0: y, y1: Math.min(1, y + t), out: r(), J, B: J.map(() => r()), deep: r() }); y += t; } beds[beds.length - 1].y1 = 1;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const o = y * n + x; let v = y / n + (wa[o] - 0.5) * 0.10 + (fine[o] - 0.5) * 0.012, u = x / n + (wb[o] - 0.5) * 0.16; v -= Math.floor(v); u -= Math.floor(u);
+    const b = beds.find((q) => v < q.y1) || beds[0], t = (v - b.y0) / (b.y1 - b.y0), e = Math.min(v - b.y0, b.y1 - v); let j = 0, dj = 9; b.J.forEach((p, i) => { let d = Math.abs(u - p); d = Math.min(d, 1 - d); if (d < dj) dj = d; if (u > p) j = i + 1; });
+    const joint = b.deep > 0.35 ? clamp(dj * 60) * 0.7 + 0.3 : 1, seam = clamp(e * 70) * 0.6 + 0.4;
+    h[o] = clamp((0.30 + b.out * 0.28 + b.B[j % b.J.length] * 0.16 + t * 0.10) * Math.min(joint, seam) + (fine[o] - 0.5) * 0.46 + (g[o] - 0.5) * 0.12 + 0.06);
+  }
+  return packTex(n, h, g, 2.4);
+}
 export function makeTextures(n) {
-  const r = rng(9);
+  U.tCliff.value = cliffTex(n); const r = rng(9);
   { const a = tileFbm(n, 4, 6, r, true), [f1, f2] = tileCells(n, 7, r), g = tileFbm(n, 16, 4, r), h = new Float32Array(n * n); for (let i = 0; i < h.length; i++) h[i] = clamp(a[i] * 0.62 + clamp((f2[i] - f1[i]) * 2.2) * 0.26 + g[i] * 0.16 - 0.05); U.tRock.value = packTex(n, h, g, 3.2); }
-  { const a = tileFbm(n, 6, 5, r), [f1] = tileCells(n, 22, r), [f3] = tileCells(n, 9, r), h = new Float32Array(n * n), p = new Float32Array(n * n); for (let i = 0; i < h.length; i++) { p[i] = clamp((0.30 - f1[i]) * 6) * (a[i] > 0.48 ? 1 : 0.15) + clamp((0.17 - f3[i]) * 9); h[i] = clamp(a[i] * 0.7 + Math.min(1, p[i]) * 0.3); } U.tSand.value = packTex(n, h, p, 3.6); }
+  { // zand met grind: hoekige steentjes in wisselende maten, in groepjes in plaats van overal; a = toon van het steentje
+    const a = tileFbm(n, 5, 6, r), gr = tileFbm(n, 48, 2, r), [f1, f2] = tileCells(n, 46, r), [f3, f4] = tileCells(n, 17, r), h = new Float32Array(n * n), p = new Float32Array(n * n);
+    for (let i = 0; i < h.length; i++) { const s1 = clamp((f2[i] - f1[i] - 0.30) * 3.2) * smooth(0.46, 0.62, a[i]), s2 = clamp((f4[i] - f3[i] - 0.52) * 3.6) * smooth(0.40, 0.52, 1 - a[i]); p[i] = Math.max(s1 * 0.7, s2); h[i] = clamp(a[i] * 0.62 + (gr[i] - 0.5) * 0.22 + s1 * 0.13 + s2 * 0.24 + 0.05); } U.tSand.value = packTex(n, h, p, 3.0); }
 }
 export function bakeTextures(world) {
   const d = new Uint8Array(W * W * 4), hgt = new Uint16Array(W * W);
@@ -112,22 +126,22 @@ export function patchFast(mat, { pars = '', color = '', vpars = '', vert = '', k
           wq = instanceMatrix*wq; wn = mat3(instanceMatrix)*wn;
         #endif
         vWP = (modelMatrix*wq).xyz; vWN = mat3(modelMatrix)*wn;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tGround,tMix,tSky; uniform vec3 uSun; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${pars}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tCliff,tGround,tMix,tSky; uniform vec3 uSun; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${pars}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); vec3 extra = vec3(0.0);\n${color}`)
       .replace('#include <normal_fragment_maps>', normal ? 'normal = normalize((viewMatrix*vec4(newN,0.0)).xyz);' : 'newN = normalize((vec4(normal,0.0)*viewMatrix).xyz);')
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= bake.r;')
-      .replace('#include <lights_fragment_maps>', '').replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*0.3183 + vec3(0.17,0.075,0.03)*(1.0-bake.r))*bake.g; totalEmissiveRadiance += extra;`);
+      .replace('#include <lights_fragment_maps>', '').replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*0.35 + vec3(0.26,0.145,0.075)*(1.0-bake.r))*bake.g; totalEmissiveRadiance += extra;`);
   };
   mat.customProgramCacheKey = () => 'f' + key; return mat;
 }
 
 const STRATA = /* glsl */ `
 vec3 strata(float y){
-  float t = fract(y*0.043); float u = fract(y*0.171+0.3); float w = fract(y*0.61);
-  vec3 c = mix(vec3(0.43,0.150,0.070), vec3(0.60,0.265,0.125), smoothstep(0.15,0.55,t));
-  c = mix(c, vec3(0.70,0.42,0.245), smoothstep(0.72,0.78,t)*(1.0-smoothstep(0.90,0.94,t)));
-  c *= 0.80+0.32*smoothstep(0.2,0.5,u)*(1.0-smoothstep(0.75,0.95,u));
-  c *= 0.93+0.10*step(0.5,w);
+  float t = fract(y*0.043); float u = fract(y*0.171+0.3); float w = fract(y*0.53);
+  vec3 c = mix(vec3(0.36,0.135,0.070), vec3(0.55,0.265,0.140), smoothstep(0.10,0.50,t));
+  c = mix(c, vec3(0.70,0.47,0.31), smoothstep(0.70,0.73,t)*(1.0-smoothstep(0.88,0.90,t)));
+  c *= 0.74+0.40*smoothstep(0.2,0.34,u)*(1.0-smoothstep(0.80,0.88,u));
+  c *= 0.86+0.20*smoothstep(0.42,0.5,w)*(1.0-smoothstep(0.93,1.0,w));
   return c;
 }`;
 // m = voorgemengde lage frequenties (tMix). far = 1: alleen de grove laag, voor blokken in de verte.
@@ -135,16 +149,16 @@ const earth = (far) => /* glsl */ `
 ${STRATA}
 void earth(vec3 p, vec3 n, float slopeBias, vec4 m, out vec3 col, out vec3 nn, out float rk, out vec4 s1){
   float sx = abs(n.x) > abs(n.z) ? 1.0 : 0.0; float h = mix(p.x, p.z, sx);
-  vec4 big = texture2D(tRock, vec2(h, p.y*2.2)*0.017);
-  ${far ? 'vec4 r = vec4(0.5,0.5,0.55,0.5); s1 = vec4(0.5,0.5,0.5,0.12);' : 'vec4 r = texture2D(tRock, vec2(h, p.y*1.5)*0.075); s1 = texture2D(tSand, p.xz*0.21);'}
+  vec4 big = texture2D(tCliff, vec2(h, p.y*1.25)*0.021);
+  ${far ? 'vec4 r = vec4(0.5,0.5,0.55,0.5); s1 = vec4(0.5,0.5,0.5,0.12);' : 'vec4 r = texture2D(tCliff, vec2(h+p.y*0.15, p.y*1.2)*0.093); s1 = texture2D(tSand, p.xz*0.21);'}
   rk = 1.0-smoothstep(0.66,0.80, n.y + slopeBias + (r.b-0.5)*0.26 + (m.r-0.5)*0.22);
   float yy = p.y + (m.r-0.5)*7.0 + (big.b-0.5)*3.5;
-  vec3 rc = strata(yy)*(0.40+1.05*r.b)*(0.62+0.72*big.b);
-  rc *= mix(vec3(1.0), vec3(0.34,0.27,0.27), m.a*0.62);
-  vec3 sc = mix(vec3(0.55,0.285,0.150), vec3(0.70,0.420,0.245), smoothstep(0.3,0.7,m.g))*(0.72+0.5*s1.b);
-  sc = mix(sc, vec3(0.36,0.17,0.10), s1.a*0.55);
+  vec3 rc = strata(yy)*(0.34+1.30*r.b)*(0.40+1.22*big.b);
+  rc *= mix(vec3(1.0), vec3(0.42,0.34,0.33), m.a*0.55);
+  vec3 sc = mix(vec3(0.47,0.265,0.155), vec3(0.62,0.400,0.255), smoothstep(0.3,0.7,m.g))*(0.60+0.75*s1.b);
+  sc = mix(sc, sc*vec3(0.92,0.80,0.74)*(0.55+0.9*fract(m.b*37.0+r.b*3.0)), s1.a*0.6);
   col = mix(sc, rc, rk);
-  vec2 a = (r.rg-0.5)*${far ? '0.0' : '2.1'} + (big.rg-0.5)*2.2, b = (s1.rg-0.5)*2.7;
+  vec2 a = (r.rg-0.5)*${far ? '0.0' : '2.6'} + (big.rg-0.5)*3.0, b = (s1.rg-0.5)*2.3;
   nn = normalize(n + rk*(sx*vec3(0.0,a.y,a.x) + (1.0-sx)*vec3(a.x,a.y,0.0)) + (1.0-rk)*vec3(b.x,0.0,b.y));
 }`;
 
@@ -158,12 +172,13 @@ export function terrainMaterial(far) {
       ${far ? 'vec4 dt = vec4(0.5);' : 'vec4 dt = texture2D(tSand, vWP.xz*0.055+0.37);'}
       float road = (1.0-smoothstep(-3.5,2.0,edge+(dt.b-0.5)*7.0))*(1.0-rk);
       float ruts = 0.5+0.5*sin(edge*2.6+(dt.b-0.5)*3.0);
-      vec3 dirt = mix(vec3(0.40,0.205,0.115), vec3(0.60,0.36,0.215), dt.b)*(0.60+0.62*s1.b)*(0.86+0.18*ruts)*(1.0-0.35*s1.a);
+      vec3 dirt = mix(vec3(0.34,0.19,0.115), vec3(0.54,0.345,0.220), dt.b)*(0.50+0.80*s1.b)*(0.78+0.28*ruts)*(1.0-0.2*s1.a);
       diffuseColor.rgb = mix(diffuseColor.rgb, dirt, road*0.85);
       float mud = smoothstep(0.25,0.75, bake.b + (dt.b-0.5)*0.5)*(1.0-rk*0.8);
       if (mud > 0.01) {
         float pool = smoothstep(0.50,0.62, m.b*0.6+(1.0-dt.b)*0.42)*smoothstep(0.55,0.95,bake.b);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.125,0.062,0.034), vec3(0.215,0.112,0.062), s1.b), mud);
+        newN = normalize(mix(newN, normalize(vWN), mud*0.6));
         vec2 rip = vec2(sin(vWP.x*2.1+uTime*1.7+dt.r*5.0), cos(vWP.z*2.3-uTime*1.5+dt.g*5.0))*0.012;
         newN = normalize(mix(newN, vec3(rip.x,1.0,rip.y), pool*0.97));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075,0.040,0.024), pool);
@@ -185,24 +200,39 @@ export function rockMaterial(bias = 0, far = false) {
 }
 export function propMaterial(opts, extra = {}) { const { roughness, metalness, ...o } = opts; return patchFast(new THREE.MeshLambertMaterial(o), { normal: false, ...extra, key: 'prop' + (extra.key || '') }); }
 
-// Autolak met opspattende modder en stof. aMat per hoekpunt: ruwheid, metaal, licht (1 lamp, 2 remlicht), blanke lak.
-export function carMaterial(opts, { dirt, key, vertexMat = false, instanced = false, coat = false }) {
+// Autolak met livrei, stof en modder. aMat per hoekpunt: ruwheid, metaal, licht (1 lamp, 2 remlicht), lak (1 = krijgt livrei).
+// uDirt = modder, remlicht, verbrand, stof. uWet = hoe nat de modder nog is. uWh = plaats van de wielen, waar de modder vandaan komt.
+export function carMaterial(opts, { dirt, wet, wh, liv, key, vertexMat = false, instanced = false, coat = false, bump = false }) {
   const m = new THREE[coat ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial'](opts);
   return patch(m, {
-    key: key + coat, uniforms: dirt ? { uDirt: dirt } : {},
+    key: key + coat + bump, uniforms: dirt ? { uDirt: dirt, uWet: wet, uWh: wh, ...(liv && { uLiv: liv }) } : {},
     vpars: (vertexMat ? 'attribute vec4 aMat; varying vec4 vMat;' : '') + (instanced ? 'attribute vec4 aDirt; varying vec4 vDirt;' : ''), vert: (vertexMat ? 'vMat = aMat;' : '') + (instanced ? 'vDirt = aDirt;' : ''),
-    pars: (vertexMat ? 'varying vec4 vMat;' : '') + (instanced ? 'varying vec4 vDirt;\n#define uDirt vDirt' : 'uniform vec4 uDirt;'), color: /* glsl */ `
-    vec3 lp = vLP${instanced ? '*0.5' : ''}; vec4 a1 = texture2D(tRock, lp.zy*0.33+lp.x*0.05), a2 = texture2D(tSand, vec2(lp.z+lp.x*0.8,lp.y+lp.x*0.35)*0.9);
-    float low = 1.0-smoothstep(-0.35,1.05, lp.y+(a1.b-0.5)*0.9);
-    float amt = clamp(low*0.75 + uDirt.x*1.25 - 0.42 + (a2.b-0.5)*0.55 + a2.a*0.25, 0.0, 1.0);
-    float dm = smoothstep(0.30,0.52,amt);
-    float film = clamp(low*0.55+uDirt.x*0.35,0.0,0.75)*(0.5+0.6*a1.b);
-    float dcl = 0.0; newR = roughness; float newM = metalness;
-    ${vertexMat ? 'newR = vMat.x; newM = vMat.y; float lampK = step(0.5,vMat.z); film *= 1.0-lampK; dm *= 1.0-lampK; totalEmissiveRadiance += vMat.z > 1.5 ? vec3(1.0,0.028,0.008)*uDirt.y : vMat.z > 0.5 ? vec3(1.0,0.72,0.39)*5.0*(1.0-uDirt.z) : vec3(0.0);' : ''}
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.43,0.255,0.155), film);
-    diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.17,0.088,0.05), vec3(0.33,0.18,0.105), a2.b), dm);
+    pars: (vertexMat ? 'varying vec4 vMat;' : '') + (liv ? 'uniform vec4 uLiv;' : '') + (instanced ? 'varying vec4 vDirt;\n#define uDirt vDirt\n#define uWet vDirt.y' : 'uniform vec4 uDirt; uniform float uWet; uniform vec4 uWh;') + /* glsl */ `
+    float splash(float z, float y){ return exp(-1.5*abs(z+0.55))*(1.0-smoothstep(0.15,1.15,y)); }`, color: /* glsl */ `
+    vec3 lp = vLP; newR = roughness; float newM = metalness, lampK = 0.0;
+    ${vertexMat ? 'newR = vMat.x; newM = vMat.y; lampK = step(0.5,vMat.z);' : ''}
+    ${liv ? /* glsl */ `if (vMat.w > 0.5) { // livrei: scherpe banen in plaats van losse vlakken
+      float y0 = lp.y-uWh.z, st = uLiv.a, a = 0.0, q = lp.z+y0*0.85, e = fwidth(q)*0.8+1e-4;
+      if (st < 0.5) { a = 1.0-smoothstep(-e,e,q+0.35); a = max(a, smoothstep(-e,e,q+0.18)*(1.0-smoothstep(-e,e,q-0.02))); }
+      else if (st < 1.5) { float k = y0-0.42-0.16*lp.z; a = 1.0-smoothstep(-e,e,k); a = max(a, smoothstep(-e,e,k-0.05)*(1.0-smoothstep(-e,e,k-0.10))); }
+      else if (st < 2.5) { float ax = abs(lp.x); a = (1.0-smoothstep(0.30-e,0.30+e,ax))*smoothstep(0.05-e,0.05+e,ax)*step(0.3,vWN.y+abs(vWN.z)); a = max(a, 1.0-smoothstep(-e,e,y0-0.22)); }
+      else { float t = abs(fract(q*0.62)-0.5); a = smoothstep(0.26-e,0.26+e,t)*step(lp.z,1.1); }
+      diffuseColor.rgb = mix(diffuseColor.rgb, uLiv.rgb, a);
+    }` : ''}
+    vec4 a1 = texture2D(tRock, vec2(lp.z+lp.x*0.83, lp.y+lp.x*0.37-lp.z*0.21)*${instanced ? '0.4' : '0.31'}), a2 = texture2D(tRock, vec2(lp.z+lp.y*0.25+lp.x*0.6, lp.y-lp.x*0.45+lp.z*0.1)*0.9);
+    ${instanced ? 'float base = 0.75;' : 'float y1 = lp.y-uWh.w; float base = (1.0-smoothstep(-0.1,1.0,y1))*0.62 + 0.85*max(splash(lp.z-uWh.x,y1), splash(lp.z+uWh.y,y1)) + 0.10;'}
+    float thick = uDirt.x*(0.08+1.15*base) + (a1.b-0.55)*0.75*min(1.0,uDirt.x*3.0) + (a2.b-0.5)*0.55*min(1.0,uDirt.x*3.0) - 0.55;
+    float dm = smoothstep(0.0,0.09,thick)*(1.0-lampK*0.75), wetK = uWet*(0.55+0.45*a1.b);
+    float film = clamp(uDirt.w*(0.22+0.42*max(vWN.y,0.0)+0.55*base)*(0.45+0.9*a1.b),0.0,0.85)*(1.0-lampK*0.8);
+    ${vertexMat ? 'totalEmissiveRadiance += (vMat.z > 1.5 ? vec3(1.0,0.028,0.008)*uDirt.y : vMat.z > 0.5 ? vec3(1.0,0.72,0.39)*5.0*(1.0-uDirt.z) : vec3(0.0))*(1.0-dm*0.7);' : ''}
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45,0.295,0.19), film);
+    vec3 mudC = mix(vec3(0.30,0.18,0.11), vec3(0.125,0.068,0.040), wetK)*(0.62+0.75*a2.b);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mudC, dm);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), uDirt.z*0.85);
-    dcl = max(max(film,dm),uDirt.z); newR = mix(newR, 0.85, dcl); newM *= 1.0-dcl; wetness = 1.0;`,
+    float dcl = max(max(film,dm),uDirt.z); newR = mix(mix(newR, 0.85, max(film,uDirt.z)), mix(0.92,0.46,wetK), dm); newM *= 1.0-dcl; wetness = 1.0;`,
+    normal: bump ? /* glsl */ `if (thick > -0.05 && uDirt.x > 0.02) { // modder ligt zichtbaar dik op de lak
+      float hM = smoothstep(-0.02,0.35,thick)*0.030 + a2.b*dm*0.022; vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition), R1 = cross(sY,normal), R2 = cross(normal,sX); float dt0 = dot(sX,R1);
+      vec3 gr = sign(dt0)*(clamp(dFdx(hM),-0.02,0.02)*R1+clamp(dFdy(hM),-0.02,0.02)*R2); normal = normalize(abs(dt0)*normal-gr); }` : '',
     metal: 'float metalnessFactor = newM;', coat: coat && vertexMat ? 'material.clearcoat *= vMat.w*(1.0-dcl);' : '',
   });
 }

@@ -21,7 +21,7 @@ Boost verhit de motor. Bij een volle balk ontploft hij. Modder en sprongen koele
 - `src/world.js`: routes, hoogtekaart, schansen, modder en vooraf berekend zonlicht
 - `src/vehicle.js`: rijgedrag, vering, botsingen en de eigenschappen per voertuig (`SPECS`)
 - `src/race.js`: tegenstanders, ronden en posities
-- `src/shading.js`, `src/post.js`, `src/effects.js`: licht, materialen, nabewerking, stof en modder
+- `src/shading.js`, `src/post.js`, `src/effects.js`: licht, materialen, nabewerking, stof en modder. Stof, rook en vuur worden apart op halve resolutie getekend, zodat dikke wolken betaalbaar blijven
 - `src/landscape.js`, `src/carmodels.js`: decor en voertuigen
 - `src/culling.js`, `src/pvs.js`: overslaan wat achter wanden, buiten beeld of te ver weg is. Draai `node tools/build-pvs.mjs` na elke wijziging aan `src/world.js`
 - `src/main.js`: menu, camera, HUD en spelverloop
