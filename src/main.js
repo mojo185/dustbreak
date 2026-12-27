@@ -113,8 +113,13 @@ function drawMap() { const c = document.createElement('canvas'); c.width = c.hei
 const mapXY = (x, z) => [(x / SIZE + 0.5) * 240 - 10, (z / SIZE + 0.5) * 240 - 10];
 function say(t, d = 1.2) { $('msg').textContent = t; $('msg').classList.add('on'); msgT = d; }
 
+// Laag groen gaat plat onder de vier wagens die het dichtst bij de camera rijden
+function flatten() {
+  if (!world.trees.length) return; const cp = camera.position, l = race.cars.map((c) => [Math.hypot(c.p[0] - cp.x, c.p[2] - cp.z), c]).sort((a, b) => a[0] - b[0]);
+  U.uPush.value.forEach((v, i) => { const c = l[i][1]; v.set(c.p[0], c.p[2], c.spec.box[2] * 0.75 + 0.9, clamp(1.4 - (c.p[1] - world.height(c.p[0], c.p[2])) * 0.5)); });
+}
 function spray(dt) {
-  const R = () => Math.random() - 0.5, cp = camera.position;
+  const R = () => Math.random() - 0.5, cp = camera.position; flatten();
   if (world.spout) { const s = world.spout, d = Math.hypot(s.x - cp.x, s.z - cp.z); if (d < 130 && land.culler.inView(s.x, s.y, s.z, 12) && Math.random() < dt * 26 * q.rate) { const a = R() * 9; parts.add(WATER, s.x + s.tx * a, s.y + 0.3, s.z + s.tz * a, R() * 3, 2.5 + Math.random() * 3, R() * 3, 1.0 + Math.random() * 0.5, 0.6, 2.8); } }
   race.cars.forEach((c, id) => {
     const dist = Math.hypot(c.p[0] - cp.x, c.p[2] - cp.z); const s = Math.abs(c.speed), cu = land.culler, seen = dist < 25 || (dist < 190 && cu.seesAt(c.p[0], c.p[2]) && cu.inView(c.p[0], c.p[1], c.p[2], 14)), rate = seen ? q.rate * post.fx * (crashT > 0 ? 0.55 : 1) * (dist < 50 ? 1 : 0.4) : 0;
@@ -201,13 +206,8 @@ function update(dt) {
   lensMud = Math.max(0, lensMud - dt * 0.11); if (state === 'race') { const m = p.inMud * smooth(10, 26, Math.abs(p.speed)); lensMud = Math.min(0.42, lensMud + m * dt * 0.3); for (const o of race.cars) if (o !== p && o.inMud > 0.4 && o.speed > 12) { const dx = o.p[0] - p.p[0], dz = o.p[2] - p.p[2], fw = dx * p.f[0] + dz * p.f[2]; if (fw > 2 && fw < 13 && Math.abs(dx * p.x[0] + dz * p.x[2]) < 3) lensMud = Math.min(0.5, lensMud + dt * 0.4); } }
   flash *= Math.exp(-dt * 7); sat += ((crashT > 0.5 ? 0.66 : 0.94) - sat) * (1 - Math.exp(-dt * 6)); return sd;
 }
-// Laag groen gaat plat onder de vier wagens die het dichtst bij de camera rijden
-function flatten() {
-  if (!world.trees.length) return; const cp = camera.position, l = race.cars.map((c) => [Math.hypot(c.p[0] - cp.x, c.p[2] - cp.z), c]).sort((a, b) => a[0] - b[0]);
-  U.uPush.value.forEach((v, i) => { const c = l[i][1]; v.set(c.p[0], c.p[2], c.spec.box[2] * 0.75 + 0.9, clamp(1.4 - (c.p[1] - world.height(c.p[0], c.p[2])) * 0.5)); });
-}
 function frame(dt) {
-  lastSd = update(dt); if (state !== 'pause') moveCamera(dt * (crashT > 0 ? 0.8 : 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); flatten(); land.update(camera, race.player); fleet.update(lastSd, race, land.culler, state === 'menu'); parts.flush(); const p = race.player; sound.touch = input.last === 'touch'; sound.update(race, camera, dt, slow, state);
+  lastSd = update(dt); if (state !== 'pause') moveCamera(dt * (crashT > 0 ? 0.8 : 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); land.update(camera, race.player); fleet.update(lastSd, race, land.culler, state === 'menu'); parts.flush(); const p = race.player; sound.touch = input.last === 'touch'; sound.update(race, camera, dt, slow, state);
   const f = state === 'menu' ? 0 : 18, tx = p.p[0] + p.f[0] * f, tz = p.p[2] + p.f[2] * f; sun.target.position.set(Math.round(tx * 4) / 4, Math.round(p.p[1]), Math.round(tz * 4) / 4); sun.position.copy(sun.target.position).addScaledVector(sunDir, 110);
   renderer.info.reset(); const s = Math.abs(p.speed); flushSoil(renderer, world.soil, camera.position.x, camera.position.z, q.high ? 24 : 10);
   // het oog went aan licht en donker: in de schaduw van de wanden gaat de belichting langzaam omhoog
