@@ -1,0 +1,168 @@
+// Het brein van de tegenstanders: karakter, routekeuze, baanpositie, rammen, verdedigen en fouten maken. Geen three.js.
+import { clamp, lerp } from './noise.js';
+
+// skill = tempo, ram = agressie, fout = foutgevoeligheid, hoog = voorkeur voor de hoge route, blok = verdedigen,
+// wrok = hoe lang hij een klap onthoudt, lef = tot welke motorhitte hij durft te boosten, lijn = vaste voorkeur in de baan (+ = links)
+export const DRIVERS = [
+  { name: 'Vosberg', type: 'buggy', skill: 0.985, ram: 0.15, fout: 1.7, hoog: 0.85, blok: 0.1, wrok: 0.5, lef: 0.92, lijn: 2.5 }, // waaghals
+  { name: 'Ramos', type: 'pickup', skill: 0.955, ram: 0.8, fout: 1.0, hoog: 0.4, blok: 0.3, wrok: 1.0, lef: 0.85, lijn: -1.5 }, // vechtjas
+  { name: 'Okoye', type: 'kolos', skill: 0.955, ram: 0.6, fout: 0.8, hoog: 0.1, blok: 0.5, wrok: 0.7, lef: 0.8, lijn: 0.5 }, // sloper
+  { name: 'Lindqvist', type: 'buggy', skill: 0.99, ram: 0.05, fout: 0.4, hoog: 0.65, blok: 0.2, wrok: 0.2, lef: 0.72, lijn: 0 }, // koel en foutloos
+  { name: 'Tanaka', type: 'pickup', skill: 0.99, ram: 0.3, fout: 0.5, hoog: 0.35, blok: 0.8, wrok: 0.4, lef: 0.78, lijn: 1.5 }, // tacticus
+  { name: 'Dubois', type: 'buggy', skill: 0.985, ram: 0.45, fout: 1.4, hoog: 0.55, blok: 0.2, wrok: 1.6, lef: 0.88, lijn: -2.5 }, // heethoofd
+  { name: 'Kowalski', type: 'kolos', skill: 0.965, ram: 0.35, fout: 0.6, hoog: 0.15, blok: 1.0, wrok: 0.6, lef: 0.75, lijn: -0.5 }, // de muur
+];
+const NEUTRAL = { skill: 0.98, ram: 0, fout: 0.6, hoog: 0.4, blok: 0, wrok: 0, lef: 0.8, lijn: 0 }; // rijdt de auto van de speler na de finish
+
+const LANES = 9, THINK = 0.12, RAM_TIME = 2.4, RAM_REST = 11;
+
+export class Driver {
+  constructor(car, persona, race) {
+    this.c = car; this.d = persona || NEUTRAL; this.race = race; this.r = race.r;
+    this.skill = this.d.skill + (this.r() - 0.5) * 0.02;
+    this.high = false; this.decided = false; this.t = this.r() * 9; this.think = this.r() * THINK;
+    this.plan = car.lat || 0; this.lane = this.plan; this.stuck = 0; this.boost = 0;
+    this.grudge = new Map(); this.target = null; this.ram = 0; this.rest = 6 + this.r() * 6; this.pressure = 0;
+    this.err = null; this.errT = 0;
+  }
+  // Na een herstart: rustig beginnen, maar de wrok blijft
+  reset() { this.stuck = 0; this.boost = 0; this.err = null; this.stopRam(); this.plan = this.lane = this.c.lat || 0; }
+  hitBy(o, force) { if (force > 2.5 && this.d.wrok) this.grudge.set(o, Math.min(1.5, (this.grudge.get(o) || 0) + this.d.wrok * force * 0.05)); }
+  wreckedBy(o) { if (this.d.wrok) this.grudge.set(o, 1.5 * Math.min(1, this.d.wrok)); }
+
+  // Hoog of laag? Licht spul mijdt de modder beneden, een hete motor wil juist naar het water beneden.
+  chooseRoute() {
+    const { c, race } = this; let p = this.d.hoog;
+    if (c.heat > 0.5) p -= 0.35;
+    if (c.damage > 0.5) p -= 0.15; // hoog zijn de sprongen zwaarder
+    const crowd = race.cars.filter((o) => o !== c && o.total > c.total && o.total - c.total < 0.03).length;
+    p += (p < 0.5 ? 1 : -1) * Math.min(0.2, crowd * 0.05); // drukte voor je: neem liever de andere weg
+    this.high = this.r() < clamp(p, 0.04, 0.96);
+  }
+
+  // Kies de vrijste strook, zo'n acht keer per seconde. conv(k) geeft het punt k stappen verderop.
+  chooseLane(conv, want, lim, step) {
+    const { c, race } = this, half = c.spec.box[0], spots = [];
+    for (const d of [10, 18, 27, 37]) spots.push([conv(Math.round(d / step)), d]);
+    const near = [];
+    for (const o of race.cars) {
+      if (o === c || o === this.target || o.route !== c.route) continue;
+      const dx = o.p[0] - c.p[0], dz = o.p[2] - c.p[2], fw = dx * c.f[0] + dz * c.f[2], closing = c.speed - o.speed;
+      if (fw > -4 && fw < 6 + Math.max(10, closing * 2.2) && (closing > -1 || fw < 6)) near.push([o.lat, (o.wrecked ? 9 : 5) * (1 - Math.max(0, fw) / 70), half + o.spec.box[0] + 0.7]);
+    }
+    let best = this.plan, bc = 1e9;
+    for (let i = 0; i < LANES; i++) {
+      const lane = lerp(-lim, lim, i / (LANES - 1)); let cost = Math.abs(lane - want) * 0.45 + Math.abs(lane - this.plan) * 0.3;
+      for (const [lat, w, wide] of near) { const g = Math.abs(lane - lat); if (g < wide) cost += w * (1.3 - g / wide); }
+      for (const [[Q, j], d] of spots) {
+        const x = Q.x[j] + Q.tz[j] * lane, z = Q.z[j] - Q.tx[j] * lane;
+        for (const s of race.world.rocksNear(x, z)) if (Math.hypot(s.x - x, s.z - z) < s.r + half + 0.5) cost += (s.r < 0.7 ? 1.5 : 7) * (1 - d / 60);
+      }
+      if (cost < bc) { bc = cost; best = lane; }
+    }
+    this.plan = best;
+  }
+
+  // Wie gaan we rammen? Agressie, wrok en gewicht tellen mee. De speler krijgt er hooguit een tegelijk achter zich aan.
+  pickTarget() {
+    const { c, d, race } = this; if (race.time < 7 || c.finished || c.damage > 0.6 || c.air > 0) return;
+    let best = null, bs = 0.35;
+    for (const o of race.cars) {
+      if (o === c || o.wrecked || o.ghost > 0 || o.finished || o.route !== c.route) continue;
+      if (o.isPlayer && (race.hunter || race.time < race.truce)) continue;
+      const dx = o.p[0] - c.p[0], dz = o.p[2] - c.p[2], fw = dx * c.f[0] + dz * c.f[2], sd = Math.abs(dx * c.x[0] + dz * c.x[2]);
+      if (fw < -2.5 || fw > 15 || sd > 7 || c.speed < o.speed - 3) continue;
+      const s = d.ram * 0.6 + (this.grudge.get(o) || 0) * 0.6 + clamp(Math.log2(c.spec.mass / o.spec.mass), -2, 2) * 0.15 + (o.isPlayer ? 0.12 : 0) - fw * 0.01 - c.damage * 0.3;
+      if (s > bs) { bs = s; best = o; }
+    }
+    if (!best || this.r() > bs * 0.35) return;
+    this.target = best; this.ram = RAM_TIME; race.rams++;
+    if (best.isPlayer) { race.hunter = c; race.news = { who: c.name, revenge: (this.grudge.get(best) || 0) > 0.5 }; }
+  }
+  stopRam() {
+    const { race, c } = this; if (!this.target) return;
+    if (race.hunter === c) { race.hunter = null; race.truce = race.time + 5; }
+    this.grudge.set(this.target, (this.grudge.get(this.target) || 0) * 0.35); this.target = null; this.ram = 0; this.rest = RAM_REST * (1.2 - this.d.ram * 0.4) * (0.7 + this.r() * 0.6);
+  }
+
+  // Fouten: vaker bij een onrustig karakter en als er iemand op de bumper zit
+  maybeErr(dt, vt) {
+    if (this.err) { if ((this.errT -= dt) <= 0) this.err = null; return; }
+    const { c, race } = this; if (race.time < 6 || c.ground < 3 || c.ghost > 0 || this.target) return;
+    if (this.r() > dt * 0.012 * this.d.fout * (1 + 1.5 * this.pressure)) return;
+    const corner = vt < c.speed + 4 && vt < 34, x = this.r();
+    if (corner) { this.err = x < 0.4 ? 'laat' : x < 0.75 ? 'wijd' : 'slip'; this.errT = { laat: 1.1, wijd: 1.3, slip: 0.45 }[this.err]; }
+    else if (x < 0.22 && c.heat > 0.3) { this.err = 'heet'; this.errT = 4; } // blijft te lang op de boost staan
+    else { this.err = 'zwieber'; this.errT = 0.8; this.swing = this.r() < 0.5 ? 1 : -1; }
+    race.errs[this.err] = (race.errs[this.err] || 0) + 1;
+  }
+
+  drive(dt) {
+    const { c, d, race } = this, inp = c.input, { main, branch } = race.world; this.t += dt;
+    let R = c.route, base = c.idx;
+    // routekeuze vlak voor de splitsing, elke ronde opnieuw
+    if (R === main && base > branch.from - 60 && base < branch.from - 22) { if (!this.decided) { this.chooseRoute(); this.decided = true; } } else if (base > branch.to + 5 && R === main) this.decided = false;
+    if (R === main && this.high && base > branch.from - 22 && base < branch.from + 26) { let bd = 1e9; for (let q = 0; q < 50; q++) { const e = (branch.x[q] - c.p[0]) ** 2 + (branch.z[q] - c.p[2]) ** 2; if (e < bd) { bd = e; base = q; } } if (bd < 500) R = branch; else base = c.idx; }
+    const fork = this.high && R === main && base > branch.from - 60 && base <= branch.from; // de afslag vast in de blik nemen
+    const conv = (k) => { if (fork && base + k > branch.from) return [branch, Math.min(branch.n - 1, base + k - branch.from)]; if (R === branch && base + k >= R.n) return [main, main.at(branch.to + base + k - R.n)]; return [R, R.at(base + k)]; };
+    const sp = Math.max(4, Math.abs(c.speed)), [Q, t] = conv(Math.round((6 + sp * 0.62) / R.step)), lim = Math.max(1, Q.w[t] - 3);
+    let vt = 99; for (const k of [2, 6, 10]) { const [q, i] = conv(k); vt = Math.min(vt, q.v[i]); }
+    if (R === branch && base < 12) vt = Math.min(vt, branch.v[4]); if (fork) vt = Math.min(vt, Math.sqrt(branch.v[4] ** 2 + 2 * 8 * Math.max(0, branch.from - base - 4) * main.step)); // op tijd remmen voor de scherpe bocht omhoog
+
+    // nadenken
+    this.think -= dt; this.rest -= dt;
+    if (this.think <= 0) {
+      this.think += THINK; let want = d.lijn + Math.sin(this.t * 0.35 + c.id * 2) - clamp(Q.k[t] * 260, -3.5, 3.5), chased = null, cd = 18;
+      for (const o of race.cars) { if (o === c || o.wrecked || o.route !== c.route) continue; const fw = (o.p[0] - c.p[0]) * c.f[0] + (o.p[2] - c.p[2]) * c.f[2]; if (fw < -3 && -fw < cd && o.speed > c.speed - 3) { cd = -fw; chased = o; } }
+      this.pressure = clamp(this.pressure + (chased && cd < 13 ? 0.06 : -0.1));
+      // verdedigen: op het rechte stuk voor de achtervolger gaan rijden
+      if (chased && Math.abs(Q.k[t]) < 0.008) want = lerp(want, chased.lat, d.blok * 0.8);
+      this.chooseLane(conv, clamp(want, -lim, lim), lim, R.step);
+      for (const [o, g] of this.grudge) { if (g < 0.05) this.grudge.delete(o); else this.grudge.set(o, g * (1 - THINK * 0.02)); }
+      if (!this.target && this.rest <= 0) { this.rest = 0.5; this.pickTarget(); }
+    }
+    this.maybeErr(dt, vt);
+    this.lane += clamp(this.plan - this.lane, -dt * 6, dt * 6);
+    let lane = clamp(this.lane, -lim, lim), bias = 0, chase = 0, brakeFor = 0;
+
+    if (this.target) {
+      const o = this.target, dx = o.p[0] - c.p[0], dz = o.p[2] - c.p[2], fw = dx * c.f[0] + dz * c.f[2], sd = dx * c.x[0] + dz * c.x[2]; this.ram -= dt;
+      if (this.ram <= 0 || o.wrecked || o.ghost > 0 || o.route !== c.route || fw < -5 || fw > 24 || c.wrecked) this.stopRam();
+      else {
+        lane = clamp(o.lat, -lim - 1, lim + 1); chase = fw > 3 ? 1 : 0;
+        // naast elkaar: instuurbeweging, maar niet als we daarmee zelf de wand in rijden
+        if (fw < 5 && Math.abs(sd) < 6 && Math.abs(c.lat) < lim + 1.5) bias = -Math.sign(sd) * 0.4;
+        if (race.contact(c, o)) { this.ram = Math.min(this.ram, 0.35); }
+      }
+    }
+    // ruimte houden naast een ander, tenzij we hem juist willen raken
+    for (const o of race.cars) {
+      if (o === c || o === this.target || o.route !== c.route || Math.abs(o.p[1] - c.p[1]) > 4) continue;
+      const dx = o.p[0] - c.p[0], dz = o.p[2] - c.p[2], fw = dx * c.f[0] + dz * c.f[2], sd = dx * c.x[0] + dz * c.x[2], room = c.spec.box[0] + o.spec.box[0] + 1.3;
+      if (Math.abs(fw) < 6 && Math.abs(sd) < room && Math.abs(sd) > 0.4) bias += Math.sign(sd) * 0.35 * (1 - Math.abs(sd) / room + 0.25);
+      if (fw > 0 && fw < 14 && Math.abs(sd) < room - 0.8 && c.speed > o.speed) brakeFor = Math.max(brakeFor, clamp((c.speed - o.speed) / 9) * (1 - fw / 14)); // bumper niet zomaar raken
+    }
+    if (this.err === 'wijd') lane = clamp(lane + clamp(Q.k[t] * 700, -5, 5), -lim - 2.5, lim + 2.5);
+
+    const tx = Q.x[t] + Q.tz[t] * lane, tz = Q.z[t] - Q.tx[t] * lane, dx = tx - c.p[0], dz = tz - c.p[2], lx = dx * c.x[0] + dz * c.x[2], lz = dx * c.f[0] + dz * c.f[2];
+    const lim2 = c.spec.steer * lerp(1, 0.24, clamp((Math.abs(c.speed) - 4) / 38)), des = Math.atan2(-2 * lx * (c.spec.hf + c.spec.hr), lx * lx + lz * lz) * 1.35;
+    inp.steer = lz < 0 ? (lx > 0 ? -1 : 1) : clamp(des / lim2 + bias, -1, 1);
+    if (this.err === 'zwieber') inp.steer = clamp(inp.steer + this.swing * Math.sin((0.8 - this.errT) * 7.85) * 0.7, -1, 1);
+
+    // tempo, met een elastiek zodat het veld rond de speler blijft
+    vt *= this.skill; const gap = race.demo || c.isPlayer ? 0 : c.total - race.player.total, rb = clamp(-gap * main.len / 130, -1, 1);
+    c.assist = lerp(1, rb > 0 ? 1.09 : 0.86, Math.abs(rb)) * lerp(0.95, 1, clamp((this.skill - 0.9) * 10)); vt *= rb > 0 ? 1 + rb * 0.06 : 1 + rb * 0.12;
+    if (this.err === 'laat') vt *= 1.35; if (chase) vt *= 1.05;
+    inp.gas = c.speed < vt ? 1 : c.speed < vt + 2 ? 0.4 : 0; inp.brake = c.speed > vt + 3 ? clamp((c.speed - vt) / 8) : 0; inp.hand = this.err === 'slip';
+    if (brakeFor > 0.15 && !this.err) { inp.gas *= 1 - brakeFor; if (brakeFor > 0.5) inp.brake = Math.max(inp.brake, brakeFor * 0.6); }
+
+    // boosten: op rechte stukken, bij het rammen, en extra lang als er water aankomt om te koelen
+    const wet = race.world.fords.some((f) => { if (f.R !== c.route) return false; const a = (f.i - c.idx + f.R.n) % f.R.n; return a > 0 && a * f.R.step < 110; }), max = wet ? Math.max(d.lef, 0.93) : d.lef, straight = vt > 32 && Math.abs(inp.steer) < 0.4;
+    if (this.err === 'heet') inp.boost = true;
+    else if (this.boost > 0 || (chase && c.heat < max - 0.15)) { this.boost -= dt; inp.boost = c.heat < max && straight; }
+    else { inp.boost = false; if (race.time > 3 && vt > 40 && c.heat < (wet ? 0.6 : 0.3) && this.r() < dt * (0.12 + 0.2 * d.lef * (wet ? 3 : 1) + 0.35 * Math.max(0, rb))) this.boost = 1.2 + this.r() * 2; }
+
+    if (Math.abs(c.speed) < 2.5 && race.time > 1) this.stuck += dt; else this.stuck = Math.max(0, this.stuck - dt * 2);
+    if (this.stuck > 2.2) race.respawn(c);
+  }
+}

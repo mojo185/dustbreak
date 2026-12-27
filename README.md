@@ -24,12 +24,13 @@ Boost verhit de motor. Bij een volle balk ontploft hij, piepjes waarschuwen voor
 - `src/world.js`: routes, hoogtekaart, schansen, modder en vooraf berekend zonlicht
 - `src/vehicle.js`: rijgedrag, vering, botsingen en de eigenschappen per voertuig (`SPECS`)
 - `src/world.js` legt ook de doorwaadbare plassen vast (`fords`)
-- `src/race.js`: tegenstanders, ronden en posities
+- `src/race.js`: wedstrijdverloop, ronden en posities
+- `src/driver.js`: het brein van de tegenstanders. Per rijder staan karakter en vaardigheden in `DRIVERS`: tempo, agressie, foutgevoeligheid, routevoorkeur, verdedigen en wrok
 - `src/shading.js`, `src/post.js`, `src/effects.js`: licht, materialen, nabewerking, stof en modder. Stof, rook en vuur worden apart op halve resolutie getekend, zodat dikke wolken betaalbaar blijven
 - `src/landscape.js`, `src/carmodels.js`: decor en voertuigen
 - `src/culling.js`, `src/pvs.js`: overslaan wat achter wanden, buiten beeld of te ver weg is. Draai `node tools/build-pvs.mjs` na elke wijziging aan `src/world.js`
 - `src/main.js`: menu, camera, HUD en spelverloop
 
-`npm test` rijdt volledige races zonder beeld en controleert of alle wagens finishen.
+`npm test` rijdt volledige races zonder beeld en controleert of alle wagens finishen. `node tools/rivals.mjs` meet per tegenstander hoe vaak hij ramt, fouten maakt, crasht en welke route hij kiest.
 
 De map `vendor/` bevat three.js 0.186 (MIT) en het lettertype Anton (OFL).

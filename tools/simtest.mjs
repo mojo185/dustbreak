@@ -17,6 +17,19 @@ const check = (name, ok) => { if (!ok) bad++; console.log(name, ok ? 'ok' : 'FOU
 { const c = put('pickup', 5, 0); c.q = [0, 0, 1, 0]; c.p[1] += 1; for (let i = 0; i < 240 && !c.wrecked; i++) c.step(1 / 120); check('op zijn dak is total loss', c.why === 'dak'); }
 { // water koelt sneller dan modder of lucht
   const f = w.fords[0], cool = (i) => { const c = put('pickup', i, 0); c.heat = 0.9; for (let t = 0; t < 60; t++) c.step(1 / 120); return 0.9 - c.heat; }; check('water koelt de boost', cool(f.i) > 3 * cool(5)); }
+{ // beide routes zijn te rijden: wie hoog kiest, komt ook echt boven en verliest daar geen tijd aan de rotswand
+  for (const type of Object.keys(SPECS)) for (const high of [true, false]) {
+    const r = new Race(w, type, 3, 1), p = r.player; r.demo = true; r.cars = [p]; p.ai.chooseRoute = () => { p.ai.high = high; }; p.ai.maybeErr = () => {}; let up = false;
+    while (p.lap < 1 && r.time < 90) { r.time += 1 / 120; if (r.time > 0) p.ai.drive(1 / 120); p.step(1 / 120); r.track(p); up ||= p.route === w.branch; }
+    check(`${type} neemt de ${high ? 'hoge' : 'lage'} route`, up === high && p.lap === 1 && !p.wrecked);
+  }
+}
+{ // een aanvaller raakt zijn doel, en wie geraakt wordt onthoudt dat
+  const r = new Race(w, 'pickup', 4, 1), a = r.cars[1], v = r.cars[5]; r.demo = true; r.time = 20; r.cars.forEach((c, i) => { const j = i === 1 ? 60 : i === 5 ? 64 : 300 + i * 25; c.place(w.main.x[j], w.main.z[j], w.main.tx[j], w.main.tz[j]); c.idx = j; c.v = [w.main.tx[j] * 25, 0, w.main.tz[j] * 25]; r.track(c); });
+  a.ai.target = v; a.ai.ram = 5; a.ai.maybeErr = v.ai.maybeErr = () => {}; let hit = false; for (let t = 0; t < 480 && !hit; t++) { r.step(1 / 120); hit = r.contact(v, a); } check('een aanvaller raakt zijn doel', hit);
+  v.ai.wreckedBy(a); check('wie wordt uitgeschakeld is uit op wraak', v.ai.grudge.get(a) > 1);
+  r.demo = false; r.hunter = a; for (const c of r.cars) if (c !== a) { c.ai.rest = 0; c.ai.pickTarget(); } check('hooguit een aanvaller tegelijk op de speler', !r.cars.some((c) => c !== a && c.ai.target?.isPlayer));
+}
 for (const seed of [1, 2, 3]) {
   const r = new Race(w, ['buggy', 'pickup', 'kolos'][seed - 1], seed, 2); r.demo = true; const st = {}, wr = {}, wh = {}; let air = 0, maxv = 0, t = 0; const t0 = Date.now();
   while (r.finishOrder.length < 8 && r.time < 320) { r.step(1 / 120); t++; for (const c of r.cars) { maxv = Math.max(maxv, c.speed); air = Math.max(air, c.air); if (!Number.isFinite(c.p[0])) throw new Error('NaN'); for (const e of c.events) { if (e.t === 'wreck') wr[e.why] = (wr[e.why] || 0) + 1; if (e.t === 'respawn') { st[c.name] = (st[c.name] || 0) + 1; const k = (c.route === w.main ? 'm' : 'b') + Math.round(c.idx / 20) * 20; wh[k] = (wh[k] || 0) + 1; } } c.events.length = 0; } }
