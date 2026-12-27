@@ -88,6 +88,15 @@ export const LOOPS = {
   boost() { const o = drive(toRms(lfo(filt(noise(buf(2.1).length, 61), 'lp', 420, 1.1, P2), [[181, 0.35, 0], [197, 0.3, 1], [13, 0.12, 2]]), 0.35), 2.4); mix(o, lfo(filt(noise(o.length, 62), 'bp', 1900, 0.8, P2), [[189, 0.4, 2]]), 0.9); mix(o, filt(noise(o.length, 63), 'bp', 5200, 0.9, P2), 0.35); return toRms(o, 0.24); },
   schraap() { const o = lfo(noise(buf(1.7).length, 71), [[53, 0.6, 0], [71, 0.6, 1], [113, 0.4, 2]]), d = new Float32Array(o.length); for (const [f, g] of [[410, 1], [930, 0.9], [1470, 0.8], [2240, 0.7], [3310, 0.5], [4720, 0.35]]) mix(d, filt(o.slice(), 'bp', f, 14, P2), g * 4); mix(d, o, 0.12); return toRms(d, 0.2); },
   vuur() { const o = lfo(filt(noise(buf(2.9).length, 81), 'lp', 260, 0.7, P2), [[7, 0.4, 0], [19, 0.4, 1], [33, 0.3, 2]]); scale(o, 1.6); grains(o, 82, 34, { lo: 900, hi: 5000, dMin: 0.0006, dMax: 0.004, pow: 1.6, noisy: 0.7 }); return toRms(o, 0.17); },
+  // oerwoud: krekels als zoemende hoge band, daarboven losse vogelroepen en kikkers
+  oerwoud() {
+    const o = lfo(filt(noise(buf(8).length, 95), 'bp', 5200, 5, P2), [[96, 0.45, 0], [120, 0.35, 2], [3, 0.25, 1]]), r = rng(96), n = o.length; toRms(o, 0.05); mix(o, toRms(lfo(filt(noise(n, 97), 'bp', 3300, 9, P2), [[232, 0.7, 1], [5, 0.5, 3]]), 0.03), 1); mix(o, toRms(filt(noise(n, 98), 'bp', 700, 0.5, P2), 0.02), 1);
+    const call = (t, len, f, v) => { const s = (t * SR) | 0, m = (len * SR) | 0; let ph = 0; for (let i = 0; i < m; i++) { const k = i / m; ph += (TAU * f(k)) / SR; o[(s + i) % n] += Math.sin(ph) * Math.sin(Math.PI * k) ** 0.8 * v; } };
+    for (let i = 0; i < 9; i++) { const t = r() * 8, f = 1500 + r() * 2200, c = 2 + ((r() * 4) | 0), up = r() < 0.5 ? 1 : -1, v = 0.05 + r() * 0.09; for (let k = 0; k < c; k++) call(t + k * 0.16, 0.12, (x) => f * (1 + up * 0.22 * x + 0.03 * Math.sin(x * 40)), v); }
+    for (let i = 0; i < 2; i++) { const t = 1 + i * 4 + r(); call(t, 0.5, (x) => 620 + 420 * Math.sin(Math.PI * x), 0.10); call(t + 0.6, 0.35, (x) => 900 - 350 * x, 0.08); } // langgerekte roep in de verte
+    for (let i = 0; i < 7; i++) { const t = r() * 8; for (let k = 0; k < 4; k++) call(t + k * 0.07, 0.05, () => 330, 0.06); }
+    return toRms(o, 0.1);
+  },
   // fluit van de turbo: een toon met wat lucht, de toonhoogte volgt de afspeelsnelheid
   turbo() { const n = buf(1).length, o = filt(noise(n, 91), 'bp', 3000, 9, P2); toRms(o, 0.05); for (let i = 0; i < n; i++) o[i] += 0.2 * Math.sin((TAU * 3000 * i) / SR) + 0.05 * Math.sin((TAU * 4500 * i) / SR + 0.4 * Math.sin((TAU * 7 * i) / SR)); return o; },
 };

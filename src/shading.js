@@ -5,9 +5,9 @@ import { rng, clamp, smooth } from './noise.js';
 import { TILE, S, CELLS, LO, SPAN, THICK, SOIL_SLOPE } from './soil.js';
 
 export const sunDir = new THREE.Vector3(...SUN);
-export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) } };
+export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) } };
 // Sfeer van een baan: kleurtoon van de grond, kleur van de nevel en van het stof. De nevelkleur loopt via scene.fog, dan krijgt elk materiaal hem vanzelf.
-export function setLook(look, scene) { U.uTone.value.set(...look.tone); U.uDust.value.set(...look.dust); U.fogColor.value.setRGB(...look.haze); scene.fog.color.copy(U.fogColor.value); }
+export function setLook(look, scene) { U.uTone.value.set(...look.tone); U.uLush.value = look.lush || 0; U.uDust.value.set(...look.dust); U.fogColor.value.setRGB(...look.haze); scene.fog.color.copy(U.fogColor.value); }
 
 // ---------- nevel met gloed richting de zon ----------
 export const HAZE = /* glsl */ `
@@ -149,11 +149,11 @@ export function patchFast(mat, { tone = false, pars = '', color = '', vpars = ''
           wq = instanceMatrix*wq; wn = mat3(instanceMatrix)*wn;
         #endif
         vWP = (modelMatrix*wq).xyz; vWN = mat3(modelMatrix)*wn;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tCliff,tGround,tMix,tSky,tSoil,tSoilIx; uniform vec3 uSun,uDust; uniform vec4 uTone; vec3 groundTone(vec3 c, float mud){ float l=dot(c,vec3(0.35,0.5,0.15)); return mix(c,uTone.rgb*(l/(l+0.2))*mix(vec3(1.0),vec3(0.40,0.36,0.33),mud),uTone.a); } varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${pars}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tCliff,tGround,tMix,tSky,tSoil,tSoilIx; uniform vec3 uSun,uDust; uniform float uLush; uniform vec4 uTone; vec3 groundTone(vec3 c, float mud){ float l=dot(c,vec3(0.35,0.5,0.15)); return mix(c,uTone.rgb*(l/(l+0.2))*mix(vec3(1.0),vec3(0.40,0.36,0.33),mud),uTone.a); } varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${pars}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); vec3 extra = vec3(0.0);\n${color}\n${tone ? 'diffuseColor.rgb = groundTone(diffuseColor.rgb, smoothstep(0.25,0.7,bake.b));' : ''}`)
       .replace('#include <normal_fragment_maps>', normal ? 'normal = normalize((viewMatrix*vec4(newN,0.0)).xyz);' : 'newN = normalize((vec4(normal,0.0)*viewMatrix).xyz);')
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= bake.r;')
-      .replace('#include <lights_fragment_maps>', '').replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*0.35 + vec3(0.26,0.145,0.075)*uDust*(1.0-bake.r))*bake.g; totalEmissiveRadiance += extra;`);
+      .replace('#include <lights_fragment_maps>', '').replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*0.35 + mix(vec3(0.26,0.145,0.075)*uDust, vec3(0.20,0.25,0.13), uLush)*(1.0-bake.r))*bake.g; totalEmissiveRadiance += extra;`);
   };
   mat.customProgramCacheKey = () => 'f' + key; return mat;
 }
@@ -180,6 +180,13 @@ void earth(vec3 p, vec3 n, float slopeBias, vec4 m, out vec3 col, out vec3 nn, o
   rc *= mix(vec3(1.0), vec3(0.42,0.34,0.33), m.a*0.55);
   vec3 sc = mix(vec3(0.47,0.265,0.155), vec3(0.62,0.400,0.255), smoothstep(0.3,0.7,m.g))*(0.60+0.75*s1.b);
   sc = mix(sc, sc*vec3(0.92,0.80,0.74)*(0.55+0.9*fract(m.b*37.0+r.b*3.0)), s1.a*0.6);
+  if (uLush > 0.5) { // oerwoud: donkere, bemoste rots en een bodem van gras, mos en dode bladeren
+    float st = (0.30+1.35*r.b)*(0.40+1.15*big.b); rc = mix(vec3(0.105,0.100,0.088), vec3(0.235,0.215,0.180), smoothstep(0.35,0.7,m.a*0.5+big.b*0.5))*st*1.25;
+    vec3 moss = mix(vec3(0.040,0.075,0.016), vec3(0.120,0.185,0.040), smoothstep(0.25,0.75,m.g*0.6+r.b*0.4))*(0.35+1.1*r.b);
+    rc = mix(rc, moss, smoothstep(0.42,0.66, n.y*0.55+m.r*0.42+(r.b-0.5)*0.35+m.b*0.12)*0.92);
+    vec3 grass = mix(vec3(0.045,0.085,0.018), vec3(0.135,0.200,0.048), smoothstep(0.3,0.75,m.g))*(0.45+1.0*s1.b), litter = mix(vec3(0.085,0.050,0.026), vec3(0.190,0.115,0.060), s1.b);
+    sc = mix(grass, litter, smoothstep(0.52,0.68,m.b*0.7+m.r*0.3+(s1.a-0.3)*0.12)*0.8);
+  }
   col = mix(sc, rc, rk);
   vec2 a = (r.rg-0.5)*${far ? '0.0' : '2.6'} + (big.rg-0.5)*3.0, b = (s1.rg-0.5)*2.3;
   nn = normalize(n + rk*(sx*vec3(0.0,a.y,a.x) + (1.0-sx)*vec3(a.x,a.y,0.0)) + (1.0-rk)*vec3(b.x,0.0,b.y));
@@ -233,6 +240,7 @@ export function terrainMaterial(far, lite = false) {
       float rp = sin(dot(vWP.xz,vec2(1.9,3.1))*2.1+(dt.r+dt.b)*9.0+s1.b*2.0); vec2 up = vec2(0.52,0.85)*rp*0.13*sand*(1.0-ruts*0.5);
       newN = normalize(newN + road*(vec3(up.x,0.0,up.y) + vec3(gt.r-0.5,0.0,gt.g-0.5)*2.6*grit + vec3(rt.r-0.5,0.0,rt.g-0.5)*2.8*rock));`}
       dirt = mix(mix(mix(dirt, sandC, sand), gritC, grit), rockC, rock);
+      dirt = mix(dirt, dirt*vec3(0.44,0.44,0.44), uLush); // natte, donkere bosgrond
       diffuseColor.rgb = mix(diffuseColor.rgb, dirt, road*0.88);
       float mud = smoothstep(0.25,0.75, bake.b + (dt.b-0.5)*0.5)*(1.0-rk*0.8);
       if (mud > 0.01) {
@@ -303,11 +311,11 @@ export function carMaterial(opts, { dirt, wet, wh, liv, gone, key, vertexMat = f
 // Ondiep water: spiegelt de geschilderde lucht, bruin en doorzichtig aan de rand, met schuim en rimpels.
 export function waterMaterial() {
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: U, vertexShader: 'varying vec3 w; void main(){ vec4 p=modelMatrix*vec4(position,1.0); w=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }',
-    fragmentShader: /* glsl */ `varying vec3 w; uniform sampler2D tBake,tGround,tSand,tRock,tSky; uniform vec3 uSun; uniform float uTime; ${BAKE_UV} ${HAZE}
+    fragmentShader: /* glsl */ `varying vec3 w; uniform sampler2D tBake,tGround,tSand,tRock,tSky; uniform vec3 uSun; uniform float uTime,uLush; ${BAKE_UV} ${HAZE}
     void main(){ vec2 b=bakeUv(w.xz); float dep=w.y-texture2D(tGround,b).r; if(dep<0.004) discard; vec4 bk=texture2D(tBake,b); vec3 v=w-cameraPosition; float ds=length(v); vec3 V=v/ds;
       vec4 n1=texture2D(tRock,w.xz*0.10+uTime*vec2(0.020,0.013)), n2=texture2D(tSand,w.xz*0.23-uTime*vec2(0.017,0.026)); vec2 rp=(n1.rg-0.5)*0.34+(n2.rg-0.5)*0.22; vec3 N=normalize(vec3(rp.x,1.0,rp.y)); vec3 R=reflect(V,N); R.y=max(abs(R.y),0.03);
       float fr=0.04+0.96*pow(1.0-max(dot(-V,N),0.0),5.0); vec3 sk=textureLod(tSky,vec2(atan(R.z,R.x)/6.2831853+0.5,asin(R.y)/3.14159265+0.5),2.0).rgb;
-      vec3 body=mix(vec3(0.30,0.19,0.11),vec3(0.075,0.085,0.065),smoothstep(0.0,0.5,dep))*(0.35+1.5*bk.r);
+      vec3 body=mix(vec3(0.30,0.19,0.11),vec3(0.075,0.085,0.065),smoothstep(0.0,0.5,dep))*(0.35+1.5*bk.r); body=mix(body,mix(vec3(0.13,0.095,0.045),vec3(0.030,0.060,0.040),smoothstep(0.0,0.45,dep))*(0.35+1.2*bk.r),uLush); sk*=1.0-0.62*uLush; // in het oerwoud spiegelt vooral het bladerdak
       float foam=smoothstep(0.10,0.0,dep)*smoothstep(0.45,0.62,n1.b*0.6+n2.b*0.4+0.10*sin(uTime*1.3+w.x)); 
       vec3 c=mix(body,sk*(0.30+0.42*bk.g),fr)+vec3(1.0,0.76,0.48)*pow(max(dot(R,uSun),0.0),260.0)*9.0*bk.r; c=mix(c,vec3(0.85,0.74,0.62)*(0.3+0.9*bk.r),foam*0.55);
       float a=clamp(smoothstep(0.0,0.16,dep)*0.80+fr*0.6+foam*0.4,0.0,0.96)*smoothstep(0.0,0.03,dep); c=mix(c,hazeColor(V),hazeAmount(v,cameraPosition.y)); gl_FragColor=vec4(c,a); }` });

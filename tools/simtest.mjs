@@ -50,7 +50,7 @@ const check = (name, ok) => { if (!ok) bad++; console.log(name, ok ? 'ok' : 'FOU
   const names = new Race(w, 'motor', 1).cars.map((c) => c.name), back = [...names].reverse(), cup = new Cup(); check('eerste race: gewone opstelling', cup.grid() === null); cup.record(back); cup.record(names); cup.record(back);
   const st = cup.standings(); check('punten tellen op', st[0].name === 'Jij' && st[0].points === 10 + 1 + 10 && st[0].won === 10 && st.reduce((a, x) => a + x.points, 0) === 3 * POINTS.reduce((a, b) => a + b)); check('de leider start achteraan', cup.grid()[7] === 'Jij');
   const r = new Race(w, 'motor', 1, 2, cup.grid()), prog = (c) => c.total; check('de opstelling klopt op de baan', [...r.cars].sort((a, b) => prog(b) - prog(a)).slice(6).some((c) => c.isPlayer) && new Set(r.cars.map((c) => c.p[0].toFixed(1) + c.p[2].toFixed(1))).size === 8);
-  check('opslaan en laden', Cup.load(cup.save()).save() === cup.save() && Cup.load('{kapot').round === 0 && Cup.load('[["Jij"]]').round === 0 && Cup.load(null).round === 0); cup.record(names); check('klaar na vier races', cup.done && cup.round === ROUNDS.length);
+  check('opslaan en laden', Cup.load(cup.save()).save() === cup.save() && Cup.load('{kapot').round === 0 && Cup.load('[["Jij"]]').round === 0 && Cup.load(null).round === 0); while (!cup.done) cup.record(names); check('klaar na alle races', cup.done && cup.round === ROUNDS.length);
 }
 for (const w of worlds) for (const seed of [1, 2, 3, 4]) {
   const r = new Race(w, ['buggy', 'pickup', 'kolos', 'motor'][seed - 1], seed, 2); r.demo = true; const st = {}, wr = {}, wh = {}; let air = 0, maxv = 0, t = 0; const t0 = Date.now();

@@ -32,15 +32,17 @@ export class Culler {
 
 // Veel gelijke voorwerpen: een tekenopdracht per detailniveau, met elk frame alleen de zichtbare exemplaren erin.
 export class Field {
-  constructor(scene, items, { geo, mat, lod = null, lodAt = 0, max, cast = false }) {
-    this.max = max; this.lodAt = lodAt; this.cells = new Map();
+  constructor(scene, items, { geo, mat, lod = null, lodAt = 0, max, cast = false, sort = false }) { // sort: dichtbij eerst tekenen, zodat voorste bladeren de achterste afdekken
+    this.sort = sort; this.max = max; this.lodAt = lodAt; this.cells = new Map();
     for (const { m, r } of items) { const e = m.elements, c = chunkOf(e[12], e[14]); (this.cells.get(c) || this.cells.set(c, []).get(c)).push({ e: Float32Array.from(e), r, x: e[12], y: e[13], z: e[14], max: max(r) }); }
     const mk = (g, n, sh) => { const im = new THREE.InstancedMesh(g, mat, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = sh; im.receiveShadow = sh || !lod; im.count = 0; scene.add(im); return im; };
     this.near = mk(geo, items.length, cast); this.far = lod ? mk(lod, items.length, false) : null; this.biggest = Math.max(...items.map((i) => max(i.r)));
   }
+  nearFirst(cu) { const o = (this.order ||= [...this.cells].map(([c, l]) => [c, l, ((c % C) + 0.5) * Q * CELL - HALF, (((c / C) | 0) + 0.5) * Q * CELL - HALF, 0])); for (const e of o) e[4] = cu.dist2(e[2], e[3]); return o.sort((a, b) => a[4] - b[4]); }
   update(cu) {
     let n = 0, f = 0; const A = this.near.instanceMatrix.array, B = this.far?.instanceMatrix.array, reach = this.biggest + 46;
-    for (const [c, l] of this.cells) {
+    const list = this.sort ? this.nearFirst(cu) : this.cells;
+    for (const [c, l] of list) {
       const cx = ((c % C) + 0.5) * Q * CELL - HALF, cz = (((c / C) | 0) + 0.5) * Q * CELL - HALF, D = cu.dist2(cx, cz); if (D > reach * reach || !cu.sees(c)) continue;
       for (const o of l) {
         const d2 = cu.dist2(o.x, o.z); if (d2 > o.max * o.max) continue; if (!cu.inView(o.x, o.y, o.z, o.r * 1.4) && !(this.near.castShadow && d2 < 400)) continue;

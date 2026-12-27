@@ -5,7 +5,7 @@ import { TRACKS } from '../src/tracks.js';
 import { buildWorld, worldHash, W, N, CELL, HALF } from '../src/world.js';
 const Q = 48, C = N / Q, STEP = 8, S = 6, B = N / S, made = {};
 for (const id of Object.keys(TRACKS)) {
-const w = buildWorld(id), H = w.H;
+const w = buildWorld(id), H = w.H, over = w.trees.length ? 13 : 3; // boomkruinen steken boven een rand uit
 // hoogste punt per deelvak van 6x6 cellen: dat moet achter een rand verborgen zijn
 const top = new Float32Array(B * B), tx = new Float32Array(B * B), tz = new Float32Array(B * B);
 for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { let m = -1e9; for (let b = 0; b <= S; b++) for (let a = 0; a <= S; a++) { const h = H[(j * S + b) * W + i * S + a]; if (h > m) { m = h; tx[j * B + i] = (i * S + a) * CELL - HALF; tz[j * B + i] = (j * S + b) * CELL - HALF; } } top[j * B + i] = m; }
@@ -16,7 +16,7 @@ const raw = cells.map(([R, i0]) => {
   for (const k of [0, STEP / 2]) for (const s of [0, -0.75, 0.75]) for (const h of [1.6, 5]) { const i = R.at(i0 + k), x = R.x[i] - R.tz[i] * s * R.w[i], z = R.z[i] + R.tx[i] * s * R.w[i]; eyes.push([x, w.height(x, z) + h, z]); }
   for (let cj = 0; cj < C; cj++) for (let ci = 0; ci < C; ci++) {
     const cx = (ci + 0.5) * Q * CELL - HALF, cz = (cj + 0.5) * Q * CELL - HALF; if (Math.hypot(cx - eyes[0][0], cz - eyes[0][2]) < 75) { vis[cj * C + ci] = 1; continue; }
-    test: for (const [x, y, z] of eyes) for (let b = 0; b < Q / S; b++) for (let a = 0; a < Q / S; a++) { const o = (cj * Q / S + b) * B + ci * Q / S + a; if (clear(x, y, z, tx[o], top[o] + 3, tz[o])) { vis[cj * C + ci] = 1; break test; } }
+    test: for (const [x, y, z] of eyes) for (let b = 0; b < Q / S; b++) for (let a = 0; a < Q / S; a++) { const o = (cj * Q / S + b) * B + ci * Q / S + a; if (clear(x, y, z, tx[o], top[o] + over, tz[o])) { vis[cj * C + ci] = 1; break test; } }
   } return vis; });
 // ruim nemen: ook wat vanuit de buurvakken zichtbaar is
 let sum = 0; const out = new Uint8Array(cells.length * C * C / 8);
