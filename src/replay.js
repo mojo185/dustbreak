@@ -113,7 +113,7 @@ export class Director {
     for (let i = 0; i < 14; i++) for (const d of [6.5, 9.5, 13.5]) {
       const a = head + ((i + this.r() * 0.8) / 14) * 6.283, x = A.p[0] + Math.sin(a) * d * big, z = A.p[2] + Math.cos(a) * d * big, g = w.top(x, z), up = [0.55, 1.3, 2.8][(this.r() * 3) | 0] * Math.sqrt(big); if (Math.abs(g - A.p[1]) > 6 || Math.abs(x) > 480 || Math.abs(z) > 480) continue;
       if (this.folk.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < 5) || this.things.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < 9) || this.big3.some((o) => Math.hypot(o.x - x, o.z - z) < (o.half || 6) + 6)) continue;
-      const c = [x, g + up, z], far = Math.max(...[t0, t1].map((t) => { const p = this.car(t).p; return Math.hypot(p[0] - x, p[2] - z); })), sun = w.sunAt ? w.sunAt(x, z) : 1; list.push([this.clear(() => c, t0, t1) * 10 + Math.cos(a - head) * 1.1 + (d < 13 ? 0.7 : 0) + sun * 0.5 - Math.max(0, far - 32) * 0.09 + this.r() * 0.9, c]);
+      const c = [x, g + up, z], far = Math.max(...[t0, t1].map((t) => { const p = this.car(t).p; return Math.hypot(p[0] - x, p[2] - z); })), sun = w.sunAt ? w.sunAt(x, z) : 1; if (far > 75) continue; /* te ver weg: dan liever een camera die meerijdt */ list.push([this.clear(() => c, t0, t1) * 10 + Math.cos(a - head) * 1.1 + (d < 13 ? 0.7 : 0) + sun * 0.5 - Math.max(0, far - 32) * 0.09 + this.r() * 0.9, c]);
     }
     list.sort((a, b) => b[0] - a[0]); if (!list.length || list[0][0] < 7.4) return null; const c = list[0][1]; return { kind: 'vast', t0, t1, pos: () => [...c], zoom: 1 };
   }
@@ -159,7 +159,7 @@ export class Replay {
       h.comp = (B[o + 2 + i] / 255) * S.L; h.slip = B[o + 6 + i] / 10; h.carry = B[o + 10] / 255; h.whirl = B[o + 11] / 8; h.om = I[n + 10 + i] / 64; h.spin += h.om * dt; h.ground = !!(k & (1 << i)); if (!h.ground) return; ground++;
       const d = S.L + h.R - h.comp, X = S.bike ? 0 : h.x; h.px = p[0] + x[0] * X + u[0] * (h.y - d) + f[0] * h.z; h.py = p[1] + x[1] * X + u[1] * (h.y - d) + f[1] * h.z; h.pz = p[2] + x[2] * X + u[2] * (h.y - d) + f[2] * h.z; h.mud = w.mudAt(h.px, h.pz); h.water = w.waterAt ? Math.max(0, w.waterAt(h.px, h.pz) - (w.soil ? w.soil.at(h.px, h.pz) : 0)) : 0; mud += h.mud; wat += Math.min(1, h.water * 4); wade += h.water;
     });
-    c.ground = ground; c.inMud = mud / 4; c.inWater = wat / 4; c.wade = wade / 4; c.air = ground ? 0 : c.air + dt; if (ground) c.kind = w.kindAt ? w.kindAt(p[0], p[2]) : 0.45;
+    c.ground = ground; if (S.bike && dt > 0) c.ride(dt, (-(c.w[0] * u[0] + c.w[1] * u[1] + c.w[2] * u[2]) * c.speed) / 13.5); c.inMud = mud / 4; c.inWater = wat / 4; c.wade = wade / 4; c.air = ground ? 0 : c.air + dt; if (ground) c.kind = w.kindAt ? w.kindAt(p[0], p[2]) : 0.45;
   }
   roll(dt = 0) { // vallende rotsen op hun plek van toen
     const { L, t } = this; if (!L) return; L.active = this.stones.length > 0;

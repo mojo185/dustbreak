@@ -39,14 +39,14 @@ export class Rig {
     return out;
   }
   // Traagheid: het lijf zwaait tegen de versnelling in en veert terug. Het hoofd kijkt de bocht in, of opzij naar wie ernaast rijdt.
-  update(dt, c, cars, still) {
+  update(dt, c, cars, still, steer = c.steer) { // steer = stand van het stuur in beeld
     if (!(dt > 0)) return; const { s, P } = this, bike = P.bike; this.t += dt; const a = [0, 13.5, 0]; if (this.v) for (let i = 0; i < 3; i++) a[i] += clamp((c.v[i] - this.v[i]) / dt, -60, 60); this.v = [...c.v];
     const dot = (q) => a[0] * q[0] + a[1] * q[1] + a[2] * q[2], lim = (x, m) => clamp(x, -m, m), ax = lim(dot(c.x), 26), ay = lim(dot(c.u) - 13.5, 45), az = lim(dot(c.f), 26), v = Math.min(1, Math.abs(c.speed) / 30), idle = still ? 1 : 0;
     const tr = lim(ax * (bike ? 0.006 : 0.013) + c.steer * (bike ? 0.55 : 0.1), 0.34) + idle * 0.02 * Math.sin(this.t * 0.9), tp = lim(-az * (bike ? 0.010 : 0.011), 0.26) + (bike ? v * 0.10 + (c.boosting ? 0.16 : 0) : 0), n = Math.max(1, Math.ceil(dt * 90)), h = dt / n, k = c.wrecked ? 60 : 150, d = c.wrecked ? 6 : 15;
     for (let i = 0; i < n; i++) { s.vr += ((tr - s.roll) * k - s.vr * d) * h; s.roll += s.vr * h; s.vp += ((tp - s.pitch) * k - s.vp * d) * h; s.pitch += s.vp * h; s.vy += ((-ay * (bike ? 0.0036 : 0.0022) - s.y) * k * 1.6 - s.vy * d) * h; s.y += s.vy * h; } s.roll = lim(s.roll, 0.42); s.pitch = lim(s.pitch, 0.42); s.y = lim(s.y, 0.13);
-    let yaw = -c.steer * 1.5 + (still ? 0.5 * Math.sin(this.t * 0.55 + c.id * 2) * smooth(0.3, 0.8, Math.abs(Math.sin(this.t * 0.31 + c.id))) : 0), nod = idle * 0.05 * Math.sin(this.t * 1.3), best = 7;
+    let yaw = -(c.spec.bike ? c.bank * 0.4 : c.steer * 1.5) + (still ? 0.5 * Math.sin(this.t * 0.55 + c.id * 2) * smooth(0.3, 0.8, Math.abs(Math.sin(this.t * 0.31 + c.id))) : 0), nod = idle * 0.05 * Math.sin(this.t * 1.3), best = 7;
     if (!still) for (const o of cars) if (o !== c && !o.wrecked) { const x = o.p[0] - c.p[0], z = o.p[2] - c.p[2], lx = x * c.x[0] + z * c.x[2], lz = x * c.f[0] + z * c.f[2], l = Math.hypot(lx, lz); if (l < best && Math.abs(lx) > 1.6 && lz > -2.5 && lz < 4 && Math.sin(this.t * 1.7) > -0.2) { best = l; yaw = clamp(Math.atan2(lx, lz), -1.0, 1.0); } }
-    if (this.look) [yaw, nod] = this.look; const f = 1 - Math.exp(-dt * (this.look ? 5 : 7)); s.yaw += (yaw - s.yaw) * f; s.nod += (nod - s.nod) * f; s.rise += ((bike && !c.wrecked ? (c.air > 0.12 ? 1 : v * 0.35) : 0) - s.rise) * (1 - Math.exp(-dt * 8)); s.st = bike ? -c.steer * 1.15 : c.steer * 3.4;
+    if (this.look) [yaw, nod] = this.look; const f = 1 - Math.exp(-dt * (this.look ? 5 : 7)); s.yaw += (yaw - s.yaw) * f; s.nod += (nod - s.nod) * f; s.rise += ((bike && !c.wrecked ? (c.air > 0.12 ? 1 : v * 0.35) : 0) - s.rise) * (1 - Math.exp(-dt * 8)); s.st = bike ? -steer * 1.15 : c.steer * 3.4;
     this.pose(1);
   }
 }
