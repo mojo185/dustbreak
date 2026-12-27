@@ -81,7 +81,7 @@ export class Car {
       if (input.brake > 0) { if (vf > 1.5) drive -= input.brake * 15; else drive = -input.brake * 6.5 * clamp((11 + vf) / 4); }
     }
     let ground = 0, mudS = 0;
-    const cd = Math.cos(this.steer), sd = -Math.sin(this.steer), k = (m * G) / 4 / s.sag, c = 2 * 0.42 * Math.sqrt((k * m) / 4);
+    const cd = Math.cos(this.steer), sd = -Math.sin(this.steer), k = (m * G) / 4 / s.sag, c = 2 * Math.sqrt((k * m) / 4);
     if (!this.wrecked || this.wrecked < 0.02) for (const wh of this.wheels) {
       const rx0 = x[0] * wh.x + u[0] * wh.y + f[0] * wh.z, ry0 = x[1] * wh.x + u[1] * wh.y + f[1] * wh.z, rz0 = x[2] * wh.x + u[2] * wh.y + f[2] * wh.z;
       const ax = p[0] + rx0, ay = p[1] + ry0, az = p[2] + rz0;
@@ -91,8 +91,8 @@ export class Car {
       let comp = 0;
       if (un > 0.25) { const d = ((ax - ex) * n3[0] + (ay - h) * n3[1] + (az - ez) * n3[2]) / un; comp = s.L + wh.R - d; }
       if (comp > 0) {
-        const cv = clamp((comp - old) / dt, -8, 8); let F = k * comp + c * cv; const over = comp - s.L * 0.72; if (over > 0) F += k * 5 * over;
-        F = clamp(F, 0, m * G * 3.4); wh.comp = Math.min(comp, s.L); wh.ground = true; wh.N = F; ground++;
+        const cv = clamp((comp - old) / dt, -8, 8); let F = k * comp + c * (cv > 0 ? 0.5 : 1.25) * cv; const over = comp - s.L * 0.72; if (over > 0) F += k * 3 * over + (cv > 0 ? c * 0.8 * cv : 0);
+        F = clamp(F, 0, m * G * 2.2); wh.comp = Math.min(comp, s.L); wh.ground = true; wh.N = F; ground++;
         const cx = -u[0] * (s.L + wh.R - comp), cy = -u[1] * (s.L + wh.R - comp), cz = -u[2] * (s.L + wh.R - comp);
         const rx = rx0 + cx, ry = ry0 + cy, rz = rz0 + cz;
         this.impulse(rx, ry, rz, n3[0] * F * dt, n3[1] * F * dt, n3[2] * F * dt);
@@ -124,6 +124,7 @@ export class Car {
       } else { wh.comp = Math.max(0, old - dt * 3); wh.slip = 0; wh.om += (input.gas * 12 * dt); }
       wh.spin += wh.om * dt;
     }
+    if (alive && ground > 1) { const g = Math.min(4.5, spd * 0.13) * dt; v[0] -= u[0] * g; v[1] -= u[1] * g; v[2] -= u[2] * g; } // neerwaartse druk: op de grond blijven, los bij een schansrand
     this.inMud = mudS / 4; this.ground = ground;
     if (ground) { if (this.air > 0.45) { this.landed = Math.min(1, this.air / 1.6); this.events.push({ t: 'land', a: this.air }); } this.air = 0; }
     else if (alive) {
@@ -158,7 +159,7 @@ export class Car {
     for (const c of this.hull) {
       const rx = x[0] * c[0] + u[0] * c[1] + f[0] * c[2], ry = x[1] * c[0] + u[1] * c[1] + f[1] * c[2], rz = x[2] * c[0] + u[2] * c[1] + f[2] * c[2];
       const h = world.height(p[0] + rx, p[2] + rz), pen = h - (p[1] + ry); if (pen <= 0) continue;
-      world.normal(p[0] + rx, p[2] + rz, n3); this.contact(rx, ry, rz, n3[0], n3[1], n3[2], pen * n3[1], 0.12, 0.45, n3[1] < 0.62 ? 15 : u[1] < 0.3 ? 13 : 1e9, 'wand');
+      world.normal(p[0] + rx, p[2] + rz, n3); this.contact(rx, ry, rz, n3[0], n3[1], n3[2], pen * n3[1], n3[1] > 0.7 ? 0 : 0.1, 0.45, n3[1] < 0.62 ? 15 : u[1] < 0.3 ? 13 : 1e9, 'wand');
     }
   }
   contact(rx, ry, rz, nx, ny, nz, pen, rest, mu, limit, why) {

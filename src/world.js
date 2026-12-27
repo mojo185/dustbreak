@@ -162,7 +162,7 @@ export function buildWorld() {
     if (wall > 0.02) h += (n3 - 0.5) * 1.1 * wall + (vnoise(x * 0.75, z * 0.75) - 0.5) * 0.8 * wall;
     // hobbels, sporen en modderkuilen op de baan
     const on = 1 - smooth(-1, 3, e);
-    h += on * ((vnoise(x * 0.22 + 7, z * 0.22) - 0.5) * 0.42 + (n3 - 0.5) * 0.16);
+    h += on * ((vnoise(x * 0.22 + 7, z * 0.22) - 0.5) * 0.24 + (n3 - 0.5) * 0.07);
     h -= mud[o] * (0.25 + 0.35 * smooth(0.45, 0.75, vnoise(x * 0.16 + 31, z * 0.16)));
     const rim = smooth(HALF - 60, HALF - 12, Math.max(Math.abs(x), Math.abs(z)));
     H[o] = lerp(h, 4, rim);
