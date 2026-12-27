@@ -5,6 +5,7 @@ import { lerp, rng } from './noise.js';
 
 export class Race {
   constructor(world, playerType = 'pickup', seed = 5, laps = world.track.laps, grid = null, crew = null, bots = CUP_BOTS, types = []) { // grid = namen van voor naar achter, crew = online: wie op welke plek start, zie net.js; bots = aantal computerrijders, types = waar ze in rijden
+    this.seed = seed;
     this.world = world; this.laps = laps; this.time = -4; this.r = rng(seed); this.cars = []; this.finishOrder = []; this.demo = false;
     this.hunter = null; this.truce = 0; this.news = null; this.rams = 0; this.errs = {}; // hunter = wie de speler nu wil rammen, truce = tot wanneer de speler rust heeft
     const R = world.main; world.soil?.reset(); world.life?.reset(seed); // nieuwe race, verse modder, en alles staat weer overeind

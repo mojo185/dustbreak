@@ -22,6 +22,8 @@ Boost verhit de motor. Bij een volle balk ontploft hij, piepjes waarschuwen voor
 
 Langs de baan staat publiek, met tenten, busjes en vlaggen. Hekken, tonnen, kratten, banden en houten poorten kun je kapot rijden, dat kost alleen wat vaart. Bij een waarschuwingsbord kunnen rotsen naar beneden komen: een groot blok op volle snelheid raken is total loss, kleine stenen zijn alleen hobbels.
 
+Onder `Licht en weer` kies je dag, zonsondergang, nacht of onweer (op Vorstpas een sneeuwstorm). Het verandert alleen beeld en geluid, niet hoe de wagens rijden. In het kampioenschap heeft elke race zijn eigen licht, en in een kamer kiest de host. Regen, bliksem en koplampen zijn te verminderen of uit te zetten bij de beeldinstellingen.
+
 Op Vorstpas zuigt de diepe sneeuw zoals modder, en ook daar blijven je sporen liggen. Op blauw ijs, zoals het bevroren meer, heb je veel minder grip: stuur en rem er vroeg.
 
 Op Android installeer je het spel met `Installeer als app` in het menu. Het draait dan op volledig scherm vanaf een eigen icoon, ook zonder internet.
@@ -46,6 +48,8 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/shading.js`, `src/post.js`, `src/effects.js`: licht, materialen, nabewerking, stof en modder. Stof, rook en vuur worden apart op halve resolutie getekend, zodat dikke wolken betaalbaar blijven
 - `src/landscape.js`, `src/carmodels.js`: decor en voertuigen
 - `src/weather.js`: zandstorm die tijdens de race opsteekt en wegtrekt, via de nevel die elk materiaal al heeft. Per baan met `storm: [begin, eind]` in `src/tracks.js`, uit met `q.storm = false`
+- `src/light.js`: licht en weer van een race: dag, zonsondergang, nacht en onweer, als verhouding tot de dag. `shine()` in `src/shading.js` zet ze in de shaders. In een kamer kiest de host, in het kampioenschap staat het per race in `src/cup.js`
+- `src/lamps.js`, `src/rain.js`: koplampen en het zoeklicht van de helikopter; regen, spatten en bliksem. Wanneer het bliksemt volgt uit `race.seed` en `race.time`, dus iedereen in een kamer ziet dezelfde flitsen. Los te zetten met `q.lamps`, `q.rain` en `q.bolt`
 - `src/film.js`: de beeldstand "film": bewegingsonscherpte per wagen, schaduw in hoeken en onder wagens, en zonlicht in het stof. Los te schakelen met `post.film.on`
 - `src/settings.js`: de beeldinstellingen. Een nieuw zwaar effect krijgt een regel in `OPTIONS` en een beginstand in `complete()`; `choose()` in `src/main.js` past de keuze meteen toe
 - `src/pace.js`: de tempobewaker, die het 3D-beeld kleiner rekent als het spel te traag wordt (`node tools/pacetest.mjs`)

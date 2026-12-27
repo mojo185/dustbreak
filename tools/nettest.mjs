@@ -67,4 +67,9 @@ for (const [name, d, j, l] of [['goede lijn', 20, 8, 0], ['mobiel', 60, 30, 0.03
   rooms[0].setBots(11); for (const o of rooms.slice(1, 4)) N.join(o.line); step(); const a = field(); rooms[0].setBots(2); const b = field(); rooms[0].setBots(0); const c = field(); rooms[0].setBots(5); for (const o of rooms.slice(4)) N.join(o.line); step(); const d = field();
   check('bots vullen aan tot twaalf', a === '12,4,12,true' && b === '6,4,6,true' && c === '4,4,4,true' && d === '12,12,12,true' && rooms[0].players.length === 12, [a, b, c, d].join(' | '));
 }
+{ // licht en weer: iedereen in de kamer krijgt wat de host kiest, en pas wie dat geladen heeft is klaar
+  const N = network(5, 0, 0), plans = [], rooms = [0, 1].map((i) => new Room(N.make(i ? 'g1' : 'host', !i), { name: 'L' + i, type: 'pickup' }, { start: (p) => (plans[i] = p) }, () => clock)), step = () => { for (let i = 0; i < 80; i++) { clock += 10; deliver(); for (const o of rooms) o.tick(); } }, [h, g] = rooms; N.join(g.line); step();
+  h.setLight('onweer'); step(); const same = g.light === 'onweer'; g.setLight('dag'); step(); const only = h.light === 'onweer' && g.light === 'onweer'; for (const o of rooms) o.loaded(o.track, 'onweer'); step(); const ready = rooms.every((o) => o.players.every((p) => o.isReady(p)));
+  h.setLight('nacht'); step(); const again = !h.isReady(h.players[1]); h.setLight('zomaar'); step(); const clean = g.light === 'dag'; h.setLight('avond'); h.start(1000, 7); step(); check('zelfde licht en weer voor iedereen', same && only && ready && again && clean && plans.length === 2 && plans.every((p) => p.light === 'avond'), [same, only, ready, again, clean].join());
+}
 process.exit(bad ? 1 : 0);
