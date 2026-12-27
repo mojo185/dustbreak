@@ -23,6 +23,7 @@ export const TRACKS = {
     land: { mesa: 0, tall: 1, dune: 1, step: 11, rocks: 1250, bush: 1 },
     // toon: kleur van de grond (rgb) en hoe sterk (a); nevel, stof en belichting horen erbij
     look: { tone: [1, 1, 1, 0], haze: [1, 1, 1], dust: [1, 1, 1], expo: 1 },
+    storm: [0.30, 0.74],
   },
   zout: {
     name: 'Zoutgroeve', desc: 'Razendsnelle zoutvlakte, afgegraven terrassen en pekelplassen.', best: 'best.zout', laps: 2,
@@ -46,6 +47,7 @@ export const TRACKS = {
     arch: null, belt: [-300, 268], // lopende band over de baan
     land: { mesa: 0.06, tall: 0.62, dune: 0.55, step: 7, rocks: 620, bush: 0.3 },
     look: { tone: [1.0, 1.0, 0.98, 0.9], haze: [0.96, 1.18, 1.45], dust: [1.15, 1.62, 2.3], expo: 0.74 },
+    storm: [0.36, 0.80],
   },
   jungle: {
     name: 'Lianenkloof', desc: 'Dicht oerwoud met diepe modder, rivieren en bomen vlak langs de baan.', best: 'best.jungle', laps: 2,

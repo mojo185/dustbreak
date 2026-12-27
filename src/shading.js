@@ -5,7 +5,7 @@ import { rng, clamp, smooth } from './noise.js';
 import { TILE, S, CELLS, LO, SPAN, THICK, SOIL_SLOPE } from './soil.js';
 
 export const sunDir = new THREE.Vector3(...SUN);
-export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tTrack: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) } };
+export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tTrack: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) }, fogNear: { value: 0 }, fogFar: { value: 0 } }; // fogNear, fogFar: zandstorm, zie weather.js
 // Sfeer van een baan: kleurtoon van de grond, kleur van de nevel en van het stof. De nevelkleur loopt via scene.fog, dan krijgt elk materiaal hem vanzelf.
 export function setLook(look, scene) { U.uTone.value.set(...look.tone); U.uLush.value = look.lush || 0; U.uDust.value.set(...look.dust); U.fogColor.value.setRGB(...look.haze); scene.fog.color.copy(U.fogColor.value); }
 
@@ -13,17 +13,20 @@ export function setLook(look, scene) { U.uTone.value.set(...look.tone); U.uLush.
 export const HAZE = /* glsl */ `
 #ifndef HAZE_TINT
 #define HAZE_TINT
-uniform vec3 fogColor;
+uniform vec3 fogColor; uniform float fogNear,fogFar;
 #endif
 vec3 hazeColor(vec3 d){
   float s = max(dot(d, normalize(vec3(${SUN.map((v) => v.toFixed(5)).join(',')}))), 0.0);
   vec3 c = mix(vec3(0.74,0.55,0.41), vec3(0.50,0.50,0.54), clamp(-dot(d.xz, normalize(vec2(${SUN[0].toFixed(5)},${SUN[2].toFixed(5)})))*0.6+0.35,0.0,1.0));
-  return c*fogColor + vec3(1.0,0.60,0.28)*(pow(s,4.0)*0.72) + vec3(1.0,0.78,0.5)*pow(s,32.0)*1.1;
+  vec3 o = c*fogColor + vec3(1.0,0.60,0.28)*(pow(s,4.0)*0.72) + vec3(1.0,0.78,0.5)*pow(s,32.0)*1.1;
+  if (fogNear > 0.001) o = mix(o, mix(vec3(0.50,0.275,0.125), vec3(0.92,0.56,0.28), 0.35+0.35*d.y+0.3*s)*fogColor + vec3(1.0,0.56,0.22)*pow(s,5.0)*0.9, fogNear); // in de storm: bruin en gedempt, de zon een doffe vlek
+  return o;
 }
 float hazeAmount(vec3 v, float camY){
   float d = length(v); float dy = v.y;
   float k = 0.016; float a = exp(-max(camY,0.0)*k); float b = abs(dy) > 0.5 ? (1.0-exp(-clamp(dy*k,-3.0,20.0)))/(dy*k) : 1.0;
-  return 1.0 - exp(-max(d-14.0,0.0)*0.0030*a*b);
+  float t = max(d-14.0,0.0)*0.0030*a*b; if (fogNear > 0.001) t += fogNear*(0.0135*max(d-fogFar-6.0,0.0) + 0.0022*max(d-14.0,0.0))*exp(-max(dy,0.0)*0.006);
+  return 1.0 - exp(-t);
 }`;
 THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFogV;\n#endif';
 THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\nvFogV = (vec4(mvPosition.xyz,0.0)*viewMatrix).xyz;\n#endif';
@@ -285,6 +288,10 @@ export function terrainMaterial(far, lite = false) {
         ${far ? '' : `vec2 tp = (vWP.xz+${HALF.toFixed(1)})/${TILE.toFixed(1)}; vec4 ix = texelFetch(tSoilIx, ivec2(tp), 0); if (ix.b > 0.5) so = soilPx(floor(ix.rg*255.0+0.5), fract(tp)*${CELLS.toFixed(1)});`}
         mudLook(so, mud, normalize(vWN), s1, dt, m.b, bake, diffuseColor.rgb, newN, extra);
       }
+    }
+    if (fogNear > 0.01 && fogFar < 200.0) { // storm: slierten zand die laag over de grond jagen
+      vec2 wv = vec2(dot(vWP.xz,vec2(-0.89,0.45)), dot(vWP.xz,vec2(0.45,0.89))); float q1 = texture2D(tRock, vec2(wv.x*0.012-uTime*0.21, wv.y*0.085+sin(wv.x*0.07)*0.03)).b, q2 = texture2D(tRock, vec2(wv.x*0.03-uTime*0.42, wv.y*0.19)).b;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.70,0.47,0.29), smoothstep(0.50,0.80,q1*0.65+q2*0.45)*0.62*fogNear*(1.0-fogFar/200.0)*smoothstep(0.55,0.85,vWN.y));
     }` });
 }
 // De modderhuid dicht bij de camera: een fijn net dat de hoogte van de sporen volgt en aan de randen onder het zand verdwijnt.
@@ -402,7 +409,7 @@ vec3 sky(vec3 d, float disc){
 }`;
 export function makeSky(renderer, size) {
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sc = new THREE.Scene();
-  const mat = (disc) => new THREE.ShaderMaterial({ depthTest: false, uniforms: { uSun: U.uSun, fogColor: U.fogColor }, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.0,1.0); }', fragmentShader: `varying vec2 v; uniform vec3 uSun; ${HAZE} ${SKY}\nvoid main(){ float a=(v.x-0.5)*6.2831853, b=(v.y-0.5)*3.14159265; vec3 d=vec3(cos(b)*cos(a), sin(b), cos(b)*sin(a)); gl_FragColor=vec4(d.y<-0.02 && ${disc}.0<0.5 ? mix(hazeColor(d),vec3(0.42,0.22,0.12),0.7) : sky(d,${disc}.0),1.0); }` });
+  const mat = (disc) => new THREE.ShaderMaterial({ depthTest: false, uniforms: { uSun: U.uSun, fogColor: U.fogColor, fogNear: { value: 0 }, fogFar: { value: 0 } }, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.0,1.0); }', fragmentShader: `varying vec2 v; uniform vec3 uSun; ${HAZE} ${SKY}\nvoid main(){ float a=(v.x-0.5)*6.2831853, b=(v.y-0.5)*3.14159265; vec3 d=vec3(cos(b)*cos(a), sin(b), cos(b)*sin(a)); gl_FragColor=vec4(d.y<-0.02 && ${disc}.0<0.5 ? mix(hazeColor(d),vec3(0.42,0.22,0.12),0.7) : sky(d,${disc}.0),1.0); }` });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat(0)); quad.frustumCulled = false; sc.add(quad);
   const rt = (w) => new THREE.WebGLRenderTarget(w, w / 2, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping });
   const big = rt(size); renderer.setRenderTarget(big); renderer.render(sc, cam);
@@ -410,8 +417,8 @@ export function makeSky(renderer, size) {
   small.texture.mapping = THREE.EquirectangularReflectionMapping;
   const pm = new THREE.PMREMGenerator(renderer), envRt = pm.fromEquirectangular(small.texture), env = envRt.texture; small.dispose(); pm.dispose(); quad.geometry.dispose(); quad.material.dispose(); U.tSky.value = big.texture;
   // koepel: uit de gebakken textuur, met een scherpe zonneschijf in de shader
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(3000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: big.texture }, uSun: U.uSun, fogColor: U.fogColor }, vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0); gl_Position=p.xyww; }',
-    fragmentShader: `varying vec3 d; uniform sampler2D t; uniform vec3 uSun; ${HAZE} void main(){ vec3 n=normalize(d); vec2 uv=vec2(atan(n.z,n.x)/6.2831853+0.5, asin(clamp(n.y,-1.0,1.0))/3.14159265+0.5); vec3 c=textureLod(t,uv,0.0).rgb; if(n.y<0.004) c=hazeColor(n); float s=dot(n,uSun); c+=vec3(1.0,0.86,0.62)*50.0*smoothstep(0.99955,0.9998,s); gl_FragColor=vec4(c,1.0); }` }));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(3000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: big.texture }, uSun: U.uSun, fogColor: U.fogColor, fogNear: U.fogNear, fogFar: U.fogFar, uTime: U.uTime }, vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0); gl_Position=p.xyww; }',
+    fragmentShader: `varying vec3 d; uniform sampler2D t; uniform vec3 uSun; uniform float uTime; ${HAZE} void main(){ vec3 n=normalize(d); vec2 uv=vec2(atan(n.z,n.x)/6.2831853+0.5, asin(clamp(n.y,-1.0,1.0))/3.14159265+0.5); vec3 c=textureLod(t,uv,0.0).rgb; if(n.y<0.004) c=hazeColor(n); float s=dot(n,uSun); float veil=0.0; if(fogNear>0.001){ float az=atan(n.z,n.x), top=130.0/(fogFar+70.0)*(1.0+0.16*sin(az*7.0+uTime*0.10)+0.10*sin(az*17.0-uTime*0.17)+0.06*sin(az*39.0+uTime*0.3)); veil=fogNear*(1.0-smoothstep(top*0.72,top*1.12+0.03,n.y))*mix(1.0,0.90,clamp(n.y,0.0,1.0)); c=mix(c,hazeColor(n)*(0.86+0.14*sin(az*23.0+n.y*31.0+uTime*0.25)*(1.0-smoothstep(0.0,300.0,300.0-fogFar))),veil); } /* de stofwand groeit boven de horizon uit */ c+=vec3(1.0,0.86,0.62)*50.0*smoothstep(0.99955,0.9998,s)*(1.0-veil)*(1.0-veil); gl_FragColor=vec4(c,1.0); }` }));
   dome.frustumCulled = false; dome.renderOrder = 5;
   return { env, dome, dispose() { dome.removeFromParent(); dome.geometry.dispose(); dome.material.dispose(); big.dispose(); envRt.dispose(); } };
 }
