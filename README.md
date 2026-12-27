@@ -40,6 +40,8 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/shading.js`, `src/post.js`, `src/effects.js`: licht, materialen, nabewerking, stof en modder. Stof, rook en vuur worden apart op halve resolutie getekend, zodat dikke wolken betaalbaar blijven
 - `src/landscape.js`, `src/carmodels.js`: decor en voertuigen
 - `src/film.js`: de beeldstand "film": bewegingsonscherpte per wagen, schaduw in hoeken en onder wagens, en zonlicht in het stof. Los te schakelen met `post.film.on`
+- `src/settings.js`: de beeldinstellingen. Een nieuw zwaar effect krijgt een regel in `OPTIONS` en een beginstand in `complete()`; `choose()` in `src/main.js` past de keuze meteen toe
+- `src/pace.js`: de tempobewaker, die het 3D-beeld kleiner rekent als het spel te traag wordt (`node tools/pacetest.mjs`)
 - `src/dents.js`: schade aan het plaatwerk. Elke klap drukt de vorm rond de geraakte plek in en deuken stapelen zich op; onderdelen raken los, gaan klapperen en vallen eraf. Alleen beeld, de botsingen zelf rekenen met de vaste vorm
 - `src/crew.js`: de bestuurders. Een pop met botten die meebeweegt met sturen, klappen en sprongen; de vorm zit in die van de auto, dus dat kost geen extra tekenopdracht
 - `src/intro.js`: de filmische start in drie shots. Overslaan met een tik, spatie of Enter; `Herstart race` slaat hem altijd over

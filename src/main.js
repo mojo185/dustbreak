@@ -13,6 +13,8 @@ import { Intro, INTRO, COUNT } from './intro.js';
 import { Post } from './post.js';
 import { Sound } from './audio.js';
 import { Input } from './input.js';
+import { Pace } from './pace.js';
+import { FIELDS, SettingsPanel, complete, readOwn, withOwn } from './settings.js';
 import { installButton, keepOffline, refreshOnReturn } from './app.js';
 import { clamp, lerp, smooth } from './noise.js';
 
@@ -27,22 +29,24 @@ const QUAL = {
 };
 // film: scherper beeld, bewegingsonscherpte per wagen, diepteschaduw en zonlicht in het stof. Op een telefoon lichter dan op een computer.
 QUAL.film = { ...(mobile ? { ...QUAL.midden, mp: 1.3, shadow: 2048, lod: 1.2, fine: true } : QUAL.hoog), label: 'film', film: true };
-const qName = QUAL[params.get('q')] ? params.get('q') : QUAL[store.get('q')] ? store.get('q') : 'film', q = QUAL[qName];
+const qName = QUAL[params.get('q')] ? params.get('q') : QUAL[store.get('q')] ? store.get('q') : 'film';
+// eigen aanpassingen boven op de gekozen stand. q verandert mee als de speler iets kiest; ?q= in het adres laat de aanpassingen weg
+let preset = qName, own = params.has('q') ? {} : readOwn(store.get('beeld')), stale = false; const q = withOwn(complete(QUAL[qName]), own);
 const tick = () => new Promise((r) => setTimeout(r, 0)), prog = (p, m) => { $('bar').style.width = p * 100 + '%'; if (m) $('loadmsg').textContent = m; };
 
 let renderer, scene, camera, post, world, race, fleet, parts, tracks, land, show, sun, sound = new Sound(), input = new Input();
 let mode = store.get('mode') === 'cup' || TRACKS[store.get('mode')] ? store.get('mode') : 'ravijn', cup = Cup.load(store.get('cup')), sky, building = false; // mode = een baan of 'cup'
 const trackId = () => (mode === 'cup' ? cup.track : mode);
-let state = 'load', type = SPECS[store.get('car')] ? store.get('car') : 'pickup', camMode = 0, slow = 1, shake = 0, lensMud = 0, flash = 0, menuT = 0, scale = 1, ft = 16, crashT = 0, bestLap = 0, lapStart = 0, lastLap = -1, msgT = 0, count = 9, carGroup, sat = 1, expo = 0.8, intro = null, film = null; // intro = filmische start, film = de camerastand ervan in dit beeld
+let state = 'load', type = SPECS[store.get('car')] ? store.get('car') : 'pickup', camMode = 0, slow = 1, shake = 0, lensMud = 0, flash = 0, menuT = 0, crashT = 0, bestLap = 0, lapStart = 0, lastLap = -1, msgT = 0, count = 9, carGroup, sat = 1, expo = 0.8, intro = null, film = null; // intro = filmische start, film = de camerastand ervan in dit beeld
 const CRASH = 3.1, cam = { p: new THREE.Vector3(), t: new THREE.Vector3(), fov: 62, yaw: 0 }, v3 = new THREE.Vector3(), mapCtx = $('map').getContext('2d'); let mapBg;
 
 async function boot() {
   sound.load(); // rekent door in een worker terwijl de baan wordt gebouwd
-  try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' }); } catch { return fail('Dit apparaat kan geen 3D tonen (WebGL 2 ontbreekt). Probeer een andere browser.'); }
+  try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, depth: false, powerPreference: 'high-performance' }); } catch { return fail('Dit apparaat kan geen 3D tonen (WebGL 2 ontbreekt). Probeer een andere browser.'); }
   renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(60, 1, 0.15, 4000); scene.fog = new THREE.Fog(0xffffff, 1, 2);
-  sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.70, 0.41), 8.6); sun.castShadow = true; sun.shadow.mapSize.set(q.shadow, q.shadow); const S = sun.shadow.camera; S.left = S.bottom = -q.box; S.right = S.top = q.box; S.near = 1; S.far = 220; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
-  await document.fonts?.load('40px Anton').catch(() => {}); makeTextures(q.tex); await buildTrack(); post = new Post(renderer, q); parts = new Particles(scene, q.parts * 0.6 | 0, false); parts.other = new Particles(post.softScene, q.parts, true); post.softMat = parts.other.mat; post.out.uniforms.tN.value = U.tRock.value; U.tRock.value.needsUpdate = true;
+  sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.70, 0.41), 8.6); sun.shadow.camera.near = 1; sun.shadow.camera.far = 220; setShadow(); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
+  await document.fonts?.load('40px Anton').catch(() => {}); makeTextures(q.tex); await buildTrack(); post = new Post(renderer, q); parts = new Particles(scene, PARTS * 0.6 | 0, false); parts.other = new Particles(post.softScene, PARTS, true); parts.limit(q.parts * 0.6 | 0, q.parts); linkPost(); U.tRock.value.needsUpdate = true;
   prog(0.92, 'Motoren warmdraaien'); await tick(); newRace(); ui(); resize(); setState('menu'); frame(1 / 60); prog(1); await tick(); $('load').classList.add('off');
   input.pressed.clear(); if (!TEST) { requestAnimationFrame(loop); keepOffline(); refreshOnReturn(() => state === 'menu'); } else window.ready = true;
 }
@@ -57,7 +61,7 @@ async function buildTrack() {
 }
 // Wisselen van baan met het laadscherm ervoor. go = daarna meteen starten.
 async function toTrack(go = false) {
-  if (building) return; if (world.id !== trackId()) { building = true; setState('load'); $('load').classList.remove('off'); try { await buildTrack(); } catch (e) { console.error(e); return fail('Laden mislukt: ' + e.message); } finally { building = false; } }
+  if (building) return; if (stale && !go) return location.reload(); // andere beeldstand gekozen: texturen en stenen horen daar ook bij if (world.id !== trackId()) { building = true; setState('load'); $('load').classList.remove('off'); try { await buildTrack(); } catch (e) { console.error(e); return fail('Laden mislukt: ' + e.message); } finally { building = false; } }
   newRace(); setState('menu'); menuUi(); frame(1 / 60); $('load').classList.add('off'); input.pressed.clear(); if (go) start(!TEST);
 }
 function fail(m) { $('loadmsg').textContent = m; document.querySelector('.bar').hidden = true; }
@@ -102,7 +106,8 @@ function menuUi() {
 }
 function ui() {
   menuUi();
-  $('qual').textContent = `Beeldkwaliteit: ${q.label}`; $('qual').onclick = () => { const n = Object.keys(QUAL); store.set('q', n[(n.indexOf(qName) + 1) % n.length]); location.reload(); };
+  panel = new SettingsPanel($('opts'), { presets: Object.fromEntries(Object.entries(QUAL).map(([k, v]) => [k, v.label[0].toUpperCase() + v.label.slice(1)])), get: () => ({ q, own, preset }), onPreset: (k) => { preset = k; own = {}; store.set('q', k); stale = k !== qName; choose(); }, onPick: (k, n) => { own = { ...own, [k]: n }; choose(); }, onClose: () => { input.pressed.clear(); if (stale && state === 'menu') location.reload(); } });
+  for (const b of document.querySelectorAll('.beeld')) b.onclick = () => panel.show(); qualLabel();
   installButton($('inst'), (t) => { $('desc').textContent = t; });
   $('fpsb').onclick = showFps; if (store.get('fps')) showFps();
   // focus loslaten en toetsen wissen, anders drukt de spatiebalk (handrem) of Enter dezelfde knop nog eens in
@@ -118,7 +123,19 @@ function ui() {
 function soundLabel() { for (const b of document.querySelectorAll('.snd')) b.textContent = `Geluid: ${sound.muted ? 'uit' : 'aan'}`; }
 function mute() { sound.mute(!sound.muted); store.set('stil', sound.muted ? '1' : ''); soundLabel(); }
 function showFps() { $('fps').hidden = !$('fps').hidden; store.set('fps', $('fps').hidden ? '' : '1'); for (const b of ['fpsb', 'pfps']) $(b).textContent = $('fps').hidden ? 'Toon fps' : 'Verberg fps'; }
-function resize() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, Math.sqrt((q.mp * 1e6) / (w * h))) * scale; renderer.setPixelRatio(1); renderer.setSize(w * pr, h * pr, false); post.size(w * pr, h * pr); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+// Het canvas houdt zijn maat; alleen het 3D-beeld wordt kleiner bij slim opschalen of als de tempobewaker ingrijpt.
+function resize() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, Math.sqrt((q.mp * 1e6) / (w * h))); renderer.setPixelRatio(1); renderer.setSize(w * pr, h * pr, false); post.size(w * pr, h * pr, q.up * pace.level.k); post.fx = pace.level.fx; camera.aspect = w / h; camera.updateProjectionMatrix(); }
+// ---------- beeldinstellingen, meteen toegepast ----------
+const PARTS = 2200; let panel = null;
+function setShadow() { const s = sun.shadow, S = s.camera, on = q.shadow > 0; if (sun.castShadow !== on) sun.castShadow = on; if (on && s.mapSize.x !== q.shadow) { s.mapSize.set(q.shadow, q.shadow); s.map?.dispose(); s.map = null; } S.left = S.bottom = -q.box; S.right = S.top = q.box; S.updateProjectionMatrix(); }
+function linkPost() { post.softMat = parts.other.mat; post.out.uniforms.tN.value = U.tRock.value; }
+function qualLabel() { const t = `Beeld: ${QUAL[preset].label}${Object.keys(own).length ? ', aangepast' : ''}`; for (const b of document.querySelectorAll('.beeld')) b.textContent = t; }
+function choose() {
+  store.set('beeld', JSON.stringify(own)); const was = { ...q }, to = withOwn(complete(QUAL[preset]), own); for (const k of FIELDS) q[k] = to[k]; const diff = (...k) => k.some((x) => q[x] !== was[x]);
+  if (diff('shadow', 'box')) setShadow(); if (diff('parts')) parts.limit(q.parts * 0.6 | 0, q.parts); if (diff('lod', 'fine', 'view')) land.detail(q);
+  if (Post.kind(q) !== post.made) { const old = post; post = new Post(renderer, q); post.softScene.add(...old.softScene.children); linkPost(); old.dispose(); }
+  pace.reset(); resize(); qualLabel();
+}
 function drawMap() { const c = document.createElement('canvas'); c.width = c.height = 220; const x = c.getContext('2d'), m = (v) => (v / SIZE + 0.5) * 240 - 10; x.lineJoin = 'round'; for (const [w, col] of [[9, '#150b06aa'], [4, '#f2e4c8']]) for (const R of [world.branch, world.main]) { x.strokeStyle = col; x.lineWidth = w * (R === world.main ? 1 : 0.7); x.beginPath(); for (let i = 0; i < R.n; i += 3) x[i ? 'lineTo' : 'moveTo'](m(R.x[i]), m(R.z[i])); if (R.closed) x.closePath(); x.stroke(); } mapBg = c; }
 const mapXY = (x, z) => [(x / SIZE + 0.5) * 240 - 10, (z / SIZE + 0.5) * 240 - 10];
 function say(t, d = 1.2) { $('msg').textContent = t; $('msg').classList.add('on'); msgT = d; }
@@ -224,26 +241,26 @@ function update(dt) {
 }
 // Schaduwkaart steeds een heel aantal beeldpunten verschuiven, anders trillen de randen tijdens het rijden.
 const sunR = new THREE.Vector3(0, 1, 0).cross(sunDir).normalize(), sunU = sunDir.clone().cross(sunR);
-function aimSun(x, y, z) { const t = sun.target.position.set(x, y, z), px = (2 * q.box) / q.shadow; for (const a of [sunR, sunU]) { const d = t.dot(a); t.addScaledVector(a, Math.round(d / px) * px - d); } sun.position.copy(t).addScaledVector(sunDir, 110); }
+function aimSun(x, y, z) { const t = sun.target.position.set(x, y, z), px = (2 * q.box) / (q.shadow || 1024); for (const a of [sunR, sunU]) { const d = t.dot(a); t.addScaledVector(a, Math.round(d / px) * px - d); } sun.position.copy(t).addScaledVector(sunDir, 110); }
 function frame(dt) {
   lastSd = update(dt); if (state !== 'pause') moveCamera(dt * (crashT > 0 ? 0.8 : 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); land.update(camera, film || race.player); show.update(lastSd, race, camera); fleet.update(lastSd, race, land.culler, state === 'menu'); parts.flush(); const p = race.player; sound.touch = input.last === 'touch'; sound.update(race, camera, dt, slow, state, show);
   const f = state === 'menu' ? 0 : 18, tx = film ? film.t[0] : p.p[0] + p.f[0] * f, tz = film ? film.t[2] : p.p[2] + p.f[2] * f; aimSun(tx, film ? film.t[1] - 0.6 : p.p[1], tz);
   renderer.info.reset(); const s = Math.abs(p.speed); flushSoil(renderer, world.soil, camera.position.x, camera.position.z, q.high ? 24 : 10);
   // het oog went aan licht en donker: in de schaduw van de wanden gaat de belichting langzaam omhoog
-  { const lx = camera.position.x + p.f[0] * 12, lz = camera.position.z + p.f[2] * 12, want = lerp(1.95, 0.78, (world.sunAt(lx, lz) + world.sunAt(p.p[0], p.p[2])) / 2) * world.track.look.expo; post.film?.track(camera, race.cars, dt, !!film?.cut); expo += (want - expo) * (state === 'menu' || film?.cut ? 1 : 1 - Math.exp(-dt * 1.6)); } post.render(scene, camera, sunDir, { time: (U.uTime.value * 7) % 10, blur: !post.film?.on.blur && post.fx === 1 && (state === 'race' || state === 'done') ? smooth(16, 60, s) * 0.10 + (p.boosting ? 0.07 : 0) : 0, mud: state === 'race' ? lensMud : 0, flash, sat, expo, boost: p.boosting ? 1 : 0 });
+  { const lx = camera.position.x + p.f[0] * 12, lz = camera.position.z + p.f[2] * 12, want = lerp(1.95, 0.78, (world.sunAt(lx, lz) + world.sunAt(p.p[0], p.p[2])) / 2) * world.track.look.expo; post.film?.track(camera, race.cars, dt, !!film?.cut); expo += (want - expo) * (state === 'menu' || film?.cut ? 1 : 1 - Math.exp(-dt * 1.6)); } post.render(scene, camera, sunDir, { time: (U.uTime.value * 7) % 10, blur: (q.blur === 1 || (q.blur === 2 && !post.film)) && post.fx === 1 && (state === 'race' || state === 'done') ? smooth(16, 60, s) * 0.10 + (p.boosting ? 0.07 : 0) : 0, mud: state === 'race' ? lensMud : 0, flash, sat, expo, boost: p.boosting ? 1 : 0 });
 }
-let last = 0, slowN = 0, fpsT = 0, fpsN = 0, smooth_ = 1 / 60;
+let last = 0, fpsT = 0, fpsN = 0, smooth_ = 1 / 60, pace = new Pace();
 function loop(t) {
-  requestAnimationFrame(loop); const raw = t - last; last = t; if (raw <= 0 || state === 'load') return;
+  requestAnimationFrame(loop); if (q.fps && t - last < 1000 / q.fps - 2.5) return; // grens aan het aantal beelden: deze keer niets tekenen
+  const raw = t - last; last = t; if (raw <= 0 || state === 'load') return;
   // tijdstap afvlakken: losse uitschieters geven anders zichtbare schokjes
   smooth_ += (Math.min(0.05, raw / 1000) - smooth_) * (raw > 100 ? 1 : 0.25); frame(smooth_);
-  fpsN++; if (t - fpsT > 500) { if (!$('fps').hidden) $('fps').textContent = `${Math.round((fpsN * 1000) / (t - fpsT))} fps, ${renderer.domElement.width}x${renderer.domElement.height}, ${renderer.info.render.calls} tekenopdrachten, ${Math.round(renderer.info.render.triangles / 1000)}k driehoeken`; fpsT = t; fpsN = 0; }
-  // dynamische resolutie, in weinig en vaste stappen omdat elke wissel zelf ook tijd kost
-  if (raw > 200) return; ft += (raw - ft) * 0.06; if (++slowN < 50) return;
-  if (ft > 20.5 && (scale > 0.56 || post.fx > 0.5)) { if (scale > 0.56) { scale = ft > 32 ? 0.55 : STEPS.find((x) => x < scale - 0.01) ?? 0.55; resize(); } else post.fx = 0.5; good = 0; slowN = 0; lastDrop = t; }
-  else if (ft < 17.4 && t - lastDrop > 15000 && ++good > 400) { if (post.fx < 1) post.fx = 1; else if (scale < 1) { scale = [...STEPS].reverse().find((x) => x > scale + 0.01) ?? 1; resize(); } good = 0; slowN = 0; }
+  fpsN++; if (t - fpsT > 500) {
+    const n = Math.round((fpsN * 1000) / (t - fpsT)), c = renderer.domElement; fpsT = t; fpsN = 0; if (panel.open) panel.fps.textContent = `Nu ${n} beelden per seconde`;
+    if (!$('fps').hidden) $('fps').textContent = `${n} fps, ${c.width}x${c.height}${post.k < 0.99 ? ` (3D op ${Math.round(post.k * 100)}%)` : ''}, ${renderer.info.render.calls} tekenopdrachten, ${Math.round(renderer.info.render.triangles / 1000)}k driehoeken`;
+  }
+  if (q.auto && pace.step(raw, t, q.fps)) resize();
 }
-const STEPS = [1, 0.85, 0.7, 0.55]; let good = 0, lastDrop = 0;
 addEventListener('error', (e) => { if (state === 'load') fail('Laden mislukt: ' + e.message); });
-if (TEST) window.game = { frame, update, sound, get slow() { return slow; }, sim(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { lastSd = update(dt); moveCamera(dt); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); land.culler.update(camera, film || race.player); fleet.update(lastSd, race, land.culler, state === 'menu'); } }, get race() { return race; }, get renderer() { return renderer; }, get camera() { return camera; }, start, setState, setType(t) { type = t; newRace(); }, async setMode(m) { mode = m; await toTrack(); }, get cup() { return cup; }, get scene() { return scene; }, get world() { return world; }, results, cam, get state() { return state; }, get warns() { return warns; }, get land() { return land; }, get show() { return show; }, get fleet() { return fleet; }, get post() { return post; }, input, set mode(m) { camMode = m; }, set crash(v) { crashT = v; }, parts: () => parts, U };
+if (TEST) window.game = { frame, update, sound, get slow() { return slow; }, sim(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { lastSd = update(dt); moveCamera(dt); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); land.culler.update(camera, film || race.player); fleet.update(lastSd, race, land.culler, state === 'menu'); } }, get race() { return race; }, get renderer() { return renderer; }, get camera() { return camera; }, start, setState, setType(t) { type = t; newRace(); }, async setMode(m) { mode = m; await toTrack(); }, get cup() { return cup; }, get scene() { return scene; }, get world() { return world; }, results, cam, get state() { return state; }, get warns() { return warns; }, get land() { return land; }, get show() { return show; }, get fleet() { return fleet; }, get post() { return post; }, get pace() { return pace; }, get panel() { return panel; }, q, choose, input, set mode(m) { camMode = m; }, set crash(v) { crashT = v; }, parts: () => parts, U };
 boot().catch((e) => { console.error(e); fail('Laden mislukt: ' + e.message); });

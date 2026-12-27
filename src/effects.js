@@ -51,10 +51,11 @@ export class Particles {
     const m = new THREE.Mesh(g, this.mat); m.frustumCulled = false; m.renderOrder = 20; scene.add(m);
   }
   add(k, x, y, z, vx, vy, vz, life, s0, s1, delay = 0) { if (!this.soft && k !== MUD && k !== SPARK) return this.other.add(k, x, y, z, vx, vy, vz, life, s0, s1, delay); const i = this.i * 4, [P, Q, S] = this.a; P.array[i] = x; P.array[i + 1] = y; P.array[i + 2] = z; P.array[i + 3] = U.uTime.value + delay; Q.array[i] = vx; Q.array[i + 1] = vy; Q.array[i + 2] = vz; Q.array[i + 3] = life; S.array[i] = s0; S.array[i + 1] = s1; S.array[i + 2] = k; S.array[i + 3] = Math.random(); this.i = (this.i + 1) % this.max; this.fresh++; }
+  limit(n, other = 0) { this.max = Math.min(n, this.cap ??= this.max); this.geo.instanceCount = this.max; if (this.other) this.other.limit(other); this.clear(); }
   flush() { if (this.other) this.other.flush(); // alleen de nieuwe deeltjes naar de grafische chip sturen
     const n = Math.min(this.fresh, this.max); this.fresh = 0; if (!n) return; const s = (this.i - n + this.max) % this.max; for (const a of this.a) { a.clearUpdateRanges(); if (s + n <= this.max) a.addUpdateRange(s * 4, n * 4); else { a.addUpdateRange(s * 4, (this.max - s) * 4); a.addUpdateRange(0, (s + n - this.max) * 4); } a.needsUpdate = true; }
   }
-  clear() { this.a[0].array.fill(-99); this.a[0].clearUpdateRanges(); this.a[0].needsUpdate = true; this.other?.clear(); }
+  clear() { this.i = this.fresh = 0; this.a[0].array.fill(-99); this.a[0].clearUpdateRanges(); this.a[0].needsUpdate = true; this.other?.clear(); }
   boom(x, y, z, v, q = 1) { const R = () => Math.random() - 0.5; for (let i = 0; i < 15 * q; i++) this.add(FIRE, x + R(), y + R(), z + R(), v[0] * 0.4 + R() * 13, 2 + Math.random() * 7, v[2] * 0.4 + R() * 13, 0.35 + Math.random() * 0.6, 0.5, 2 + Math.random() * 2.4, Math.random() * 0.12); for (let i = 0; i < 20 * q; i++) this.add(SMOKE, x + R() * 2, y + R(), z + R() * 2, v[0] * 0.35 + R() * 8, 2 + Math.random() * 6, v[2] * 0.35 + R() * 8, 1.6 + Math.random() * 1.8, 0.8, 3.5 + Math.random() * 2.5, 0.08 + Math.random() * 0.3); for (let i = 0; i < 46 * q; i++) this.add(SPARK, x, y, z, v[0] * 0.5 + R() * 26, Math.random() * 14, v[2] * 0.5 + R() * 26, 0.5 + Math.random() * 0.9, 0.035, 0); for (let i = 0; i < 13 * q; i++) this.add(DUST, x + R() * 2, y - 0.4, z + R() * 2, R() * 18, Math.random() * 3, R() * 18, 1.6 + Math.random() * 1.6, 0.8, 4.5); }
 }
 

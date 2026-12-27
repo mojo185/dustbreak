@@ -10,7 +10,7 @@ import { buildJungle } from './foliage.js';
 
 export class Terrain {
   constructor(world, scene, scale, lite) {
-    this.scale = scale; this.group = new THREE.Group(); scene.add(this.group); this.near = terrainMaterial(false, lite); this.far = terrainMaterial(true); const H = world.H; this.chunks = [];
+    this.scale = scale; this.group = new THREE.Group(); scene.add(this.group); this.lite = lite; this.near = terrainMaterial(false, lite); this.far = terrainMaterial(true); const H = world.H; this.chunks = [];
     const g = (i, j) => H[clamp(j, 0, N) * W + clamp(i, 0, N)];
     const idx = [1, 2, 4, 8].map((s) => {
       const n = Q / s, r = n + 1, a = [];
@@ -32,6 +32,7 @@ export class Terrain {
       this.chunks.push({ m, lods, x: (ci + 0.5) * Q * CELL - HALF, z: (cj + 0.5) * Q * CELL - HALF });
     }
   }
+  detail(scale, lite) { this.scale = scale; if (lite !== this.lite) { this.lite = lite; this.near.dispose(); this.near = terrainMaterial(false, lite); } }
   update(cu) {
     let i = 0; for (const c of this.chunks) {
       if (!(c.m.visible = !!cu.sees(i++))) continue;
@@ -77,7 +78,7 @@ function slabGeo(seed, fine) {
 
 export function buildLandscape(world, root, q) {
   const scene = new THREE.Group(); root.add(scene); // alles hierin staat stil
-  const terrain = new Terrain(world, scene, q.lod, q.lite && !q.fine), skin = new MudSkin(world, scene, q), culler = new Culler(world), fields = []; const d = new THREE.Object3D(), r = rng(4242);
+  const terrain = new Terrain(world, scene, q.lod, !q.fine), skin = new MudSkin(world, scene, q), culler = new Culler(world), fields = []; const d = new THREE.Object3D(), r = rng(4242);
   // --- stenen ---
   const rm = rockMaterial(-0.6), vis = world.rocks.filter((k) => !k.hidden);
   for (let v = 0; v < 3; v++) {
@@ -123,7 +124,7 @@ export function buildLandscape(world, root, q) {
   scene.updateMatrixWorld(true); scene.traverse((o) => { o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; });
   const drop = (k) => scene.traverse((o) => { if (k === 'geometry') { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); } else if (o.material) { o.material.map?.dispose(); o.material.dispose(); } });
   // opruimen in twee stappen: vormen eerst, materialen pas als de volgende baan er staat, dan hoeven de shaders niet opnieuw vertaald te worden
-  return { culler, skin, clear() { scene.removeFromParent(); for (const c of terrain.chunks) for (const g of c.lods) g.dispose(); drop('geometry'); }, dispose() { drop('material'); terrain.near.dispose(); terrain.far.dispose(); skin.lods[0].m.material.dispose(); }, update(camera, car) { culler.update(camera, car); terrain.update(culler); skin.update(culler); for (const f of fields) f.update(culler); } };
+  const view = q.view; return { culler, skin, detail(q) { terrain.detail(q.lod, !q.fine); culler.reach = q.view / view; }, clear() { scene.removeFromParent(); for (const c of terrain.chunks) for (const g of c.lods) g.dispose(); drop('geometry'); }, dispose() { drop('material'); terrain.near.dispose(); terrain.far.dispose(); skin.lods[0].m.material.dispose(); }, update(camera, car) { culler.update(camera, car); terrain.update(culler); skin.update(culler); for (const f of fields) f.update(culler); } };
 }
 
 function buildProps(world, scene, r, culler) {
