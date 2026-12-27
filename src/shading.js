@@ -30,6 +30,9 @@ THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\nvFogV = (vec4(mvPosition.xyz,0.0
 THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\nvarying vec3 vFogV;\n' + HAZE + '\n#endif';
 THREE.ShaderChunk.fog_fragment = '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColor(normalize(vFogV))*gl_FragColor.a, hazeAmount(vFogV, cameraPosition.y));\n#endif';
 
+// Schaduw loopt aan de rand van de schaduwkaart zacht weg, in plaats van afgesneden te worden.
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace('return mix( 1.0, shadow, shadowIntensity );', 'vec2 rim = abs(shadowCoord.xy-0.5); return mix( 1.0, shadow, shadowIntensity*(1.0-smoothstep(0.41,0.495,max(rim.x,rim.y))) );');
+
 // ---------- procedurele, naadloze texturen ----------
 function tileNoise(n, cells, r) {
   const g = new Float32Array(cells * cells); for (let i = 0; i < g.length; i++) g[i] = r();
@@ -110,11 +113,11 @@ export function bakeMix(renderer) {
 export const BAKE_UV = `vec2 bakeUv(vec2 p){ return ((p+${HALF.toFixed(1)})/${CELL.toFixed(6)}+0.5)/${W.toFixed(1)}; }`;
 
 // Voegt gebakken zon en schaduw toe aan een standaardmateriaal, plus eigen kleur/ruwheid/normaal-code.
-export function patch(mat, { pars = '', color = '', rough = '', normal = '', vpars = '', vert = '', baked = true, key = '', uniforms = {}, metal = '', coat = '' } = {}) {
+export function patch(mat, { pars = '', color = '', rough = '', normal = '', vpars = '', vert = '', vnorm = '', term = false, baked = true, key = '', uniforms = {}, metal = '', coat = '' } = {}) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${vpars}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLP = position;\n${vert}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${vnorm}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvLP = position;\n${vert}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 wq = vec4(transformed,1.0); vec3 wn = objectNormal;
         #ifdef USE_INSTANCING
@@ -122,11 +125,11 @@ export function patch(mat, { pars = '', color = '', rough = '', normal = '', vpa
         #endif
         vWP = (modelMatrix*wq).xyz; vWN = mat3(modelMatrix)*wn;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tGround; uniform vec3 uSun,uDust; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${pars}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); float newR = roughness; float wetness = 0.0;\n${color}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); float newR = roughness; float wetness = 0.0, occ = 1.0;\n${color}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = newR;\n${rough}`)
       .replace('#include <normal_fragment_maps>', normal ? `#include <normal_fragment_maps>\n${normal}` : '#include <normal_fragment_maps>')
-      .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${baked ? 'reflectedLight.directDiffuse*=bake.r; reflectedLight.directSpecular*=bake.r;' : ''}`)
-      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${baked ? 'float aoB=bake.g; reflectedLight.indirectDiffuse*=aoB; reflectedLight.indirectSpecular*=mix(aoB,1.0,0.25)*(0.35+0.65*max(bake.r,wetness));\nreflectedLight.indirectDiffuse += diffuseColor.rgb*vec3(0.17,0.075,0.03)*(1.0-bake.r)*aoB;' : ''}`);
+      .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${baked ? 'reflectedLight.directDiffuse*=bake.r; reflectedLight.directSpecular*=bake.r;' : ''}${term ? 'float tm = smoothstep(0.0,0.20,dot(normalize(vWN),uSun)); reflectedLight.directDiffuse*=tm; reflectedLight.directSpecular*=tm;' : ''}`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${baked ? 'float aoB=bake.g*occ; reflectedLight.indirectDiffuse*=aoB; reflectedLight.indirectSpecular*=mix(aoB,1.0,0.25)*(0.35+0.65*max(bake.r,wetness));\nreflectedLight.indirectDiffuse += diffuseColor.rgb*vec3(0.17,0.075,0.03)*(1.0-bake.r)*aoB;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect*=aoB;\n#endif' : ''}`);
     if (metal) s.fragmentShader = s.fragmentShader.replace('#include <metalnessmap_fragment>', metal);
     if (coat) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${coat}`);
   };
@@ -264,16 +267,22 @@ export function rockMaterial(bias = 0, far = false) {
 export function propMaterial(opts, extra = {}) { const { roughness, metalness, ...o } = opts; return patchFast(new THREE.MeshLambertMaterial(o), { normal: false, ...extra, key: 'prop' + (extra.key || '') }); }
 
 // Autolak met livrei, stof en modder. aMat per hoekpunt: ruwheid, metaal, licht (1 lamp, 2 remlicht), lak (1 = krijgt livrei).
+// aRig: bot (zie crew.js) en hoe ingesloten het hoekpunt ligt (omgevingsschaduw). gone = onderdelen die eraf zijn.
 // uDirt = modder, remlicht, verbrand, stof. uWet = hoe nat de modder nog is. uWh = plaats van de wielen, waar de modder vandaan komt.
-export function carMaterial(opts, { dirt, wet, wh, liv, gone, key, vertexMat = false, instanced = false, coat = false, bump = false }) {
+const RIG = { pars: 'attribute vec2 aRig; attribute float aPart; uniform float uGone[8]; uniform mat4 uBone[12];', vert: 'if (aRig.x > 0.5) transformed = (uBone[int(aRig.x+0.5)]*vec4(transformed,1.0)).xyz; if (uGone[int(aPart+0.5)] > 0.5) transformed = vec3(0.0);' };
+// Schaduw van de auto: dezelfde bewegende bestuurder en dezelfde afgebroken onderdelen als in beeld.
+export function carDepth(gone, bones) {
+  const m = new THREE.MeshDepthMaterial(); m.onBeforeCompile = (s) => { s.uniforms.uGone = gone; s.uniforms.uBone = bones; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${RIG.pars}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${RIG.vert}`); }; m.customProgramCacheKey = () => 'cardepth'; return m;
+}
+export function carMaterial(opts, { dirt, wet, wh, liv, gone, bones, key, vertexMat = false, instanced = false, coat = false, bump = false }) {
   const m = new THREE[coat ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial'](opts);
   return patch(m, {
-    key: key + coat + bump, uniforms: dirt ? { uDirt: dirt, uWet: wet, uWh: wh, ...(liv && { uLiv: liv }), ...(gone && { uGone: gone }) } : {},
-    vpars: (vertexMat ? 'attribute vec4 aMat; varying vec4 vMat; attribute float aPart; uniform float uGone[8];' : '') + (instanced ? 'attribute vec4 aDirt; varying vec4 vDirt;' : ''), vert: (vertexMat ? 'vMat = aMat; if (uGone[int(aPart+0.5)] > 0.5) transformed = vec3(0.0);' : '') + (instanced ? 'vDirt = aDirt;' : ''),
-    pars: (vertexMat ? 'varying vec4 vMat;' : '') + (liv ? 'uniform vec4 uLiv;' : '') + (instanced ? 'varying vec4 vDirt;\n#define uDirt vDirt\n#define uWet vDirt.y' : 'uniform vec4 uDirt; uniform float uWet; uniform vec4 uWh;') + /* glsl */ `
+    key: key + coat + bump, term: true, vnorm: vertexMat ? 'if (aRig.x > 0.5) objectNormal = mat3(uBone[int(aRig.x+0.5)])*objectNormal;' : '', uniforms: dirt ? { uDirt: dirt, uWet: wet, uWh: wh, ...(liv && { uLiv: liv }), ...(gone && { uGone: gone, uBone: bones }) } : {},
+    vpars: (vertexMat ? 'attribute vec4 aMat; varying vec4 vMat; varying float vOcc;' + RIG.pars : '') + (instanced ? 'attribute vec4 aDirt; varying vec4 vDirt;' : ''), vert: (vertexMat ? 'vMat = aMat; vOcc = aRig.y;' + RIG.vert : '') + (instanced ? 'vDirt = aDirt;' : ''),
+    pars: (vertexMat ? 'varying vec4 vMat; varying float vOcc;' : '') + (liv ? 'uniform vec4 uLiv;' : '') + (instanced ? 'varying vec4 vDirt;\n#define uDirt vDirt\n#define uWet vDirt.y' : 'uniform vec4 uDirt; uniform float uWet; uniform vec4 uWh;') + /* glsl */ `
     float splash(float z, float y){ return exp(-1.5*abs(z+0.55))*(1.0-smoothstep(0.15,1.15,y)); }`, color: /* glsl */ `
     vec3 lp = vLP; newR = roughness; float newM = metalness, lampK = 0.0;
-    ${vertexMat ? 'newR = vMat.x; newM = vMat.y; lampK = step(0.5,vMat.z);' : ''}
+    ${vertexMat ? 'newR = vMat.x; newM = vMat.y; lampK = step(0.5,vMat.z); occ = vOcc;' : ''}
     ${liv ? /* glsl */ `if (vMat.w > 0.5) { // livrei: scherpe banen in plaats van losse vlakken
       float y0 = lp.y-uWh.z, st = uLiv.a, a = 0.0, q = lp.z+y0*0.85, e = fwidth(q)*0.8+1e-4;
       if (st < 0.5) { a = 1.0-smoothstep(-e,e,q+0.35); a = max(a, smoothstep(-e,e,q+0.18)*(1.0-smoothstep(-e,e,q-0.02))); }
@@ -284,9 +293,10 @@ export function carMaterial(opts, { dirt, wet, wh, liv, gone, key, vertexMat = f
     }` : ''}
     vec4 a1 = texture2D(tRock, vec2(lp.z+lp.x*0.83, lp.y+lp.x*0.37-lp.z*0.21)*${instanced ? '0.4' : '0.31'}), a2 = texture2D(tRock, vec2(lp.z+lp.y*0.25+lp.x*0.6, lp.y-lp.x*0.45+lp.z*0.1)*0.9);
     ${instanced ? 'float base = 0.75;' : 'float y1 = lp.y-uWh.w; float base = (1.0-smoothstep(-0.1,1.0,y1))*0.62 + 0.85*max(splash(lp.z-uWh.x,y1), splash(lp.z+uWh.y,y1)) + 0.10;'}
-    float thick = uDirt.x*(0.08+1.15*base) + (a1.b-0.55)*0.75*min(1.0,uDirt.x*3.0) + (a2.b-0.5)*0.55*min(1.0,uDirt.x*3.0) - 0.55;
+    ${vertexMat ? 'if (vMat.w > 0.5) { float chip = smoothstep(0.74,0.80,texture2D(tRock, vec2(lp.z+lp.x*0.5, lp.y-lp.x*0.4)*7.3).b + (base-0.55)*0.16 + (a1.b-0.5)*0.25)*(1.0-smoothstep(4.0,11.0,length(vWP-cameraPosition))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17,0.15,0.135), chip*0.5); newR = mix(newR,0.6,chip); }' : ''} // steenslag
+    float thick = uDirt.x*(0.08+1.15*base) + (a1.b-0.55)*0.75*min(1.0,uDirt.x*3.0) + (a2.b-0.5)*0.55*min(1.0,uDirt.x*3.0) + (1.0-occ)*0.45*min(1.0,uDirt.x*3.0) - 0.55; // modder kruipt in de hoeken
     float dm = smoothstep(0.0,0.09,thick)*(1.0-lampK*0.75), wetK = uWet*(0.55+0.45*a1.b);
-    float film = clamp(uDirt.w*(0.22+0.42*max(vWN.y,0.0)+0.55*base)*(0.45+0.9*a1.b),0.0,0.85)*(1.0-lampK*0.8);
+    float film = clamp(uDirt.w*(0.22+0.42*max(vWN.y,0.0)+0.55*base+0.9*(1.0-occ))*(0.45+0.9*a1.b),0.0,0.85)*(1.0-lampK*0.8);
     ${vertexMat ? 'totalEmissiveRadiance += (vMat.z > 1.5 ? vec3(1.0,0.028,0.008)*uDirt.y : vMat.z > 0.5 ? vec3(1.0,0.72,0.39)*5.0*(1.0-uDirt.z) : vec3(0.0))*(1.0-dm*0.7);' : ''}
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45,0.295,0.19)*uDust, film);
     vec3 mudC = mix(vec3(0.30,0.18,0.11), vec3(0.125,0.068,0.040), wetK)*mix(vec3(1.0),uDust,0.7)*(0.62+0.75*a2.b);
