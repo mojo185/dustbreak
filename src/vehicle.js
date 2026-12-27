@@ -88,7 +88,8 @@ export class Car {
     const tgt = alive ? input.steer * lim : 0; this.steer += clamp(tgt - this.steer, -dt * 2.6, dt * 2.6);
     // boost en motorhitte
     this.boosting = alive && input.boost && input.gas > 0.1;
-    if (this.boosting) this.heat += dt * 0.2; else this.heat -= dt * (0.115 + this.inMud * 0.22 + this.inWater * 0.75 + (this.air > 0.25 ? 0.12 : 0));
+    const rain = this.world.rain || 0; // regen koelt de motor, ook tijdens de boost: die houdt het een kwart langer vol. Hangt aan het gekozen weer en niet aan de beeldinstelling, zodat het voor iedereen gelijk is
+    if (this.boosting) this.heat += dt * (0.2 - 0.04 * rain); else this.heat -= dt * (0.115 + rain * 0.115 + this.inMud * 0.22 + this.inWater * 0.75 + (this.air > 0.25 ? 0.12 : 0));
     this.heat = Math.max(0, this.heat); if (this.heat >= 1) { this.wreck('oververhit'); this.heat = 1; }
     const bo = this.boosting ? 1 : 0, vmax = s.vmax * this.assist * (1 + 0.24 * bo);
     let drive = 0;
