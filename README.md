@@ -58,6 +58,8 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/pace.js`: de tempobewaker, die het 3D-beeld kleiner rekent als het spel te traag wordt en het ritme, dat elk beeld even lang laat staan (`node tools/pacetest.mjs`)
 - `src/warm.js`: tekent tijdens het laden alles een keer, ook wat verborgen is, zodat er onderweg geen vormen, texturen of shaders meer bij komen
 - `src/dents.js`: schade aan het plaatwerk. Elke klap drukt de vorm rond de geraakte plek in en deuken stapelen zich op; onderdelen raken los, gaan klapperen en vallen eraf. Alleen beeld, de botsingen zelf rekenen met de vaste vorm
+- Achterkanten: `tail` in `hull()` (`src/carmodels.js`) rondt de achterkant af, `lamp`, `pipe` en `diff` zijn losse bouwstenen, en `back` in een vorm zet nummer en logo achterop
+- Afspoelen: in diep water weekt `grime()` de modder los (`soak`) en loopt hij van onderen en in slierten weg (`uRinse` in `src/shading.js`). Het opspattende water is `SHEET`, met modder erin `SILT` (`src/effects.js`)
 - `src/crew.js`: de bestuurders. Een pop met botten die meebeweegt met sturen, klappen en sprongen; de vorm zit in die van de auto, dus dat kost geen extra tekenopdracht
 - `src/intro.js`: de filmische start in drie shots. Overslaan met een tik, spatie of Enter; `Herstart race` slaat hem altijd over
 - `src/replay.js`: de herhaling. `Recorder` schrijft tijdens de race alleen kale getallen weg (enkele microseconden per beeld), `highlights()` kiest de momenten, `Director` zoekt camerastanden met vrij zicht en `Replay` speelt af met schaduwwagens, zodat stof, vuur en geluid opnieuw ontstaan. Een nieuw veld van een wagen dat je in beeld ziet, moet ook in `step()` en `pose()` (`node tools/replaytest.mjs`)
