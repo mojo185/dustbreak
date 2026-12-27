@@ -62,7 +62,8 @@ async function buildTrack() {
 }
 // Wisselen van baan met het laadscherm ervoor. go = daarna meteen starten.
 async function toTrack(go = false) {
-  if (building) return; if (stale && !go) return location.reload(); // andere beeldstand gekozen: texturen en stenen horen daar ook bij if (world.id !== trackId()) { building = true; setState('load'); $('load').classList.remove('off'); try { await buildTrack(); } catch (e) { console.error(e); return fail('Laden mislukt: ' + e.message); } finally { building = false; } }
+  // stale = andere beeldstand gekozen: texturen en stenen horen daar ook bij, dus opnieuw laden
+  if (building) return; if (stale && !go) return location.reload(); if (world.id !== trackId()) { building = true; setState('load'); $('load').classList.remove('off'); try { await buildTrack(); } catch (e) { console.error(e); return fail('Laden mislukt: ' + e.message); } finally { building = false; } }
   newRace(); setState('menu'); menuUi(); frame(1 / 60); $('load').classList.add('off'); input.pressed.clear(); if (go) start(!TEST);
 }
 function fail(m) { $('loadmsg').textContent = m; document.querySelector('.bar').hidden = true; }
