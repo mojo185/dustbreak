@@ -3,6 +3,7 @@
 import { clamp, lerp, smooth } from './noise.js';
 
 export const G = 13.5;
+const LEAN = 0.12; // vanaf deze dwarshelling bij het loskomen slaat de auto om zijn as
 export const SPECS = {
   buggy: { name: 'Schorpioen', kind: 'Buggy', desc: 'Licht en wendbaar. Danst over hobbels, maar verliest elk duel.', mass: 850, hw: 0.98, hf: 1.42, hr: 1.28, R: 0.44, Rf: 0.40, L: 0.55, sag: 0.17, acc: 13.0, power: 262, vmax: 48, grip: 1.12, steer: 0.56, box: [0.85, 0.62, 1.85], cy: 0.28, mudDrag: 1.5, stats: [4, 5, 1] },
   pickup: { name: 'Coyote', kind: 'Rallytruck', desc: 'De allrounder. Snel op het rechte stuk en stabiel in de lucht.', mass: 1700, hw: 1.05, hf: 1.72, hr: 1.62, R: 0.50, Rf: 0.50, L: 0.58, sag: 0.18, acc: 12.2, power: 240, vmax: 47, grip: 1.05, steer: 0.50, box: [1.0, 0.68, 2.35], cy: 0.34, mudDrag: 1.0, stats: [5, 3, 3] },
@@ -24,10 +25,10 @@ export class Car {
     }
     this.hull = [];
     for (const a of [-1, 1]) for (const c of [-1, 1]) { this.hull.push([a * b[0], s.cy - b[1] * 0.62, c * b[2]]); this.hull.push([a * b[0] * 0.72, s.cy + b[1], c * b[2] * 0.45]); }
-    this.input = { steer: 0, gas: 0, brake: 0, hand: false, boost: false, trick: false };
+    this.input = { steer: 0, gas: 0, brake: 0, hand: false, boost: false };
     this.steer = 0; this.heat = 0; this.boosting = false; this.wrecked = 0; this.dirt = 0; this.air = 0; this.landed = 0; this.hit = 0; this.upside = 0; this.assist = 1;
     this.events = []; this.speed = 0; this.inMud = 0; this.dead = false; this.ghost = 0;
-    this.tumble = 0; this.roll = 0; this.damage = 0; this.trick = false; this.inWater = 0; // tumble > 0: de auto is uit balans geslagen en de rijhulp laat hem rollen
+    this.tumble = 0; this.roll = 0; this.damage = 0; this.lean = 0; this.fling = 0; this.inWater = 0; // tumble > 0: de auto is uit balans geslagen en de rijhulp laat hem rollen
   }
   place(x, z, tx, tz, y = null) {
     const h = this.world.height(x, z);
@@ -89,7 +90,7 @@ export class Car {
       if (input.brake > 0) { if (vf > 1.5) drive -= input.brake * 15; else drive = -input.brake * 6.5 * clamp((11 + vf) / 4); }
     }
     if (this.tumble > 0) this.tumble -= dt; const loose = this.tumble > 0;
-    let ground = 0, mudS = 0, watS = 0;
+    let ground = 0, mudS = 0, watS = 0, lean = 0;
     const cd = Math.cos(this.steer), sd = -Math.sin(this.steer), k = (m * G) / 4 / s.sag, c = 2 * Math.sqrt((k * m) / 4);
     if (!this.wrecked || this.wrecked < 0.02) for (const wh of this.wheels) {
       const rx0 = x[0] * wh.x + u[0] * wh.y + f[0] * wh.z, ry0 = x[1] * wh.x + u[1] * wh.y + f[1] * wh.z, rz0 = x[2] * wh.x + u[2] * wh.y + f[2] * wh.z;
@@ -112,7 +113,7 @@ export class Car {
         const lx = n3[1] * dz - n3[2] * dy, ly = n3[2] * dx - n3[0] * dz, lz = n3[0] * dy - n3[1] * dx;
         const px = v[0] + w[1] * rz - w[2] * ry, py = v[1] + w[2] * rx - w[0] * rz, pz = v[2] + w[0] * ry - w[1] * rx;
         const vl = px * dx + py * dy + pz * dz, vs = px * lx + py * ly + pz * lz;
-        const md = world.mudAt(ex, ez); mudS += md; wh.mud = md; const wd = world.waterAt ? world.waterAt(ex, ez) : 0; wh.water = wd; watS += Math.min(1, wd * 4);
+        const md = world.mudAt(ex, ez); lean -= n3[0] * x[0] + n3[2] * x[2]; mudS += md; wh.mud = md; const wd = world.waterAt ? world.waterAt(ex, ez) : 0; wh.water = wd; watS += Math.min(1, wd * 4);
         const steep = smooth(0.45, 0.72, n3[1]);
         let mu = s.grip * lerp(1.12, lerp(0.82, 1.05, 1 - Math.min(1, s.mudDrag)), md) * (0.15 + 0.85 * steep);
         const hb = input.hand && !wh.front && alive;
@@ -135,17 +136,19 @@ export class Car {
     }
     if (alive && ground > 1) { const g = Math.min(4.5, spd * 0.13) * dt; v[0] -= u[0] * g; v[1] -= u[1] * g; v[2] -= u[2] * g; } // neerwaartse druk: op de grond blijven, los bij een schansrand
     this.inMud = mudS / 4; this.inWater = watS / 4; this.ground = ground;
+    if (ground) this.lean += (lean / ground - this.lean) * Math.min(1, dt * 25); // dwarshelling van de grond onder de wielen, + = links hoger
     if (ground) { if (this.air > 0.45) { this.landed = Math.min(1, this.air / 1.6); this.events.push({ t: 'land', a: this.air }); } this.air = 0; if (ground > 1 && u[1] > 0.6) { if (Math.abs(this.roll) > 5 && alive) { this.events.push({ t: 'roll', n: Math.max(1, Math.round(Math.abs(this.roll) / 6.283)) }); this.heat = Math.max(0, this.heat - 0.4); } this.roll = 0; } }
     else if (alive) {
       this.air += dt;
       // in de lucht zacht richting het terrein draaien, met een beetje invloed van gas en rem
-      world.normal(p[0] + v[0] * 0.35, p[2] + v[2] * 0.35, n3); const rr = w[0] * f[0] + w[1] * f[1] + w[2] * f[2], ar = Math.abs(this.roll), ask = input.trick && Math.abs(input.steer) > 0.35 && this.air > 0.12 && (ar > 0.6 || p[1] - world.height(p[0], p[2]) > 1.45), trick = (ask && ar < 5.2) || (this.trick && ar > 2.4 && ar < 5.2), dir = ar > 0.6 ? Math.sign(this.roll) : Math.sign(input.steer); this.trick = trick; this.roll += rr * dt;
-      // rem + sturen in de lucht = barrelroll; daarna helpt het terugdraaien om op de wielen te landen
-      if (trick) { const k = clamp(dir * 8.4 - rr, -1, 1) * 40 * dt; v[1] += G * 0.28 * dt; w[0] += f[0] * k; w[1] += f[1] * k; w[2] += f[2] * k; }
-      const g = (trick || loose ? 0 : ar > 2.5 ? 9 : 2.4) * dt; if (!trick && Math.abs(this.roll) > 2.5 && u[1] > 0.5) { const k = rr * Math.min(1, dt * 7); w[0] -= f[0] * k; w[1] -= f[1] * k; w[2] -= f[2] * k; }
+      world.normal(p[0] + v[0] * 0.35, p[2] + v[2] * 0.35, n3); const rr = w[0] * f[0] + w[1] * f[1] + w[2] * f[2]; this.roll += rr * dt; const ar = Math.abs(this.roll);
+      // Een scheve afzet gooit de auto in een rol: alleen het terrein bepaalt dat, niet de knoppen. Hoe langer de sprong, hoe rustiger hij draait.
+      if (this.air <= dt * 1.5) { const T = (v[1] + Math.sqrt(Math.max(0, v[1] * v[1] + 2 * G * 0.8))) / G, s0 = this.lean; this.fling = !loose && spd > 18 && T > 0.7 && Math.abs(s0) > LEAN ? Math.sign(s0) * clamp(6.4 / T, 4, 8.5) : 0; }
+      const spin = this.fling && ar < 5.4; if (spin) { const k = clamp(this.fling - rr, -1, 1) * 26 * dt; w[0] += f[0] * k; w[1] += f[1] * k; w[2] += f[2] * k; }
+      const g = (spin || loose ? 0 : ar > 2.5 ? 9 : 2.4) * dt; if (!spin && ar > 2.5 && u[1] > 0.5) { const k = rr * Math.min(1, dt * 7); w[0] -= f[0] * k; w[1] -= f[1] * k; w[2] -= f[2] * k; }
       w[0] += (u[1] * n3[2] - u[2] * n3[1]) * g; w[1] += (u[2] * n3[0] - u[0] * n3[2]) * g * 0.2; w[2] += (u[0] * n3[1] - u[1] * n3[0]) * g;
-      const pc = (trick ? 0 : input.brake - input.gas * 0.25) * 0.9 * dt; w[0] += x[0] * pc; w[1] += x[1] * pc; w[2] += x[2] * pc;
-      if (!trick) w[1] -= input.steer * 0.8 * dt;
+      const pc = (spin ? 0 : input.brake - input.gas * 0.25) * 0.9 * dt; w[0] += x[0] * pc; w[1] += x[1] * pc; w[2] += x[2] * pc;
+      w[1] -= input.steer * 0.8 * dt;
     }
     if (alive && ground > 1) { // stuurhulp: draaisnelheid volgt de stuurstand
       const want = clamp(-this.steer * vf / (s.hf + s.hr) * 1.0, -1.5, 1.5) * (input.hand ? 1.35 : 1), yr = w[0] * u[0] + w[1] * u[1] + w[2] * u[2], sl = vf > 6 ? Math.asin(clamp((v[0] * x[0] + v[2] * x[2]) / (spd || 1), -1, 1)) : 0, over = input.hand ? 0 : Math.sign(sl) * Math.max(0, Math.abs(sl) - 0.36) * 9, a = (clamp(want - yr, -3, 3) * 2.2 + over) * dt * (ground / 4);

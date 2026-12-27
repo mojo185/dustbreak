@@ -75,8 +75,8 @@ export function buildWorld() {
 
   // Schansen: oploop, scherpe rand, daarna een lager landingsvlak.
   const jumps = [];
-  const jump = (R, p, h, up = 26, down = 7) => {
-    const i0 = near(R, p); jumps.push({ R, i: i0, h });
+  const jump = (R, p, h, up = 26, down = 7, side = 0) => { // side: rand met een scheve schouder (-1 of 1), wie daar afzet kan omrollen
+    const i0 = near(R, p); jumps.push({ R, i: i0, h, up, down, side });
     for (let i = -Math.ceil(up / R.step); i <= Math.ceil(down / R.step); i++) {
       const d = i * R.step, j = R.at(i0 + i);
       R.y[j] += d <= 0 ? h * Math.pow(clamp(1 + d / up), 1.7) : h * (1 - smooth(0, down, d));
@@ -84,12 +84,12 @@ export function buildWorld() {
   };
   jump(main, [70, -337], 2.6);
   jump(main, [322, -112], 2.4);
-  jump(main, [186, 60], 3.2);
-  jump(main, [20, 338], 3.4, 30, 8);
-  jump(main, [-330, 175], 2.6);
+  jump(main, [186, 60], 3.2, 26, 7, 1);
+  jump(main, [20, 338], 3.4, 30, 8, -1);
+  jump(main, [-330, 175], 2.6, 26, 7, 1);
   jump(main, [-246, -150], 2.2);
   jump(branch, [35, 120], 2.2, 20, 6);
-  jump(branch, [-90, 28], 3.0, 22, 7);
+  jump(branch, [-90, 28], 3.0, 22, 7, -1);
 
   const mudZone = (R, a, b) => { for (let i = near(R, a), e = near(R, b); ; i = R.at(i + 1)) { R.mud[i] = 1; if (i === e) break; } };
   mudZone(main, [215, 160], [245, 285]);
@@ -177,6 +177,15 @@ export function buildWorld() {
     h -= mud[o] * (0.25 + 0.35 * smooth(0.45, 0.75, vnoise(x * 0.16 + 31, z * 0.16)));
     const rim = smooth(HALF - 60, HALF - 12, Math.max(Math.abs(x), Math.abs(z)));
     H[o] = lerp(h, 4, rim);
+  }
+  // Scheve schouders: aan een kant loopt de schans naar de rand toe op, zodat de auto daar scheef loskomt.
+  for (const { R, i, up, down, side } of jumps) if (side) {
+    const wd = R.w[i], rad = Math.ceil((up + wd + 8) / CELL), cx = Math.round((R.x[i] + HALF) / CELL), cz = Math.round((R.z[i] + HALF) / CELL);
+    for (let b = Math.max(0, cz - rad); b <= Math.min(N, cz + rad); b++) for (let a = Math.max(0, cx - rad); a <= Math.min(N, cx + rad); a++) {
+      const dx = a * CELL - HALF - R.x[i], dz = b * CELL - HALF - R.z[i], d = dx * R.tx[i] + dz * R.tz[i], l = (dz * R.tx[i] - dx * R.tz[i]) * side;
+      if (d < -up || d > down) continue;
+      H[b * W + a] += clamp((l - wd * 0.35) * 0.28, 0, wd * 0.182) * (1 - smooth(wd, wd + 6, l)) * (d <= 0 ? Math.pow(1 + d / up, 1.7) : 1 - smooth(0, down, d));
+    }
   }
 
   const height = (x, z) => {
