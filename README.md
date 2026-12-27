@@ -1,6 +1,6 @@
 # Dustbreak
 
-Off-road race in de browser: acht rijders, vier soorten voertuigen (ook motoren), twee banen, een klein kampioenschap, schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Alles wordt in code gemaakt.
+Off-road race in de browser: acht rijders, vier soorten voertuigen (ook motoren), drie banen, een klein kampioenschap, schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Alles wordt in code gemaakt.
 
 ## Spelen
 
@@ -16,13 +16,14 @@ Lokaal: `npm start` en open http://localhost:8080.
 | Menu (verder, herstarten, hoofdmenu) | P of Esc | Start | knop Menu |
 | Camera, geluid, fps | C, M, F | | in het menu (geluid, fps) |
 
-In het kampioenschap rijd je vier races van twee ronden, om en om op Rood Ravijn en Zoutgroeve. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
+In het kampioenschap rijd je zes races van twee ronden: twee keer Rood Ravijn, Zoutgroeve en Lianenkloof. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
 
 Boost verhit de motor. Bij een volle balk ontploft hij, piepjes waarschuwen vooraf. Modder en sprongen koelen af, water nog veel sneller, en een geslaagde barrelroll ook. Die ontstaat alleen door het terrein, bij een scheve afzet of een harde klap. Wie op zijn dak landt, is meteen total loss. Land je op een andere wagen, dan is de onderste meteen total loss. Een voorligger rammen kan zonder jezelf uit te schakelen, tenzij je wagen al zwaar beschadigd is (rook uit de kap) of de ander veel zwaarder is.
 
 ## Opbouw
 
 - `src/tracks.js`: de gegevens per baan: route, schansen, modder, water, landschap en kleuren
+- `src/jungle.js`, `src/foliage.js`: het oerwoud. Het eerste bepaalt waar bomen staan (ook voor botsingen) en welke schaduw ze geven (daarna ook `tools/build-pvs.mjs` draaien), het tweede tekent bomen, planten, lianen, de tempelpoort en de waterval
 - `src/world.js`: maakt van die gegevens een wereld: routes, hoogtekaart, schansen, modder en vooraf berekend zonlicht
 - `src/vehicle.js`: rijgedrag, vering, botsingen en de eigenschappen per voertuig (`SPECS`)
 - `src/soil.js`: de modderlaag. Een raster van 25 cm boven op de hoogtekaart waar banden geulen in drukken die de hele race blijven liggen. Zware wagens drukken dieper, verse modder zuigt meer dan een vastgereden spoor

@@ -33,7 +33,7 @@ let state = 'load', type = SPECS[store.get('car')] ? store.get('car') : 'pickup'
 const CRASH = 3.1, cam = { p: new THREE.Vector3(), t: new THREE.Vector3(), fov: 62, yaw: 0 }, v3 = new THREE.Vector3(), mapCtx = $('map').getContext('2d'); let mapBg;
 
 async function boot() {
-  sound.load(); // rekent door in een worker terwijl de canyon wordt gebouwd
+  sound.load(); // rekent door in een worker terwijl de baan wordt gebouwd
   try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' }); } catch { return fail('Dit apparaat kan geen 3D tonen (WebGL 2 ontbreekt). Probeer een andere browser.'); }
   renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(60, 1, 0.15, 4000); scene.fog = new THREE.Fog(0xffffff, 1, 2);
@@ -93,7 +93,7 @@ function menuUi() {
   pick('where', [...Object.entries(TRACKS).map(([k, t]) => [k, t.name, `${t.laps} ronden`]), ['cup', 'Kampioenschap', cup.round && !cup.done ? `Race ${cup.round + 1} van ${ROUNDS.length}` : `${ROUNDS.length} races`]], mode, (k) => { mode = k; if (k === 'cup' && cup.done) newCup(); store.set('mode', k); sound.click(); toTrack(); });
   pick('cars', Object.entries(SPECS).map(([k, s]) => [k, s.name, s.kind]), type, (k) => { type = k; store.set('car', k); newRace(); sound.rev(); });
   const on = mode === 'cup', st = cup.standings(), me = st.findIndex((x) => x.name === 'Jij'); $('desc').textContent = SPECS[type].desc;
-  $('wdesc').textContent = !on ? TRACKS[mode].desc : cup.round ? `Nu ${TRACKS[cup.track].name}. Je staat ${me + 1}e met ${st[me].points} punten.` : `Vier races op twee banen. Punten per plaats, de leider start achteraan.`;
+  $('wdesc').textContent = !on ? TRACKS[mode].desc : cup.round ? `Nu ${TRACKS[cup.track].name}. Je staat ${me + 1}e met ${st[me].points} punten.` : `Zes races op drie banen. Punten per plaats, de leider start achteraan.`;
   $('start').textContent = on ? `Start race ${cup.round + 1}` : 'Start race'; $('cupnew').hidden = !on || !cup.round;
 }
 function ui() {
@@ -118,8 +118,14 @@ function drawMap() { const c = document.createElement('canvas'); c.width = c.hei
 const mapXY = (x, z) => [(x / SIZE + 0.5) * 240 - 10, (z / SIZE + 0.5) * 240 - 10];
 function say(t, d = 1.2) { $('msg').textContent = t; $('msg').classList.add('on'); msgT = d; }
 
+// Laag groen gaat plat onder de vier wagens die het dichtst bij de camera rijden
+function flatten() {
+  if (!world.trees.length) return; const cp = camera.position, l = race.cars.map((c) => [Math.hypot(c.p[0] - cp.x, c.p[2] - cp.z), c]).sort((a, b) => a[0] - b[0]);
+  U.uPush.value.forEach((v, i) => { const c = l[i][1]; v.set(c.p[0], c.p[2], c.spec.box[2] * 0.75 + 0.9, clamp(1.4 - (c.p[1] - world.height(c.p[0], c.p[2])) * 0.5)); });
+}
 function spray(dt) {
-  const R = () => Math.random() - 0.5, cp = camera.position;
+  const R = () => Math.random() - 0.5, cp = camera.position; flatten();
+  if (world.spout) { const s = world.spout, d = Math.hypot(s.x - cp.x, s.z - cp.z); if (d < 130 && land.culler.inView(s.x, s.y, s.z, 12) && Math.random() < dt * 26 * q.rate) { const a = R() * 9; parts.add(WATER, s.x + s.tx * a, s.y + 0.3, s.z + s.tz * a, R() * 3, 2.5 + Math.random() * 3, R() * 3, 1.0 + Math.random() * 0.5, 0.6, 2.8); } }
   race.cars.forEach((c, id) => {
     const dist = Math.hypot(c.p[0] - cp.x, c.p[2] - cp.z); const s = Math.abs(c.speed), cu = land.culler, seen = dist < 25 || (dist < 190 && cu.seesAt(c.p[0], c.p[2]) && cu.inView(c.p[0], c.p[1], c.p[2], 14)), rate = seen ? q.rate * post.fx * (crashT > 0 ? 0.55 : 1) * (dist < 50 ? 1 : 0.4) : 0;
     // zwaar beschadigd: rook uit de motorkap
@@ -135,7 +141,7 @@ function spray(dt) {
         const v = Math.min(1, s / 24), a = Math.sign(w.x) * (2 + Math.random() * 4.5) * v, n = dt * rate * Math.min(1, w.water * 5) * v; if (Math.random() < n * 52) parts.add(WATER, w.px, w.py + 0.25, w.pz, c.v[0] * 0.5 + c.x[0] * a + R() * 2, 2.4 + Math.random() * 5 * v, c.v[2] * 0.5 + c.x[2] * a + R() * 2, 0.75 + Math.random() * 0.4, 0.3, 1.5 + Math.random() * 1.5); if (Math.random() < n * 40) parts.add(MUD, w.px, w.py + 0.2, w.pz, c.v[0] * 0.5 + c.x[0] * a * 1.2 + R() * 3, 3 + Math.random() * 6 * v, c.v[2] * 0.5 + c.x[2] * a * 1.2 + R() * 3, 0.9, 0.03 + Math.random() * 0.05, 0.03); return;
       }
       const k = Math.min(1, s / 26) + w.slip * 0.10; if (k < 0.12) return; const dry = 1 - smooth(0.2, 0.6, w.mud), soort = lerp(1.35, 0.3, smooth(0.2, 0.85, c.kind)); // los zand stuift, rots nauwelijks
-      if (Math.random() < dt * rate * dry * soort * (1 - w.carry * 0.8) * (w.front ? 5 : 15) * Math.min(1.8, k)) { const z = 1.0 + Math.min(1, k) * 2.1; parts.add(DUST, w.px + R() * 0.4 - c.f[0] * 0.4, w.py + 0.18, w.pz + R() * 0.4 - c.f[2] * 0.4, c.v[0] * 0.34 + R() * 2.2 + Math.sign(w.x) * c.x[0] * 1.1, 0.6 + Math.random() * 1.9 * k, c.v[2] * 0.34 + R() * 2.2 + Math.sign(w.x) * c.x[2] * 1.1, 1.5 + Math.random() * 2.3, 0.4, z * (c.type === 'kolos' ? 2.1 : c.spec.bike ? 1.15 : 1.6)); }
+      if (Math.random() < dt * rate * dry * soort * (world.track.land.dust ?? 1) * (1 - w.carry * 0.8) * (w.front ? 5 : 15) * Math.min(1.8, k)) { const z = 1.0 + Math.min(1, k) * 2.1; parts.add(DUST, w.px + R() * 0.4 - c.f[0] * 0.4, w.py + 0.18, w.pz + R() * 0.4 - c.f[2] * 0.4, c.v[0] * 0.34 + R() * 2.2 + Math.sign(w.x) * c.x[0] * 1.1, 0.6 + Math.random() * 1.9 * k, c.v[2] * 0.34 + R() * 2.2 + Math.sign(w.x) * c.x[2] * 1.1, 1.5 + Math.random() * 2.3, 0.4, z * (c.type === 'kolos' ? 2.1 : c.spec.bike ? 1.15 : 1.6)); }
       if (dry > 0.5 && w.carry > 0.08 && Math.random() < dt * rate * 22 * k * w.carry) parts.add(MUD, w.px, w.py + 0.3, w.pz, c.v[0] * 0.6 + R() * 3 - c.f[0] * 2, 2 + Math.random() * 4.5, c.v[2] * 0.6 + R() * 3 - c.f[2] * 2, 0.9, 0.04 + Math.random() * 0.08, 0.05); // kluiten van de banden, ook na de modder
       if (Math.random() < dt * rate * (w.front ? 5 : 13) * (c.kind > 0.52 && c.kind < 0.8 ? 1.9 : 1) * k * dry) parts.add(MUD, w.px, w.py + 0.12, w.pz, c.v[0] * 0.45 + R() * 4 - c.f[0] * 3, 2 + Math.random() * 4 * Math.min(1, k), c.v[2] * 0.45 + R() * 4 - c.f[2] * 3, 0.7, 0.02 + Math.random() * 0.035, 0.015);
       if (w.mud > 0.25 && Math.random() < dt * rate * (55 + w.whirl * 4) * k * w.mud) { const a = Math.sign(w.x) * (1.5 + Math.random() * 3.6); parts.add(MUD, w.px, w.py + 0.15, w.pz, c.v[0] * 0.55 + c.x[0] * a + R() * 2, 2.2 + Math.random() * 5.2 * Math.min(1, k), c.v[2] * 0.55 + c.x[2] * a + R() * 2, 1.0, 0.04 + Math.random() ** 2 * 0.14, 0.06 + Math.random() ** 2 * 0.15); }
@@ -160,7 +166,7 @@ function startCrash(c) {
   crashT = CRASH; const s = Math.hypot(c.v[0], c.v[2]), dx = s > 3 ? c.v[0] / s : c.f[0], dz = s > 3 ? c.v[2] / s : c.f[2], big = c.type === 'kolos' ? 1.35 : 1, L = Math.min(15, 6 + s * 0.24), o = [];
   for (const sd of Math.random() < 0.5 ? [1, -1] : [-1, 1]) o.push({ k: 'laag', x: c.p[0] + dx * L + dz * sd * 4.6 * big, z: c.p[2] + dz * L - dx * sd * 4.6 * big, h: 0.7, fov: 50 }, { k: 'zij', x: c.p[0] + dx * L * 0.55 + dz * sd * 8.5 * big, z: c.p[2] + dz * L * 0.55 - dx * sd * 8.5 * big, h: 1.5, fov: 42 });
   o.push({ k: 'baan', x: c.p[0] - dx * 7 * big, z: c.p[2] - dz * 7 * big, h: 2.6, fov: 54 }); if (Math.random() < 0.5) [o[0], o[1]] = [o[1], o[0]];
-  const ok = (q) => { const y0 = world.height(q.x, q.z) + q.h; if (Math.abs(y0 - c.p[1]) > 5 || world.edgeAt(q.x, q.z) > 5) return false; for (const e of [0, 0.8]) { const X = c.p[0] + c.v[0] * e, Z = c.p[2] + c.v[2] * e, Y = Math.max(c.p[1], world.height(X, Z) + 0.8); for (let t = 0.1; t < 0.95; t += 0.1) if (world.height(q.x + (X - q.x) * t, q.z + (Z - q.z) * t) > y0 + (Y - y0) * t) return false; } return !world.rocksNear(q.x, q.z).some((r) => Math.hypot(r.x - q.x, r.z - q.z) < r.r + 0.8); };
+  const ok = (q) => { const y0 = world.height(q.x, q.z) + q.h; if (Math.abs(y0 - c.p[1]) > 5 || world.edgeAt(q.x, q.z) > (world.trees.length ? 0 : 5)) return false; for (const e of [0, 0.8]) { const X = c.p[0] + c.v[0] * e, Z = c.p[2] + c.v[2] * e, Y = Math.max(c.p[1], world.height(X, Z) + 0.8); for (let t = 0.1; t < 0.95; t += 0.1) if (world.height(q.x + (X - q.x) * t, q.z + (Z - q.z) * t) > y0 + (Y - y0) * t) return false; } return !world.rocksNear(q.x, q.z).some((r) => Math.hypot(r.x - q.x, r.z - q.z) < r.r + 0.8); };
   shot = o.find(ok) || o[o.length - 1]; shot.new = true; shot.a = Math.random() < 0.5 ? 1 : -1; document.body.classList.add('cine');
 }
 function moveCamera(dt) {

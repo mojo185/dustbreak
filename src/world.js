@@ -2,6 +2,7 @@
 import { fbm, vnoise, clamp, lerp, smooth, rng } from './noise.js';
 import { TRACKS } from './tracks.js';
 import { Soil } from './soil.js';
+import { plantTrees, canopyShade, findFalls } from './jungle.js';
 
 export const SIZE = 1024, N = 768, CELL = SIZE / N, W = N + 1, HALF = SIZE / 2;
 export const SUN = (() => { const v = [0.80, 0.37, 0.30], l = Math.hypot(...v); return v.map((x) => x / l); })();
@@ -193,17 +194,20 @@ export function buildWorld(id = 'ravijn') {
     rocks.push({ x, z, y: height(x, z) + rad * 0.1, r: rad, rot: r() * 6.28, sq: 0.6 + r() * 0.5, v: (r() * 3) | 0 });
   }
   // Bouwwerk over de baan: een natuurlijke boog of een lopende band, met poten waar je tegenaan kunt rijden
-  const over = (p, extra) => { const i = near(main, p), o = { x: main.x[i], z: main.z[i], y: main.y[i], tx: main.tx[i], tz: main.tz[i], half: main.w[i] + extra }; return o; }, arch = T.arch && over(T.arch, 7), belt = T.belt && over(T.belt, 3.5);
-  for (const [o, rad, up] of [[arch, 4.2, 2], [belt, 1.1, 1]]) if (o) for (const s of [-1, 1]) rocks.push({ x: o.x - o.tz * o.half * s, z: o.z + o.tx * o.half * s, y: o.y + up, r: rad, hidden: true });
+  const over = (p, extra) => { const i = near(main, p), o = { x: main.x[i], z: main.z[i], y: main.y[i], tx: main.tx[i], tz: main.tz[i], half: main.w[i] + extra }; return o; }, arch = T.arch && over(T.arch, 7), belt = T.belt && over(T.belt, 3.5), ruin = T.ruin && over(T.ruin, 2.6), log = T.log && over(T.log, 9);
+  for (const [o, rad, up] of [[arch, 4.2, 2], [belt, 1.1, 1], [ruin, 1.5, 1]]) if (o) for (const s of [-1, 1]) rocks.push({ x: o.x - o.tz * o.half * s, z: o.z + o.tx * o.half * s, y: o.y + up, r: rad, hidden: true });
+  // Bomen in het oerwoud: stammen dicht bij de baan zijn hard, met een onzichtbare steen als botsvorm
+  const falls = T.falls ? findFalls(fords, height) : null, trees = land.plants ? plantTrees({ routes, edgeAt: sampler(edge), height, normal, rocks, spots: [ruin, log].filter(Boolean), fords, falls }, land.plants) : [];
+  for (const t of trees) if (edge[clamp(Math.round((t.z + HALF) / CELL), 0, N) * W + clamp(Math.round((t.x + HALF) / CELL), 0, N)] < 14) rocks.push({ x: t.x, z: t.z, y: t.y + 0.9, r: Math.max(0.72, t.trunk * 1.25), hidden: true });
   const grid = new Map(), key = (x, z) => (Math.floor(x / 8) + 200) * 1000 + Math.floor(z / 8) + 200;
   for (const k of rocks) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = key(k.x + a * 8, k.z + b * 8); (grid.get(q) || grid.set(q, []).get(q)).push(k); }
   const rocksNear = (x, z) => grid.get(key(x, z)) || [];
 
   // Ondergrond op en langs de baan: 0 = los zand, midden = aangereden aarde, 0,65 = grind, 1 = kale rots
   const kind = new Float32Array(M).fill(0.45);
-  for (let o = 0; o < M; o++) if (edge[o] < 12) { const x = (o % W) * CELL - HALF, z = ((o / W) | 0) * CELL - HALF; kind[o] = clamp(0.47 + (coarse(can, x, z) - 0.58) * 0.8 + (fbm(x * 0.013 + 80, z * 0.013 + 20, 3) - 0.5) * 2.3); }
+  for (let o = 0; o < M; o++) if (edge[o] < 12) { const x = (o % W) * CELL - HALF, z = ((o / W) | 0) * CELL - HALF; kind[o] = clamp(0.47 + (coarse(can, x, z) - 0.58) * 0.8 + (fbm(x * 0.013 + 80, z * 0.013 + 20, 3) - 0.5) * 2.3); if (land.kinds) kind[o] = lerp(0.47, kind[o], land.kinds); }
 
-  const world = { id, track: T, routes, main, branch, jumps, fords, waterAt, H, dist, edge, mud, kind, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), kindAt: sampler(kind), rocks, rocksNear, arch, belt };
+  const world = { id, track: T, routes, main, branch, jumps, fords, waterAt, H, dist, edge, mud, kind, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), kindAt: sampler(kind), rocks, rocksNear, arch, belt, ruin, log, falls, trees };
   world.soil = new Soil(world, SIZE); // modderlaag waar de wielen sporen in drukken
   world.top = (x, z) => height(x, z) + world.soil.at(x, z); // bovenkant van wat je ziet: grond plus modder
   return world;
@@ -236,6 +240,7 @@ export function* bakeLight(world) {
   };
   const b1 = blur(H, 3), b2 = blur(H, 14); yield 0.95;
   for (let o = 0; o < W * W; o++) ao[o] = clamp(1 - Math.max(0, b1[o] - H[o]) * 0.2 - Math.max(0, b2[o] - H[o]) * 0.028, 0.18, 1);
+  if (world.trees.length) canopyShade(world, sun, ao, W, CELL, HALF, SUN); // gevlekte schaduw onder het bladerdak
   world.sun = sun; world.ao = ao;
   world.sunAt = (x, z) => sun[clamp(Math.round((z + HALF) / CELL), 0, N) * W + clamp(Math.round((x + HALF) / CELL), 0, N)];
 }

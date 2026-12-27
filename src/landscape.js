@@ -6,6 +6,7 @@ import { fbm, vnoise, rng, smooth, clamp, lerp } from './noise.js';
 import { TILE, CELLS } from './soil.js';
 import { terrainMaterial, mudMaterial, rockMaterial, propMaterial, waterMaterial } from './shading.js';
 import { Q, C, Culler, Field } from './culling.js';
+import { buildJungle } from './foliage.js';
 
 export class Terrain {
   constructor(world, scene, scale, lite) {
@@ -84,14 +85,14 @@ export function buildLandscape(world, root, q) {
     fields.push(new Field(scene, l, { geo: rockGeo(11 + v, q.high ? 3 : 2), lod: rockGeo(11 + v, 1), lodAt: q.high ? 55 : 28, mat: rm, max: (r) => (90 + r * 230) * q.view, cast: true }));
   }
   // --- wandblokken: breken de gladde canyonwand op in richels, pijlers en afgebroken hoeken. Alleen decor, ze staan buiten het rijvlak ---
-  { const n = q.high ? 1500 : 1000, l = [[], []], nn = [0, 0, 0], sm = rockMaterial(-0.2); let got = 0;
+  { const n = (q.high ? 1500 : 1000) * (world.trees.length ? 0.45 : 1), l = [[], []], nn = [0, 0, 0], sm = rockMaterial(-0.2); let got = 0;
     for (let t = 0; t < n * 14 && got < n; t++) {
       const R = world.routes[r() < 0.75 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + 6 + Math.pow(r(), 1.5) * 44), x = R.x[i] - R.tz[i] * side, z = R.z[i] + R.tx[i] * side, e = world.edgeAt(x, z); if (e < 7) continue; world.normal(x, z, nn); if (nn[1] > 0.62) continue;
       const s = Math.min(1.3 + 4.6 * r() * r(), (e - 3) * 0.42), tall = s * (0.8 + r() * 1.3), h = world.height(x, z), yaw = Math.atan2(nn[0], nn[2]) + (r() - 0.5) * 0.7; d.position.set(x - nn[0] * s * 0.45, h - tall * 0.25, z - nn[2] * s * 0.45); d.rotation.set((r() - 0.5) * 0.12, yaw, (r() - 0.5) * 0.12); d.scale.set(s * (0.9 + r() * 0.8), tall, s); d.updateMatrix(); l[got & 1].push({ m: d.matrix.clone(), r: Math.max(s * 1.8, tall) * 1.3 }); got++;
     }
     l.forEach((a, k) => fields.push(new Field(scene, a, { geo: slabGeo(21 + k, true), lod: slabGeo(21 + k, false), lodAt: q.high ? 90 : 45, mat: sm, max: (r) => (130 + r * 34) * q.view }))); }
   // kiezels en brokken langs de rand
-  { const n = q.high ? 6000 : 2500, l = []; for (let t = 0; t < n * 12 && l.length < n; t++) { const R = world.routes[r() < 0.8 ? 0 : 1], i = (r() * R.n) | 0, s = (r() < 0.5 ? -1 : 1) * (R.w[i] - 2.5 + Math.pow(r(), 1.6) * 16), x = R.x[i] - R.tz[i] * s + r() * 2, z = R.z[i] + R.tx[i] * s + r() * 2; if (world.edgeAt(x, z) < -2.5) continue; const sc = 0.07 + 0.3 * r() ** 3; d.position.set(x, world.height(x, z), z); d.rotation.set(r() * 6, r() * 6, r() * 6); d.scale.set(sc, sc * 0.7, sc * 0.9); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: sc }); } fields.push(new Field(scene, l, { geo: rockGeo(5, 0), mat: rm, max: (r) => (26 + r * 190) * q.view })); }
+  { const n = (q.high ? 6000 : 2500) * (world.trees.length ? 0.4 : 1), l = []; for (let t = 0; t < n * 12 && l.length < n; t++) { const R = world.routes[r() < 0.8 ? 0 : 1], i = (r() * R.n) | 0, s = (r() < 0.5 ? -1 : 1) * (R.w[i] - 2.5 + Math.pow(r(), 1.6) * 16), x = R.x[i] - R.tz[i] * s + r() * 2, z = R.z[i] + R.tx[i] * s + r() * 2; if (world.edgeAt(x, z) < -2.5) continue; const sc = 0.07 + 0.3 * r() ** 3; d.position.set(x, world.height(x, z), z); d.rotation.set(r() * 6, r() * 6, r() * 6); d.scale.set(sc, sc * 0.7, sc * 0.9); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: sc }); } fields.push(new Field(scene, l, { geo: rockGeo(5, 0), mat: rm, max: (r) => (26 + r * 190) * q.view })); }
   // --- natuurlijke boog ---
   if (world.arch) { const A = world.arch, seg = 72, ring = 28, P = [], I = [], hgt = 17, half = A.half + 3; const c = (t) => { const a = Math.PI * t; return [-Math.cos(a) * half * (1 + 0.12 * Math.sin(a)), Math.pow(Math.sin(a), 0.62) * hgt]; };
     for (let i = 0; i <= seg; i++) { const t = i / seg, [cx, cy] = c(t), [ax, ay] = c(Math.max(0, t - 0.01)), [bx, by] = c(Math.min(1, t + 0.01)); let tx = bx - ax, ty = by - ay; const l = Math.hypot(tx, ty); tx /= l; ty /= l; const rad = 3.1 + 3.4 * Math.pow(Math.abs(t - 0.5) * 2, 2.2);
@@ -108,7 +109,7 @@ export function buildLandscape(world, root, q) {
     // binnen het vierkant van de hoogtekaart niets tekenen: ring begint op 500, net onder de rand
     const fm = rockMaterial(0.02, true); scene.add(new THREE.Mesh(gs.pop(), fm)); for (let k = 0; k < 26; k += 3) scene.add(new THREE.Mesh(mergeGeometries(gs.slice(k, k + 3)), fm)); }
   // --- struiken en gras ---
-  { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const c = cv.getContext('2d');
+  if (world.track.land.bush) { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const c = cv.getContext('2d');
     for (let s = 0; s < 2; s++) for (let i = 0; i < (s ? 130 : 230); i++) { const x0 = 128 + s * 256 + (r() - 0.5) * 50, a = (r() - 0.5) * (s ? 1.5 : 2.6), l = (s ? 130 : 95) + r() * 100; c.strokeStyle = s ? `hsl(${36 + r() * 10},${38 + r() * 20}%,${34 + r() * 26}%)` : `hsl(${48 + r() * 26},${16 + r() * 16}%,${20 + r() * 22}%)`; c.lineWidth = s ? 1.6 : 2; c.beginPath(); c.moveTo(x0, 256); const ex = x0 + Math.sin(a) * l * 0.62, ey = 256 - Math.cos(a) * l; c.quadraticCurveTo(x0 + Math.sin(a) * l * 0.2, 256 - l * 0.6, ex, ey); c.stroke(); if (!s) for (let k = 0; k < 7; k++) { c.fillStyle = c.strokeStyle; const f = 0.45 + r() * 0.6; c.beginPath(); c.ellipse(lerp(x0, ex, f) + (r() - 0.5) * 14, lerp(256, ey, f) + (r() - 0.5) * 12, 3.6, 2, r() * 3, 0, 7); c.fill(); } }
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     const mk = (s) => { const gs = [0, 1, 2].map((k) => { const g = new THREE.PlaneGeometry(1.7, 1).translate(0, 0.46, 0).rotateY((k * Math.PI) / 3); const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, u.getX(i) * 0.5 + s * 0.5); const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); return g; }); return mergeGeometries(gs); };
@@ -118,7 +119,7 @@ export function buildLandscape(world, root, q) {
       fields.push(new Field(scene, l, { geo: mk(s), mat, max: () => 135 * q.view })); } }
   // --- water in de doorwaadbare plassen ---
   const wm = waterMaterial(); for (const f of world.fords) { const g = new THREE.PlaneGeometry(f.w * 2, f.l * 2, 1, 1).rotateX(-Math.PI / 2), m = new THREE.Mesh(g, wm); m.position.set(f.x, f.y, f.z); m.rotation.y = Math.atan2(f.tx, f.tz); m.renderOrder = 3; scene.add(m); culler.prop(m, 420); }
-  buildProps(world, scene, r, culler);
+  buildProps(world, scene, r, culler); if (world.trees.length) fields.push(...buildJungle(world, scene, q, culler));
   scene.updateMatrixWorld(true); scene.traverse((o) => { o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; });
   const drop = (k) => scene.traverse((o) => { if (k === 'geometry') { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); } else if (o.material) { o.material.map?.dispose(); o.material.dispose(); } });
   // opruimen in twee stappen: vormen eerst, materialen pas als de volgende baan er staat, dan hoeven de shaders niet opnieuw vertaald te worden
