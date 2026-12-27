@@ -1,21 +1,9 @@
 // De wereld: routes, hoogtekaart, gebakken zonlicht en stenen. Geen three.js, zodat Node dit ook kan testen.
 import { fbm, vnoise, clamp, lerp, smooth, rng } from './noise.js';
+import { TRACKS } from './tracks.js';
 
 export const SIZE = 1024, N = 768, CELL = SIZE / N, W = N + 1, HALF = SIZE / 2;
 export const SUN = (() => { const v = [0.80, 0.37, 0.30], l = Math.hypot(...v); return v.map((x) => x / l); })();
-
-// x, z, hoogte, halve breedte, canyonheid (0 = open woestijn, 1 = hoge wanden)
-const MAIN = [
-  [0, -335, 0, 11, 0.35], [140, -335, 0, 11, 0.6], [265, -290, 3, 10, 0.9], [335, -175, 11, 9, 1],
-  [300, -55, 19, 9, 0.8], [200, 10, 15, 10, 0.3], [172, 110, 7, 10, 0.7], [250, 205, 2, 9, 1],
-  [225, 325, 5, 10, 0.8], [90, 362, 14, 10, 0.2], [-50, 300, 18, 11, 0.3], [-145, 215, 14, 9, 0.8],
-  [-265, 215, 8, 9, 1], [-372, 120, 2, 10, 0.8], [-350, -30, 1, 10, 0.5], [-245, -100, 3, 11, 0.6],
-  [-245, -200, 6, 9, 1], [-255, -290, 5, 9, 0.8], [-150, -338, 1, 11, 0.4],
-];
-const BRANCH = [
-  [-30, 215, 20, 7, 0.5], [35, 120, 25, 7, 0.4], [-30, 35, 25, 7, 0.2], [-130, 30, 18, 7, 0.6], [-205, -25, 9, 8, 0.8],
-];
-const FORK = 10, MERGE = 15; // indexen in MAIN waar de hoge route begint en eindigt
 
 function cr(p0, p1, p2, p3, t) {
   // centripetale Catmull-Rom
@@ -64,7 +52,8 @@ function sampleRoute(pts, closed) {
   return R;
 }
 
-export function buildWorld() {
+export function buildWorld(id = 'ravijn') {
+  const T = TRACKS[id], MAIN = T.main, BRANCH = T.branch, FORK = T.fork, MERGE = T.merge, land = T.land;
   const main = sampleRoute(MAIN, true);
   const near = (R, p) => { let b = 0, bd = 1e9; for (let i = 0; i < R.n; i++) { const d = (R.x[i] - p[0]) ** 2 + (R.z[i] - p[1]) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
   const iF = near(main, MAIN[FORK]), iM = near(main, MAIN[MERGE]);
@@ -82,19 +71,10 @@ export function buildWorld() {
       R.y[j] += d <= 0 ? h * Math.pow(clamp(1 + d / up), 1.7) : h * (1 - smooth(0, down, d));
     }
   };
-  jump(main, [70, -337], 2.6);
-  jump(main, [322, -112], 2.4);
-  jump(main, [186, 60], 3.2, 26, 7, 1);
-  jump(main, [20, 338], 3.4, 30, 8, -1);
-  jump(main, [-330, 175], 2.6, 26, 7, 1);
-  jump(main, [-246, -150], 2.2);
-  jump(branch, [35, 120], 2.2, 20, 6);
-  jump(branch, [-90, 28], 3.0, 22, 7, -1);
+  for (const [k, ...a] of T.jumps) jump(routes[k], ...a);
 
   const mudZone = (R, a, b) => { for (let i = near(R, a), e = near(R, b); ; i = R.at(i + 1)) { R.mud[i] = 1; if (i === e) break; } };
-  mudZone(main, [215, 160], [245, 285]);
-  mudZone(main, [-368, 95], [-330, -52]);
-  mudZone(main, [-262, -285], [-190, -325]);
+  for (const [a, b] of T.mud) mudZone(main, a, b);
   for (const R of routes) { // zachte overgang
     const m = R.mud.slice();
     for (let i = 0; i < R.n; i++) { let s = 0; for (let j = -5; j <= 5; j++) s += m[R.at(i + j)]; R.mud[i] = s / 11; }
@@ -107,9 +87,7 @@ export function buildWorld() {
     for (let i = -Math.ceil((half + 14) / R.step); i <= Math.ceil((half + 14) / R.step); i++) { const j = R.at(i0 + i), d = Math.abs(i * R.step), k = 1 - smooth(half * 0.5, half + 14, d); R.y[j] -= 1.15 * k; if (d < half) R.mud[j] *= 0.2; if (d < 3) lo = Math.min(lo, R.y[j]); }
     fords.push({ R, i: i0, x: R.x[i0], z: R.z[i0], tx: R.tx[i0], tz: R.tz[i0], y: lo + 0.52, l: half + 15, w: R.w[i0] + 14 });
   };
-  ford(main, [-95, -337]);
-  ford(main, [248, 228], 15);
-  ford(main, [-357, 5], 15);
+  for (const a of T.fords) ford(main, ...a);
 
   // Streefsnelheid per punt (bochten, met remafstand).
   for (const R of routes) {
@@ -160,16 +138,16 @@ export function buildWorld() {
     const x = (o % W) * CELL - HALF, z = ((o / W) | 0) * CELL - HALF;
     const b = coarse(base, x, z), c = coarse(can, x, z);
     const n1 = fbm(x * 0.0085 + 3, z * 0.0085 + 9, 4), n2 = fbm(x * 0.045 + 50, z * 0.045, 4), n3 = vnoise(x * 0.35, z * 0.35);
-    const mesa = smooth(0.62 - c * 0.42, 0.74 - c * 0.34, n1 + (n2 - 0.5) * 0.12);
-    const tall = 20 + 46 * smooth(0.3, 0.7, fbm(x * 0.006 + 40, z * 0.006 + 70, 2)) * (0.45 + 0.55 * c);
-    const dune = (n2 - 0.42) * 9 + (n3 - 0.5) * 0.7;
+    const mesa = smooth(0.62 - c * 0.42, 0.74 - c * 0.34, n1 + (n2 - 0.5) * 0.12 + land.mesa);
+    const tall = land.tall * (20 + 46 * smooth(0.3, 0.7, fbm(x * 0.006 + 40, z * 0.006 + 70, 2)) * (0.45 + 0.55 * c));
+    const dune = (n2 - 0.42) * 9 * land.dune + (n3 - 0.5) * 0.7;
     let rel = mesa * tall + dune;
     const e = edge[o];
     const wall = smooth(0, 15, e + (n2 - 0.5) * 9 - 1.5);
     const y0 = wSum[o] > 0 ? ySum[o] / wSum[o] : b;
     let h = lerp(y0 + clamp(e, 0, 9) * 0.10, b + rel, wall);
     const up = h - y0;
-    if (up > 3) h = lerp(h, y0 + 3 + terrace(up - 3 + (n2 - 0.5) * 5, 11), smooth(3, 7, up));
+    if (up > 3) h = lerp(h, y0 + 3 + terrace(up - 3 + (n2 - 0.5) * 5, land.step), smooth(3, 7, up));
     if (wall > 0.02) h += (n3 - 0.5) * 1.1 * wall + (vnoise(x * 0.75, z * 0.75) - 0.5) * 0.8 * wall;
     // hobbels, sporen en modderkuilen op de baan
     const on = 1 - smooth(-1, 3, e);
@@ -206,22 +184,21 @@ export function buildWorld() {
 
   // Stenen: groot langs de wanden, een paar kleinere op de baan.
   const rocks = [], r = rng(77);
-  for (let t = 0; t < 5200 && rocks.length < 1250; t++) {
+  for (let t = 0; t < 5200 && rocks.length < land.rocks; t++) {
     const x = (r() - 0.5) * (SIZE - 130), z = (r() - 0.5) * (SIZE - 130), u = clamp(Math.round((x + HALF) / CELL), 0, N), v = clamp(Math.round((z + HALF) / CELL), 0, N), e = edge[v * W + u];
     if (e > 45 && r() > 0.25) continue;
     const big = r(), rad = 0.35 + 2.6 * big * big * big * big + (e > 8 ? 0.8 * r() * r() : 0);
     if (e < rad + 0.8) { if (e < -2.5 || rad > 0.6 || r() > 0.2) continue; }
     rocks.push({ x, z, y: height(x, z) + rad * 0.1, r: rad, rot: r() * 6.28, sq: 0.6 + r() * 0.5, v: (r() * 3) | 0 });
   }
-  // Natuurlijke boog over de baan
-  const ai = near(main, [318, -230]);
-  const arch = { x: main.x[ai], z: main.z[ai], y: main.y[ai], tx: main.tx[ai], tz: main.tz[ai], half: main.w[ai] + 7 };
-  for (const s of [-1, 1]) rocks.push({ x: arch.x - arch.tz * arch.half * s, z: arch.z + arch.tx * arch.half * s, y: arch.y + 2, r: 4.2, hidden: true });
+  // Bouwwerk over de baan: een natuurlijke boog of een lopende band, met poten waar je tegenaan kunt rijden
+  const over = (p, extra) => { const i = near(main, p), o = { x: main.x[i], z: main.z[i], y: main.y[i], tx: main.tx[i], tz: main.tz[i], half: main.w[i] + extra }; return o; }, arch = T.arch && over(T.arch, 7), belt = T.belt && over(T.belt, 3.5);
+  for (const [o, rad, up] of [[arch, 4.2, 2], [belt, 1.1, 1]]) if (o) for (const s of [-1, 1]) rocks.push({ x: o.x - o.tz * o.half * s, z: o.z + o.tx * o.half * s, y: o.y + up, r: rad, hidden: true });
   const grid = new Map(), key = (x, z) => (Math.floor(x / 8) + 200) * 1000 + Math.floor(z / 8) + 200;
   for (const k of rocks) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = key(k.x + a * 8, k.z + b * 8); (grid.get(q) || grid.set(q, []).get(q)).push(k); }
   const rocksNear = (x, z) => grid.get(key(x, z)) || [];
 
-  return { routes, main, branch, jumps, fords, waterAt, H, dist, edge, mud, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, rocksNear, arch };
+  return { id, track: T, routes, main, branch, jumps, fords, waterAt, H, dist, edge, mud, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, rocksNear, arch, belt };
 }
 
 // Zonlicht en omgevingsschaduw vooraf berekenen. Rij voor rij, zodat de laadbalk kan bewegen.

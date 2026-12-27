@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { buildWorld, bakeLight, SIZE } from './world.js';
 import { SPECS } from './vehicle.js';
-import { Race, LAPS } from './race.js';
-import { makeTextures, bakeTextures, bakeMix, makeSky, sunDir, U } from './shading.js';
+import { Race } from './race.js';
+import { TRACKS } from './tracks.js';
+import { Cup, ROUNDS, CUP_LAPS } from './cup.js';
+import { makeTextures, bakeTextures, bakeMix, makeSky, setLook, sunDir, U } from './shading.js';
 import { buildLandscape } from './landscape.js';
 import { Fleet } from './carmodels.js';
 import { Particles, Tracks, DUST, MUD, FIRE, SPARK, SMOKE, WATER } from './effects.js';
@@ -24,7 +26,9 @@ const qName = QUAL[params.get('q')] ? params.get('q') : QUAL[store.get('q')] ? s
 const tick = () => new Promise((r) => setTimeout(r, 0)), prog = (p, m) => { $('bar').style.width = p * 100 + '%'; if (m) $('loadmsg').textContent = m; };
 
 let renderer, scene, camera, post, world, race, fleet, parts, tracks, land, sun, sound = new Sound(), input = new Input();
-let state = 'load', type = SPECS[store.get('car')] ? store.get('car') : 'pickup', camMode = 0, slow = 1, shake = 0, lensMud = 0, flash = 0, menuT = 0, scale = 1, ft = 16, crashT = 0, bestLap = +store.get('best') || 0, lapStart = 0, lastLap = -1, msgT = 0, count = 9, carGroup, sat = 1, expo = 0.8;
+let mode = store.get('mode') === 'cup' || TRACKS[store.get('mode')] ? store.get('mode') : 'ravijn', cup = Cup.load(store.get('cup')), sky, building = false; // mode = een baan of 'cup'
+const trackId = () => (mode === 'cup' ? cup.track : mode);
+let state = 'load', type = SPECS[store.get('car')] ? store.get('car') : 'pickup', camMode = 0, slow = 1, shake = 0, lensMud = 0, flash = 0, menuT = 0, scale = 1, ft = 16, crashT = 0, bestLap = 0, lapStart = 0, lastLap = -1, msgT = 0, count = 9, carGroup, sat = 1, expo = 0.8;
 const CRASH = 3.1, cam = { p: new THREE.Vector3(), t: new THREE.Vector3(), fov: 62, yaw: 0 }, v3 = new THREE.Vector3(), mapCtx = $('map').getContext('2d'); let mapBg;
 
 async function boot() {
@@ -32,20 +36,31 @@ async function boot() {
   try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' }); } catch { return fail('Dit apparaat kan geen 3D tonen (WebGL 2 ontbreekt). Probeer een andere browser.'); }
   renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(60, 1, 0.15, 4000); scene.fog = new THREE.Fog(0xffffff, 1, 2);
-  prog(0.05); await tick(); world = buildWorld(); prog(0.35, 'Zonlicht berekenen'); await tick();
-  for (const p of bakeLight(world)) { prog(0.35 + p * 0.25); await tick(); }
-  prog(0.62, 'Zand en rots mengen'); await tick(); await document.fonts?.load('40px Anton').catch(() => {}); makeTextures(q.tex); bakeTextures(world); bakeMix(renderer); prog(0.75, 'Lucht schilderen'); await tick();
-  const sky = makeSky(renderer, q.sky); scene.environment = sky.env; scene.environmentIntensity = 0.8; scene.add(sky.dome);
   sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.70, 0.41), 8.6); sun.castShadow = true; sun.shadow.mapSize.set(q.shadow, q.shadow); const S = sun.shadow.camera; S.left = S.bottom = -q.box; S.right = S.top = q.box; S.near = 1; S.far = 220; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
-  prog(0.82, 'Stenen neerleggen'); await tick(); land = buildLandscape(world, scene, q); post = new Post(renderer, q); parts = new Particles(scene, q.parts * 0.6 | 0, false); parts.other = new Particles(post.softScene, q.parts, true); post.softMat = parts.other.mat; post.out.uniforms.tN.value = U.tRock.value; U.tRock.value.needsUpdate = true;
-  prog(0.92, 'Motoren warmdraaien'); await tick(); drawMap(); newRace(); ui(); resize(); setState('menu'); frame(1 / 60); prog(1); await tick(); $('load').classList.add('off'); setTimeout(() => $('load')?.remove(), 900);
+  await document.fonts?.load('40px Anton').catch(() => {}); makeTextures(q.tex); await buildTrack(); post = new Post(renderer, q); parts = new Particles(scene, q.parts * 0.6 | 0, false); parts.other = new Particles(post.softScene, q.parts, true); post.softMat = parts.other.mat; post.out.uniforms.tN.value = U.tRock.value; U.tRock.value.needsUpdate = true;
+  prog(0.92, 'Motoren warmdraaien'); await tick(); newRace(); ui(); resize(); setState('menu'); frame(1 / 60); prog(1); await tick(); $('load').classList.add('off');
   input.pressed.clear(); if (!TEST) requestAnimationFrame(loop); else window.ready = true;
+}
+// Een baan opbouwen. Staat er al een, dan maakt die eerst plaats: vormen meteen, materialen pas na afloop, zodat de shaders blijven staan.
+async function buildTrack() {
+  const old = land; prog(0.05, 'Baan uithakken'); await tick(); if (old) { parts.clear(); if (carGroup) clearCars(); old.clear(); }
+  world = buildWorld(trackId()); bestLap = +store.get(world.track.best) || 0; setLook(world.track.look, scene); prog(0.35, 'Zonlicht berekenen'); await tick();
+  for (const p of bakeLight(world)) { prog(0.35 + p * 0.25); await tick(); }
+  prog(0.62, 'Zand en rots mengen'); await tick(); bakeTextures(world); bakeMix(renderer); prog(0.75, 'Lucht schilderen'); await tick();
+  sky?.dispose(); sky = makeSky(renderer, q.sky); scene.environment = sky.env; scene.environmentIntensity = 0.8; scene.add(sky.dome);
+  prog(0.82, 'Stenen neerleggen'); await tick(); land = buildLandscape(world, scene, q); drawMap(); old?.dispose();
+}
+// Wisselen van baan met het laadscherm ervoor. go = daarna meteen starten.
+async function toTrack(go = false) {
+  if (building) return; if (world.id !== trackId()) { building = true; setState('load'); $('load').classList.remove('off'); try { await buildTrack(); } catch (e) { console.error(e); return fail('Laden mislukt: ' + e.message); } finally { building = false; } }
+  newRace(); setState('menu'); menuUi(); frame(1 / 60); $('load').classList.add('off'); input.pressed.clear(); if (go) start();
 }
 function fail(m) { $('loadmsg').textContent = m; document.querySelector('.bar').hidden = true; }
 
+function clearCars() { scene.remove(carGroup); carGroup.traverse((o) => { if (o.isMesh) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); }); for (const o of fleet.w) o.geometry.dispose(); tracks.g.dispose(); carGroup = null; }
 function newRace() {
-  document.body.classList.remove('cine'); shot = null; if (carGroup) { scene.remove(carGroup); carGroup.traverse((o) => { if (o.isMesh) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); }); for (const o of fleet.w) o.geometry.dispose(); tracks.g.dispose(); }
-  carGroup = new THREE.Group(); scene.add(carGroup); race = new Race(world, type, (Math.random() * 1e6) | 0); fleet = new Fleet(carGroup, race.cars, q); tracks = new Tracks(carGroup, race.cars, q.high ? 300 : 110);
+  document.body.classList.remove('cine'); shot = null; if (carGroup) clearCars();
+  carGroup = new THREE.Group(); scene.add(carGroup); race = new Race(world, type, (Math.random() * 1e6) | 0, mode === 'cup' ? CUP_LAPS : world.track.laps, mode === 'cup' ? cup.grid() : null); fleet = new Fleet(carGroup, race.cars, q); tracks = new Tracks(carGroup, race.cars, q.high ? 300 : 110);
   for (let i = 0; i < 90; i++) for (const c of race.cars) c.step(1 / 120); for (const c of race.cars) c.events.length = 0; slow = 1; crashT = 0; lensMud = 0; count = 9; lapStart = 0; lastLap = -1; sat = 1; cam.yaw = Math.atan2(race.player.f[0], race.player.f[2]); cam.snap = true;
 }
 function setState(s) {
@@ -57,16 +72,33 @@ const canReset = () => race.time > 0 && !(race.player.wrecked && crashT > CRASH 
 function reset() { if (canReset()) { race.respawn(race.player); say('Terug op de baan', 0.9); } }
 function pause() { if (state === 'race') { setState('pause'); $('ptitle').textContent = 'Pauze'; $('plist').replaceChildren(); $('preset').disabled = !canReset(); $('pnote').textContent = ''; $('pgo').textContent = 'Verder'; } else if (state === 'pause') { sound.unlock(); setState('race'); } }
 const fmt = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60); return `${m}:${(t - m * 60).toFixed(1).padStart(4, '0')}`; };
+function rows(list) { $('plist').replaceChildren(...list.map(([me, ...t]) => { const li = document.createElement('li'); li.className = me ? 'me' : ''; t.forEach((x, i) => { const e = document.createElement(i ? 'span' : 'i'); e.textContent = x; li.append(e); }); return li; })); }
 function results() {
-  setState('done'); const p = race.player; $('ptitle').textContent = p.pos === 1 ? 'Gewonnen' : `Plaats ${p.pos}`; $('plist').replaceChildren(...race.order.map((c, i) => { const li = document.createElement('li'); li.className = c.isPlayer ? 'me' : ''; for (const [tg, tx] of [['i', i + 1], ['span', `${c.name}, ${c.spec.kind.toLowerCase()}`], ['span', c.finished ? fmt(c.finished) : 'onderweg']]) { const e = document.createElement(tg); e.textContent = tx; li.append(e); } return li; })); $('pnote').textContent = bestLap ? `Snelste ronde: ${fmt(bestLap)}` : ''; $('pgo').textContent = 'Nog een race';
+  setState('done'); const p = race.player, best = bestLap ? `Snelste ronde: ${fmt(bestLap)}` : ''; $('ptitle').textContent = p.pos === 1 ? 'Gewonnen' : `Plaats ${p.pos}`;
+  if (mode !== 'cup') { rows(race.order.map((c, i) => [c.isPlayer, i + 1, `${c.name}, ${c.spec.kind.toLowerCase()}`, c.finished ? fmt(c.finished) : 'onderweg'])); $('pnote').textContent = best; $('pgo').textContent = 'Nog een race'; return; }
+  // kampioenschap: punten van deze race en de nieuwe stand
+  cup.record(race.order.map((c) => c.name)); store.set('cup', cup.save()); const st = cup.standings(), me = st.findIndex((x) => x.name === 'Jij') + 1; rows(st.map((x, i) => [x.name === 'Jij', i + 1, x.name, `+${x.won}`, `${x.points} ${x.points === 1 ? 'punt' : 'punten'}`]));
+  if (cup.done) { $('ptitle').textContent = me === 1 ? 'Kampioen!' : `Plaats ${me} in de eindstand`; $('pnote').textContent = me === 1 ? `Je wint het kampioenschap met ${st[0].points} punten.` : `${st[0].name} wint het kampioenschap. Jij werd ${p.pos}e in de laatste race.`; $('pgo').textContent = 'Nieuw kampioenschap'; }
+  else { $('pnote').textContent = `Race ${cup.round} van ${ROUNDS.length} gereden. Volgende baan: ${TRACKS[cup.track].name}.`; $('pgo').textContent = 'Volgende race'; }
+}
+function newCup() { cup = new Cup(); store.set('cup', ''); }
+// Keuzes in het hoofdmenu: waar je rijdt (een baan of het kampioenschap) en waarmee
+function menuUi() {
+  const pick = (box, list, cur, on) => $(box).replaceChildren(...list.map(([k, name, sub]) => { const b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'); n.textContent = name; t.textContent = sub; b.append(n, t); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === cur); b.onclick = () => { if (k !== cur && !building) { on(k); menuUi(); $(box).querySelector('[aria-checked=true]').focus(); } }; return b; }));
+  pick('where', [...Object.entries(TRACKS).map(([k, t]) => [k, t.name, `${t.laps} ronden`]), ['cup', 'Kampioenschap', cup.round && !cup.done ? `Race ${cup.round + 1} van ${ROUNDS.length}` : `${ROUNDS.length} races`]], mode, (k) => { mode = k; if (k === 'cup' && cup.done) newCup(); store.set('mode', k); sound.click(); toTrack(); });
+  pick('cars', Object.entries(SPECS).map(([k, s]) => [k, s.name, s.kind]), type, (k) => { type = k; store.set('car', k); newRace(); sound.rev(); });
+  const on = mode === 'cup', st = cup.standings(), me = st.findIndex((x) => x.name === 'Jij'); $('desc').textContent = SPECS[type].desc;
+  $('wdesc').textContent = !on ? TRACKS[mode].desc : cup.round ? `Nu ${TRACKS[cup.track].name}. Je staat ${me + 1}e met ${st[me].points} punten.` : `Vier races op twee banen. Punten per plaats, de leider start achteraan.`;
+  $('start').textContent = on ? `Start race ${cup.round + 1}` : 'Start race'; $('cupnew').hidden = !on || !cup.round;
 }
 function ui() {
-  const draw = () => { $('cars').replaceChildren(...Object.entries(SPECS).map(([k, s]) => { const b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'); n.textContent = s.name; t.textContent = s.kind; b.append(n, t); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === type); b.onclick = () => { if (type === k) return; type = k; store.set('car', k); newRace(); sound.rev(); draw(); $('cars').querySelector('[aria-checked=true]').focus(); }; return b; })); $('desc').textContent = SPECS[type].desc; }; draw();
+  menuUi();
   $('qual').textContent = `Beeldkwaliteit: ${q.label}`; $('qual').onclick = () => { const n = Object.keys(QUAL); store.set('q', n[(n.indexOf(qName) + 1) % 3]); location.reload(); };
   $('fpsb').onclick = showFps; if (store.get('fps')) showFps();
   // focus loslaten en toetsen wissen, anders drukt de spatiebalk (handrem) of Enter dezelfde knop nog eens in
-  const on = (id, f) => { $(id).onclick = () => { $(id).blur(); f(); input.pressed.clear(); }; }, again = () => { newRace(); start(); };
-  on('start', start); on('pause', pause); on('reset', reset); on('pgo', () => (state === 'pause' ? pause() : again())); on('pagain', again); on('preset', () => { pause(); reset(); }); on('pmenu', () => { newRace(); setState('menu'); }); on('pfps', showFps);
+  const on = (id, f) => { $(id).onclick = () => { $(id).blur(); f(); input.pressed.clear(); }; }, again = () => { newRace(); start(); }, next = () => { if (mode === 'cup') { if (cup.done) newCup(); toTrack(true); } else again(); };
+  on('cupnew', () => { newCup(); toTrack(); });
+  on('start', start); on('pause', pause); on('reset', reset); on('pgo', () => (state === 'pause' ? pause() : next())); on('pagain', again); on('preset', () => { pause(); reset(); }); on('pmenu', () => { if (mode === 'cup' && cup.done) newCup(); toTrack(); }); on('pfps', showFps);
   sound.muted = !!store.get('stil'); const snd = document.querySelectorAll('.snd'); for (const b of snd) b.onclick = () => { b.blur(); mute(); input.pressed.clear(); }; soundLabel();
   const vols = document.querySelectorAll('[data-vol]'); for (const k of Object.keys(sound.vol)) { const v = store.get('vol.' + k); if (v !== null && v !== '' && v >= 0 && v <= 1) sound.vol[k] = +v; }
   for (const i of vols) { const k = i.dataset.vol; i.value = sound.vol[k] * 100; i.oninput = () => { if (sound.muted) mute(); for (const o of vols) if (o.dataset.vol === k) o.value = i.value; sound.volume(k, i.value / 100); store.set('vol.' + k, i.value / 100); }; i.onchange = () => { if (k === 'effecten') sound.play('klap0', { v: 0.6, ui: true }); }; }
@@ -90,15 +122,15 @@ function spray(dt) {
     // brandende brokstukken trekken een rookspoor
     if (seen) for (const o of fleet.views[id].debris) if (o.hot && o.t < 1.7 && Math.random() < dt * 40 * q.rate) { parts.add(SMOKE, o.p.x, o.p.y, o.p.z, o.v[0] * 0.2 + R(), 0.8, o.v[2] * 0.2 + R(), 1.1, 0.18, 1.0); if (o.t < 1) parts.add(FIRE, o.p.x, o.p.y, o.p.z, o.v[0] * 0.4, 0.8, o.v[2] * 0.4, 0.28, 0.12, 0.3); }
     // even later klapt de tank: een tweede, kleinere explosie
-    if (c.wrecked > 0.7 && !c.second) { c.second = true; if (seen && c.why !== 'geramd') { parts.boom(c.p[0], c.p[1], c.p[2], c.v, 0.55); c.v[1] += 3.2; fleet.views[id].shards(Math.round(8 * q.rate), c.p[0], c.p[1] + 0.5, c.p[2]); sound.boom2(c); if (c.isPlayer) { flash = Math.max(flash, 0.3); shake = Math.max(shake, 0.5); } } }
+    if (c.wrecked > 0.7 && !c.second) { c.second = true; if (seen && c.why !== 'geramd' && c.why !== 'val') { parts.boom(c.p[0], c.p[1], c.p[2], c.v, 0.55); c.v[1] += 3.2; fleet.views[id].shards(Math.round(8 * q.rate), c.p[0], c.p[1] + 0.5, c.p[2]); sound.boom2(c); if (c.isPlayer) { flash = Math.max(flash, 0.3); shake = Math.max(shake, 0.5); } } }
     if (c.wrecked) { if (Math.random() < dt * 34 * rate) parts.add(SMOKE, c.p[0] + R(), c.p[1] + 0.5, c.p[2] + R(), c.v[0] * 0.3 + R(), 2.2, c.v[2] * 0.3 + R(), 1.8, 0.5, 2.8); if (Math.random() < dt * 40 * rate) parts.add(FIRE, c.p[0] + R(), c.p[1] + 0.4, c.p[2] + R(), c.v[0] * 0.5, 1.5, c.v[2] * 0.5, 0.45, 0.4, 0.9); }
     if (c.wrecked < 0.02) c.wheels.forEach((w) => {
-      if (!w.ground) return;
+      if (!w.ground || w.twin) return;
       if (w.water > 0.04) { // opspattend water: hoge waaier opzij en nevel erachter
         const v = Math.min(1, s / 24), a = Math.sign(w.x) * (2 + Math.random() * 4.5) * v, n = dt * rate * Math.min(1, w.water * 5) * v; if (Math.random() < n * 52) parts.add(WATER, w.px, w.py + 0.25, w.pz, c.v[0] * 0.5 + c.x[0] * a + R() * 2, 2.4 + Math.random() * 5 * v, c.v[2] * 0.5 + c.x[2] * a + R() * 2, 0.75 + Math.random() * 0.4, 0.3, 1.5 + Math.random() * 1.5); if (Math.random() < n * 40) parts.add(MUD, w.px, w.py + 0.2, w.pz, c.v[0] * 0.5 + c.x[0] * a * 1.2 + R() * 3, 3 + Math.random() * 6 * v, c.v[2] * 0.5 + c.x[2] * a * 1.2 + R() * 3, 0.9, 0.03 + Math.random() * 0.05, 0.03); return;
       }
       const k = Math.min(1, s / 26) + w.slip * 0.10; if (k < 0.12) return; const dry = 1 - smooth(0.2, 0.6, w.mud);
-      if (Math.random() < dt * rate * dry * (w.front ? 5 : 15) * Math.min(1.8, k)) { const z = 1.0 + Math.min(1, k) * 2.1; parts.add(DUST, w.px + R() * 0.4 - c.f[0] * 0.4, w.py + 0.18, w.pz + R() * 0.4 - c.f[2] * 0.4, c.v[0] * 0.34 + R() * 2.2 + Math.sign(w.x) * c.x[0] * 1.1, 0.6 + Math.random() * 1.9 * k, c.v[2] * 0.34 + R() * 2.2 + Math.sign(w.x) * c.x[2] * 1.1, 1.5 + Math.random() * 2.3, 0.4, z * (c.type === 'kolos' ? 2.1 : 1.6)); }
+      if (Math.random() < dt * rate * dry * (w.front ? 5 : 15) * Math.min(1.8, k)) { const z = 1.0 + Math.min(1, k) * 2.1; parts.add(DUST, w.px + R() * 0.4 - c.f[0] * 0.4, w.py + 0.18, w.pz + R() * 0.4 - c.f[2] * 0.4, c.v[0] * 0.34 + R() * 2.2 + Math.sign(w.x) * c.x[0] * 1.1, 0.6 + Math.random() * 1.9 * k, c.v[2] * 0.34 + R() * 2.2 + Math.sign(w.x) * c.x[2] * 1.1, 1.5 + Math.random() * 2.3, 0.4, z * (c.type === 'kolos' ? 2.1 : c.spec.bike ? 1.15 : 1.6)); }
       if (Math.random() < dt * rate * (w.front ? 5 : 13) * k * dry) parts.add(MUD, w.px, w.py + 0.12, w.pz, c.v[0] * 0.45 + R() * 4 - c.f[0] * 3, 2 + Math.random() * 4 * Math.min(1, k), c.v[2] * 0.45 + R() * 4 - c.f[2] * 3, 0.7, 0.02 + Math.random() * 0.035, 0.015);
       if (w.mud > 0.25 && Math.random() < dt * rate * 46 * k * w.mud) { const a = Math.sign(w.x) * (1.5 + Math.random() * 3.6); parts.add(MUD, w.px, w.py + 0.15, w.pz, c.v[0] * 0.55 + c.x[0] * a + R() * 2, 2.2 + Math.random() * 5.2 * Math.min(1, k), c.v[2] * 0.55 + c.x[2] * a + R() * 2, 0.95, 0.05 + Math.random() * 0.13, 0.06 + Math.random() * 0.14); }
     });
@@ -108,9 +140,9 @@ function spray(dt) {
       if (e.t === 'hit' && seen) fleet.views[id].dent(e);
       if (e.t === 'roll') { if (c.isPlayer) say(e.n > 1 ? `${e.n}x barrelroll` : 'Barrelroll', 1.3); }
       if (e.t === 'hit' && dist < 70) { const n = Math.min(14, e.a * 1.4) * q.rate; for (let i = 0; i < n; i++) parts.add(SPARK, e.x, e.y, e.z, c.v[0] * 0.6 + R() * 9, 1 + Math.random() * 5, c.v[2] * 0.6 + R() * 9, 0.3 + Math.random() * 0.4, 0.022, 0); if (!(c.ht > U.uTime.value - 0.15)) { c.ht = U.uTime.value; sound.hit(c, e); if (c.isPlayer) shake = Math.max(shake, Math.min(0.7, e.a * 0.05)); } }
-      if (e.t === 'wreck') { c.second = false; if (dist < 260) fleet.views[id].wreck(q.high ? 1 : 0.7); parts.boom(c.p[0], c.p[1], c.p[2], c.v, e.why === 'dak' ? 0.75 : 1); sound.wreck(c); if (dist < 26) shake = Math.max(shake, 0.8 * (1 - dist / 30)); if (c.isPlayer) { startCrash(c); flash = 0.5; say({ oververhit: 'Motor ontploft', geramd: 'Geramd', dak: 'Op zijn dak' }[e.why] || 'Total loss', 1.8); } else if (e.why === 'door jou') say(`${c.name} uitgeschakeld`, 1.4); }
+      if (e.t === 'wreck') { c.second = false; if (dist < 260) fleet.views[id].wreck(q.high ? 1 : 0.7); parts.boom(c.p[0], c.p[1], c.p[2], c.v, (e.why === 'dak' || e.why === 'val' ? 0.75 : 1) * (c.spec.bike ? 0.6 : 1)); sound.wreck(c); if (dist < 26) shake = Math.max(shake, 0.8 * (1 - dist / 30)); if (c.isPlayer) { startCrash(c); flash = 0.5; say({ oververhit: 'Motor ontploft', geramd: 'Geramd', dak: c.spec.bike ? 'Over de kop' : 'Op zijn dak', val: 'Gevallen' }[e.why] || 'Total loss', 1.8); } else if (e.why === 'door jou') say(`${c.name} uitgeschakeld`, 1.4); }
       if (e.t === 'respawn') { fleet.views[id].repair(); if (c.isPlayer) { cam.snap = true; crashT = 0; } }
-      if (e.t === 'finish' && c.isPlayer) { say('Finish', 2); setTimeout(() => state === 'race' && race.player === c && results(), TEST ? 0 : 2600); }
+      if (e.t === 'finish' && c.isPlayer) { say('Finish', 2); const end = () => { if (race.player !== c) return; if (state === 'race') results(); else if (state === 'pause') setTimeout(end, 300); }; setTimeout(end, TEST ? 0 : 2600); }
     } c.events.length = 0;
   });
 }
@@ -126,9 +158,9 @@ function startCrash(c) {
 }
 function moveCamera(dt) {
   if (crashT <= 0 && shot) { shot = null; document.body.classList.remove('cine'); }
-  const c = race.player, P = v3.set(...c.p), s = Math.abs(c.speed), L = { buggy: 5.6, pickup: 6.7, kolos: 9.0 }[c.type], big = c.type === 'kolos' ? 1.45 : 1; let fov = 60, tgt, pos;
+  const c = race.player, P = v3.set(...c.p), s = Math.abs(c.speed), L = { motor: 4.7, buggy: 5.6, pickup: 6.7, kolos: 9.0 }[c.type], big = c.type === 'kolos' ? 1.45 : 1; let fov = 60, tgt, pos;
   if (state === 'menu') {
-    menuT += dt; const a = Math.atan2(c.f[0], c.f[2]) + 0.62 + Math.sin(menuT * 0.16) * 0.42, d = (L + 1.0) * (camera.aspect < 0.8 ? 1.75 : 1), sd = camera.aspect > 1 ? 1.5 * big : 0; tgt = new THREE.Vector3(P.x - Math.cos(a) * sd, P.y + (camera.aspect < 0.8 ? -0.6 : 0.42) * big, P.z + Math.sin(a) * sd); pos = new THREE.Vector3(P.x + Math.sin(a) * d, P.y + 0.45 * big, P.z + Math.cos(a) * d); fov = 44; cam.p.copy(pos); cam.t.copy(tgt);
+    menuT += dt; const a = Math.atan2(c.f[0], c.f[2]) + 0.62 + Math.sin(menuT * 0.16) * 0.42, d = (L + 1.0) * (camera.aspect < 0.8 ? 1.75 : 1), sd = camera.aspect > 1.6 ? 2.0 * big : camera.aspect > 1 ? 1.5 * big : 0; tgt = new THREE.Vector3(P.x - Math.cos(a) * sd, P.y + (camera.aspect < 0.8 ? -0.6 : 0.42) * big, P.z + Math.sin(a) * sd); pos = new THREE.Vector3(P.x + Math.sin(a) * d, P.y + 0.45 * big, P.z + Math.cos(a) * d); fov = 44; cam.p.copy(pos); cam.t.copy(tgt);
   } else if (crashT > 0) {
     // de camera staat of rijdt langzaam mee op de grond en volgt de tollende wagen, met een snelle zoom bij de klap
     crashT -= dt; const e = CRASH - crashT, dx = shot.x - P.x, dz = shot.z - P.z, d = Math.hypot(dx, dz) || 1, near = 4.6 * (big > 1 ? 1.45 : 1); if (d < near) { shot.x += (dx / d) * (near - d); shot.z += (dz / d) * (near - d); } else if (d > 12) { shot.x -= (dx / d) * (d - 12) * Math.min(1, dt * 3); shot.z -= (dz / d) * (d - 12) * Math.min(1, dt * 3); } shot.x += (-dz / d) * dt * 0.7 * shot.a; shot.z += (dx / d) * dt * 0.7 * shot.a;
@@ -149,16 +181,16 @@ let warnT = 0, warns = 0, hudT = 0, lastSd = 0;
 function hud(dt) {
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('on'); } const c = race.player, n = Math.ceil(-race.time);
   if (race.time < 0.8 && n !== count && n <= 3) { count = n; say(n > 0 ? String(n) : 'Gaan', 0.85); sound.count(n); }
-  if (c.lap > lastLap) { if (c.lap > 0) { const t = race.time - lapStart; if (!bestLap || t < bestLap) { bestLap = t; store.set('best', t); } if (c.lap < LAPS) say(c.lap === LAPS - 1 ? 'Laatste ronde' : fmt(t), 1.6); } lastLap = c.lap; lapStart = Math.max(0, race.time); }
+  if (c.lap > lastLap) { if (c.lap > 0) { const t = race.time - lapStart; if (!bestLap || t < bestLap) { bestLap = t; store.set(world.track.best, t); } if (c.lap < race.laps) say(c.lap === race.laps - 1 ? 'Laatste ronde' : fmt(t), 1.6); } lastLap = c.lap; lapStart = Math.max(0, race.time); }
   if (race.news) { if (msgT <= 0 && !c.finished) say(race.news.revenge ? `${race.news.who} neemt wraak` : `${race.news.who} valt aan`, 1.1); race.news = null; }
   // motor bijna oververhit: piepjes die sneller en hoger worden tot hij ontploft
   if (c.boosting && c.heat > 0.66) { if ((warnT -= dt) <= 0) { const k = (c.heat - 0.66) / 0.34; sound.beep(900 + k * 700, 0.07, 0.13 + k * 0.07); warnT = lerp(0.3, 0.075, k); warns++; } } else warnT = 0;
-  if ((hudT -= dt) > 0) return; hudT = 0.07; $('pos').textContent = c.pos; $('lap').textContent = `Ronde ${clamp(c.lap + 1, 1, LAPS)} van ${LAPS}`; $('time').textContent = fmt(c.finished || race.time); $('spd').textContent = Math.round(Math.abs(c.speed) * 3.6); $('heat').style.width = c.heat * 100 + '%'; $('heat').parentNode.classList.toggle('hot', c.heat > 0.66); if (c.wrong && race.time > 4 && msgT <= 0) say('Keer om', 0.4);
+  if ((hudT -= dt) > 0) return; hudT = 0.07; $('pos').textContent = c.pos; $('lap').textContent = `Ronde ${clamp(c.lap + 1, 1, race.laps)} van ${race.laps}`; $('time').textContent = fmt(c.finished || race.time); $('spd').textContent = Math.round(Math.abs(c.speed) * 3.6); $('heat').style.width = c.heat * 100 + '%'; $('heat').parentNode.classList.toggle('hot', c.heat > 0.66); if (c.wrong && race.time > 4 && msgT <= 0) say('Keer om', 0.4);
   const x = mapCtx; x.clearRect(0, 0, 220, 220); x.drawImage(mapBg, 0, 0); for (const o of [...race.cars].sort((a, b) => a.isPlayer - b.isPlayer)) { const [a, b] = mapXY(o.p[0], o.p[2]); x.fillStyle = o.isPlayer ? '#ff3a14' : '#150b06'; x.strokeStyle = o.isPlayer ? '#fff' : '#f0a21a'; x.lineWidth = 2; x.beginPath(); x.arc(a, b, o.isPlayer ? 8 : 4.5, 0, 7); x.fill(); x.stroke(); }
 }
 
 function update(dt) {
-  if (input.hit('KeyP') || input.hit('Escape')) pause(); if (input.hit('KeyC')) { camMode = (camMode + 1) % 3; cam.snap = true; } if (input.hit('KeyF')) showFps(); if (input.hit('KeyM')) mute(); if (input.hit('Enter')) { if (state === 'menu') start(); else if (state === 'done') { newRace(); start(); } else if (state === 'pause') pause(); }
+  if (input.hit('KeyP') || input.hit('Escape')) pause(); if (input.hit('KeyC')) { camMode = (camMode + 1) % 3; cam.snap = true; } if (input.hit('KeyF')) showFps(); if (input.hit('KeyM')) mute(); if (input.hit('Enter')) { if (state === 'menu') start(); else if (state === 'done') $('pgo').click(); else if (state === 'pause') pause(); }
   if (state === 'pause') return 0;
   { const e = CRASH - crashT, w = crashT <= 0 ? 1 : e < 1.15 ? 0.2 : e < 2.0 ? 0.42 : 0.9; slow += (w - slow) * (1 - Math.exp(-dt * (w < slow ? 14 : 4))); } const sd = dt * slow, p = race.player; U.uTime.value += sd;
   if (state !== 'menu') { if (!p.finished && !race.demo) input.read(p.input, dt); if (input.hit('KeyR')) reset(); const n = Math.max(1, Math.ceil(sd / (1 / 100))); for (let i = 0; i < n; i++) race.step(sd / n); spray(sd); tracks.update(world); hud(dt); }
@@ -171,11 +203,11 @@ function frame(dt) {
   const f = state === 'menu' ? 0 : 18, tx = p.p[0] + p.f[0] * f, tz = p.p[2] + p.f[2] * f; sun.target.position.set(Math.round(tx * 4) / 4, Math.round(p.p[1]), Math.round(tz * 4) / 4); sun.position.copy(sun.target.position).addScaledVector(sunDir, 110);
   renderer.info.reset(); const s = Math.abs(p.speed);
   // het oog went aan licht en donker: in de schaduw van de wanden gaat de belichting langzaam omhoog
-  { const lx = camera.position.x + p.f[0] * 12, lz = camera.position.z + p.f[2] * 12, want = lerp(1.95, 0.78, (world.sunAt(lx, lz) + world.sunAt(p.p[0], p.p[2])) / 2); expo += (want - expo) * (state === 'menu' ? 1 : 1 - Math.exp(-dt * 1.6)); } post.render(scene, camera, sunDir, { time: (U.uTime.value * 7) % 10, blur: post.fx === 1 && (state === 'race' || state === 'done') ? smooth(16, 60, s) * 0.10 + (p.boosting ? 0.07 : 0) : 0, mud: state === 'race' ? lensMud : 0, flash, sat, expo, boost: p.boosting ? 1 : 0 });
+  { const lx = camera.position.x + p.f[0] * 12, lz = camera.position.z + p.f[2] * 12, want = lerp(1.95, 0.78, (world.sunAt(lx, lz) + world.sunAt(p.p[0], p.p[2])) / 2) * world.track.look.expo; expo += (want - expo) * (state === 'menu' ? 1 : 1 - Math.exp(-dt * 1.6)); } post.render(scene, camera, sunDir, { time: (U.uTime.value * 7) % 10, blur: post.fx === 1 && (state === 'race' || state === 'done') ? smooth(16, 60, s) * 0.10 + (p.boosting ? 0.07 : 0) : 0, mud: state === 'race' ? lensMud : 0, flash, sat, expo, boost: p.boosting ? 1 : 0 });
 }
 let last = 0, slowN = 0, fpsT = 0, fpsN = 0, smooth_ = 1 / 60;
 function loop(t) {
-  requestAnimationFrame(loop); const raw = t - last; last = t; if (raw <= 0) return;
+  requestAnimationFrame(loop); const raw = t - last; last = t; if (raw <= 0 || state === 'load') return;
   // tijdstap afvlakken: losse uitschieters geven anders zichtbare schokjes
   smooth_ += (Math.min(0.05, raw / 1000) - smooth_) * (raw > 100 ? 1 : 0.25); frame(smooth_);
   fpsN++; if (t - fpsT > 500) { if (!$('fps').hidden) $('fps').textContent = `${Math.round((fpsN * 1000) / (t - fpsT))} fps, ${renderer.domElement.width}x${renderer.domElement.height}, ${renderer.info.render.calls} tekenopdrachten, ${Math.round(renderer.info.render.triangles / 1000)}k driehoeken`; fpsT = t; fpsN = 0; }
@@ -186,5 +218,5 @@ function loop(t) {
 }
 const STEPS = [1, 0.85, 0.7, 0.55]; let good = 0, lastDrop = 0;
 addEventListener('error', (e) => { if (state === 'load') fail('Laden mislukt: ' + e.message); });
-if (TEST) window.game = { frame, update, sound, get slow() { return slow; }, sim(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { lastSd = update(dt); moveCamera(dt); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); land.culler.update(camera, race.player); fleet.update(lastSd, race, land.culler, state === 'menu'); } }, get race() { return race; }, get renderer() { return renderer; }, get camera() { return camera; }, start, setState, setType(t) { type = t; newRace(); }, cam, get state() { return state; }, get warns() { return warns; }, get land() { return land; }, get fleet() { return fleet; }, get post() { return post; }, input, set mode(m) { camMode = m; }, set crash(v) { crashT = v; }, parts: () => parts, U };
+if (TEST) window.game = { frame, update, sound, get slow() { return slow; }, sim(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { lastSd = update(dt); moveCamera(dt); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); land.culler.update(camera, race.player); fleet.update(lastSd, race, land.culler, state === 'menu'); } }, get race() { return race; }, get renderer() { return renderer; }, get camera() { return camera; }, start, setState, setType(t) { type = t; newRace(); }, async setMode(m) { mode = m; await toTrack(); }, get cup() { return cup; }, get scene() { return scene; }, get world() { return world; }, results, cam, get state() { return state; }, get warns() { return warns; }, get land() { return land; }, get fleet() { return fleet; }, get post() { return post; }, input, set mode(m) { camMode = m; }, set crash(v) { crashT = v; }, parts: () => parts, U };
 boot().catch((e) => { console.error(e); fail('Laden mislukt: ' + e.message); });
