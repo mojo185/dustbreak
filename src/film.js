@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { U, BAKE_UV } from './shading.js';
 import { SUN } from './world.js';
-const CARS = 8, FAR = 9; // verder dan FAR meter in een beeld: camera of wagen is verplaatst, geen beweging
+const CARS = 12, FAR = 9; // verder dan FAR meter in een beeld: camera of wagen is verplaatst, geen beweging
 const VIEW = /* glsl */ `uniform highp sampler2D tZ; uniform mat4 iVP; uniform vec3 eye; uniform vec2 res;
   vec3 wp(vec2 p){ vec4 q=iVP*vec4(vec3(p,texture2D(tZ,p).r)*2.0-1.0,1.0); return q.xyz/q.w; }
   float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715)))); }`;
