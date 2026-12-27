@@ -4,7 +4,7 @@ import { SPECS } from './vehicle.js';
 import { Race } from './race.js';
 import { TRACKS } from './tracks.js';
 import { Cup, ROUNDS, CUP_LAPS } from './cup.js';
-import { makeTextures, bakeTextures, bakeMix, makeSky, setLook, sunDir, U } from './shading.js';
+import { makeTextures, bakeTextures, bakeMix, makeSky, setLook, sunDir, flushSoil, U } from './shading.js';
 import { buildLandscape } from './landscape.js';
 import { Fleet } from './carmodels.js';
 import { Particles, Tracks, DUST, MUD, FIRE, SPARK, SMOKE, WATER } from './effects.js';
@@ -129,11 +129,13 @@ function spray(dt) {
       if (w.water > 0.04) { // opspattend water: hoge waaier opzij en nevel erachter
         const v = Math.min(1, s / 24), a = Math.sign(w.x) * (2 + Math.random() * 4.5) * v, n = dt * rate * Math.min(1, w.water * 5) * v; if (Math.random() < n * 52) parts.add(WATER, w.px, w.py + 0.25, w.pz, c.v[0] * 0.5 + c.x[0] * a + R() * 2, 2.4 + Math.random() * 5 * v, c.v[2] * 0.5 + c.x[2] * a + R() * 2, 0.75 + Math.random() * 0.4, 0.3, 1.5 + Math.random() * 1.5); if (Math.random() < n * 40) parts.add(MUD, w.px, w.py + 0.2, w.pz, c.v[0] * 0.5 + c.x[0] * a * 1.2 + R() * 3, 3 + Math.random() * 6 * v, c.v[2] * 0.5 + c.x[2] * a * 1.2 + R() * 3, 0.9, 0.03 + Math.random() * 0.05, 0.03); return;
       }
-      const k = Math.min(1, s / 26) + w.slip * 0.10; if (k < 0.12) return; const dry = 1 - smooth(0.2, 0.6, w.mud);
-      if (Math.random() < dt * rate * dry * (w.front ? 5 : 15) * Math.min(1.8, k)) { const z = 1.0 + Math.min(1, k) * 2.1; parts.add(DUST, w.px + R() * 0.4 - c.f[0] * 0.4, w.py + 0.18, w.pz + R() * 0.4 - c.f[2] * 0.4, c.v[0] * 0.34 + R() * 2.2 + Math.sign(w.x) * c.x[0] * 1.1, 0.6 + Math.random() * 1.9 * k, c.v[2] * 0.34 + R() * 2.2 + Math.sign(w.x) * c.x[2] * 1.1, 1.5 + Math.random() * 2.3, 0.4, z * (c.type === 'kolos' ? 2.1 : c.spec.bike ? 1.15 : 1.6)); }
-      if (Math.random() < dt * rate * (w.front ? 5 : 13) * k * dry) parts.add(MUD, w.px, w.py + 0.12, w.pz, c.v[0] * 0.45 + R() * 4 - c.f[0] * 3, 2 + Math.random() * 4 * Math.min(1, k), c.v[2] * 0.45 + R() * 4 - c.f[2] * 3, 0.7, 0.02 + Math.random() * 0.035, 0.015);
-      if (w.mud > 0.25 && Math.random() < dt * rate * 46 * k * w.mud) { const a = Math.sign(w.x) * (1.5 + Math.random() * 3.6); parts.add(MUD, w.px, w.py + 0.15, w.pz, c.v[0] * 0.55 + c.x[0] * a + R() * 2, 2.2 + Math.random() * 5.2 * Math.min(1, k), c.v[2] * 0.55 + c.x[2] * a + R() * 2, 0.95, 0.05 + Math.random() * 0.13, 0.06 + Math.random() * 0.14); }
+      const k = Math.min(1, s / 26) + w.slip * 0.10; if (k < 0.12) return; const dry = 1 - smooth(0.2, 0.6, w.mud), soort = lerp(1.35, 0.3, smooth(0.2, 0.85, c.kind)); // los zand stuift, rots nauwelijks
+      if (Math.random() < dt * rate * dry * soort * (1 - w.carry * 0.8) * (w.front ? 5 : 15) * Math.min(1.8, k)) { const z = 1.0 + Math.min(1, k) * 2.1; parts.add(DUST, w.px + R() * 0.4 - c.f[0] * 0.4, w.py + 0.18, w.pz + R() * 0.4 - c.f[2] * 0.4, c.v[0] * 0.34 + R() * 2.2 + Math.sign(w.x) * c.x[0] * 1.1, 0.6 + Math.random() * 1.9 * k, c.v[2] * 0.34 + R() * 2.2 + Math.sign(w.x) * c.x[2] * 1.1, 1.5 + Math.random() * 2.3, 0.4, z * (c.type === 'kolos' ? 2.1 : c.spec.bike ? 1.15 : 1.6)); }
+      if (dry > 0.5 && w.carry > 0.08 && Math.random() < dt * rate * 22 * k * w.carry) parts.add(MUD, w.px, w.py + 0.3, w.pz, c.v[0] * 0.6 + R() * 3 - c.f[0] * 2, 2 + Math.random() * 4.5, c.v[2] * 0.6 + R() * 3 - c.f[2] * 2, 0.9, 0.04 + Math.random() * 0.08, 0.05); // kluiten van de banden, ook na de modder
+      if (Math.random() < dt * rate * (w.front ? 5 : 13) * (c.kind > 0.52 && c.kind < 0.8 ? 1.9 : 1) * k * dry) parts.add(MUD, w.px, w.py + 0.12, w.pz, c.v[0] * 0.45 + R() * 4 - c.f[0] * 3, 2 + Math.random() * 4 * Math.min(1, k), c.v[2] * 0.45 + R() * 4 - c.f[2] * 3, 0.7, 0.02 + Math.random() * 0.035, 0.015);
+      if (w.mud > 0.25 && Math.random() < dt * rate * (55 + w.whirl * 4) * k * w.mud) { const a = Math.sign(w.x) * (1.5 + Math.random() * 3.6); parts.add(MUD, w.px, w.py + 0.15, w.pz, c.v[0] * 0.55 + c.x[0] * a + R() * 2, 2.2 + Math.random() * 5.2 * Math.min(1, k), c.v[2] * 0.55 + c.x[2] * a + R() * 2, 1.0, 0.04 + Math.random() ** 2 * 0.14, 0.06 + Math.random() ** 2 * 0.15); }
     });
+    { const V = fleet.views[id]; if (V.drip > 0 && !c.wrecked && dist < 40 && Math.random() < dt * rate * 26 * Math.min(1, V.drip)) { const b = c.spec.box, l = R() * 2 * b[0], f = R() * 2 * b[2]; parts.add(MUD, c.p[0] + c.x[0] * l + c.f[0] * f, c.p[1] - 0.1, c.p[2] + c.x[2] * l + c.f[2] * f, c.v[0] * 0.9, 0, c.v[2] * 0.9, 0.45, 0.022, 0.02); } } // nadruipen na een diepe plas
     if (c.boosting) for (let i = 0; i < 2; i++) if (Math.random() < dt * 60) { const e = fleet.views[id].exhaust, w = v3.set(...e).applyQuaternion(fleet.views[id].root.quaternion).add(fleet.views[id].root.position); parts.add(FIRE, w.x, w.y, w.z, c.v[0] * 0.93, c.v[1] + 0.3, c.v[2] * 0.93, 0.11, 0.13, 0.32); }
     for (const e of c.events) {
       if (e.t === 'land') { const n = Math.min(26, 8 + e.a * 16) * q.rate; for (let i = 0; i < n; i++) { const w = c.wheels[i & 3], a = Math.random() * 6.28, f = 2 + Math.random() * 4; parts.add(w.mud > 0.4 ? MUD : DUST, w.px, w.py + 0.2, w.pz, c.v[0] * 0.5 + Math.cos(a) * f, 0.6 + Math.random() * (w.mud > 0.4 ? 5 : 1.6), c.v[2] * 0.5 + Math.sin(a) * f, 0.9 + Math.random() * 1.2, w.mud > 0.4 ? 0.1 : 0.4, w.mud > 0.4 ? 0.15 : 2.4); } if (dist < 40) { sound.land(c, e.a); if (c.isPlayer) shake = Math.max(shake, Math.min(0.4, e.a * 0.26)); } }
@@ -172,9 +174,9 @@ function moveCamera(dt) {
     else { const d = (camMode ? L * 1.45 : L) * por * (1 + 0.10 * (s / 45) + (c.boosting ? 0.08 : 0)), h = (camMode ? 3.1 : 1.75) * big; P.set(...c.p); pos = new THREE.Vector3(P.x - sy * d, P.y + h, P.z - cy * d); tgt = new THREE.Vector3(P.x + sy * 5, P.y + 1.05 * big, P.z + cy * 5); const k = cam.snap || intro ? 1 : 1 - Math.exp(-dt * 16), ky = cam.snap || intro ? 1 : 1 - Math.exp(-dt * 8); cam.p.x += (pos.x - cam.p.x) * k; cam.p.z += (pos.z - cam.p.z) * k; cam.p.y += (pos.y - cam.p.y) * ky; cam.t.x += (tgt.x - cam.t.x) * k; cam.t.z += (tgt.z - cam.t.z) * k; cam.t.y += (tgt.y - cam.t.y) * ky; fov = 60 + smooth(8, 50, s) * 16 + (c.boosting ? 9 : 0); }
     cam.snap = false;
   }
-  if (camMode !== 2 || crashT > 0 || state === 'menu') { const g = world.height(cam.p.x, cam.p.z) + 0.55; if (cam.p.y < g) cam.p.y = g; }
+  if (camMode !== 2 || crashT > 0 || state === 'menu') { const g = world.top(cam.p.x, cam.p.z) + 0.55; if (cam.p.y < g) cam.p.y = g; }
   cam.fov += (fov - cam.fov) * (state === 'menu' ? 1 : 1 - Math.exp(-dt * 5)); shake *= Math.exp(-dt * 4.5); const t = U.uTime.value, rumble = state === 'race' && c.ground ? smooth(12, 48, s) * 0.012 + (c.boosting ? 0.02 : 0) : 0, k = shake * 0.32 + rumble;
-  camera.position.copy(cam.p); camera.position.x += Math.sin(t * 47) * k; camera.position.y += Math.sin(t * 59 + 1) * k; camera.lookAt(cam.t.x + Math.sin(t * 41) * k, cam.t.y + Math.sin(t * 53) * k, cam.t.z); if (state === 'race' && !crashT) camera.rotateZ(-(c.steer || 0) * smooth(5, 40, s) * 0.12); camera.fov = clamp(cam.fov, 20, 100); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  camera.position.copy(cam.p); camera.position.x += Math.sin(t * 47) * k; camera.position.y += Math.sin(t * 59 + 1) * k; camera.lookAt(cam.t.x + Math.sin(t * 41) * k, cam.t.y + Math.sin(t * 53) * k, cam.t.z); if (state === 'race' && !crashT) camera.rotateZ(-((c.steer || 0) + c.tug * 1.6) * smooth(5, 40, s) * 0.12); camera.fov = clamp(cam.fov, 20, 100); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 }
 
 let warnT = 0, warns = 0, hudT = 0, lastSd = 0;
@@ -201,7 +203,7 @@ function update(dt) {
 function frame(dt) {
   lastSd = update(dt); if (state !== 'pause') moveCamera(dt * (crashT > 0 ? 0.8 : 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); land.update(camera, race.player); fleet.update(lastSd, race, land.culler, state === 'menu'); parts.flush(); const p = race.player; sound.touch = input.last === 'touch'; sound.update(race, camera, dt, slow, state);
   const f = state === 'menu' ? 0 : 18, tx = p.p[0] + p.f[0] * f, tz = p.p[2] + p.f[2] * f; sun.target.position.set(Math.round(tx * 4) / 4, Math.round(p.p[1]), Math.round(tz * 4) / 4); sun.position.copy(sun.target.position).addScaledVector(sunDir, 110);
-  renderer.info.reset(); const s = Math.abs(p.speed);
+  renderer.info.reset(); const s = Math.abs(p.speed); flushSoil(renderer, world.soil, camera.position.x, camera.position.z, q.high ? 24 : 10);
   // het oog went aan licht en donker: in de schaduw van de wanden gaat de belichting langzaam omhoog
   { const lx = camera.position.x + p.f[0] * 12, lz = camera.position.z + p.f[2] * 12, want = lerp(1.95, 0.78, (world.sunAt(lx, lz) + world.sunAt(p.p[0], p.p[2])) / 2) * world.track.look.expo; expo += (want - expo) * (state === 'menu' ? 1 : 1 - Math.exp(-dt * 1.6)); } post.render(scene, camera, sunDir, { time: (U.uTime.value * 7) % 10, blur: post.fx === 1 && (state === 'race' || state === 'done') ? smooth(16, 60, s) * 0.10 + (p.boosting ? 0.07 : 0) : 0, mud: state === 'race' ? lensMud : 0, flash, sat, expo, boost: p.boosting ? 1 : 0 });
 }

@@ -1,7 +1,9 @@
 // Deeltjes (stof, modder, vuur, vonken) en bandensporen.
 import * as THREE from 'three';
-import { U, HAZE, BAKE_UV } from './shading.js';
-import { rng, clamp } from './noise.js';
+import { U, HAZE, BAKE_UV, SOIL } from './shading.js';
+import { HALF } from './world.js';
+import { TILE, CELLS } from './soil.js';
+import { rng, clamp, lerp, smooth } from './noise.js';
 
 function smokeTex() {
   const n = 256, h = n / 2, d = new Uint8Array(n * n * 4), r = rng(3); // 2x2 atlas van rookpluimen: r = dichtheid, gb = helling
@@ -28,7 +30,7 @@ export class Particles {
         else { p.y+=age*1.5; p.xz+=vec2(-0.9,0.4)*age; sz=mix(iS.x,iS.y,sqrt(t)); }
         float a=iS.w*6.28+(k<0.5||k>3.5?(iS.w-0.5)*age*0.9:0.0); vec2 q=position.xy; vec2 r=vec2(q.x*cos(a)-q.y*sin(a), q.x*sin(a)+q.y*cos(a));
         vec3 R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), Up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
-        if(k>2.5&&k<3.5||k>0.5&&k<1.5){ vec3 v=(iV.xyz*exp(-drag*age)-vec3(0.0,(k<1.5?13.5:12.0)*age,0.0)); vec3 vv=(viewMatrix*vec4(v,0.0)).xyz; vec2 dir=normalize(vv.xy+1e-4); float st=1.0+length(vv.xy)*(k<1.5?0.07:0.35); r=dir*q.y*st+vec2(-dir.y,dir.x)*q.x; }
+        if(k>2.5&&k<3.5||k>0.5&&k<1.5){ vec3 v=(iV.xyz*exp(-drag*age)-vec3(0.0,(k<1.5?13.5:12.0)*age,0.0)); vec3 vv=(viewMatrix*vec4(v,0.0)).xyz; vec2 dir=normalize(vv.xy+1e-4); float st=1.0+length(vv.xy)*(k<1.5?0.13:0.35); r=dir*q.y*st+vec2(dir.y,-dir.x)*q.x; /* zo blijft de voorkant naar de camera, anders wordt hij weggelaten */ }
         vec3 w=p+(R*r.x+Up*r.y)*sz; vW=w; vR=R*cos(a)+Up*sin(a); vUp=Up*cos(a)-R*sin(a); vU=q*0.5+0.5; vec4 b=texture2D(tBake,bakeUv(p.xz)); float hh=texture2D(tGround,bakeUv(p.xz)).r; vSun=mix(b.r,1.0,smoothstep(3.0,16.0,p.y-hh)); vAo=b.g; vec3 cv=w-cameraPosition; vH=vec4(hazeColor(normalize(cv)),hazeAmount(cv,cameraPosition.y)); vA=vec2(sz,distance(cameraPosition,p));
         if(vA.y<sz*0.35+0.45){ gl_Position=vec4(2.0,2.0,2.0,1.0); return; } // te dicht op de camera: vult het hele scherm
         gl_Position=projectionMatrix*viewMatrix*vec4(w,1.0); }`,
@@ -42,7 +44,7 @@ export class Particles {
         if(vK<0.5||vK>3.5){ float wn=texture2D(tRock,(vU-0.5)*(0.30+0.25*vT)+vSeed*vec2(7.3,3.1)+vT*0.05).b; s.r=smoothstep(0.0,1.0,s.r*1.35-(1.0-wn)*(0.62+0.55*vT)); /* rafelen, zodat het geen bolletjes zijn */
           vec3 n=normalize(vR*(s.g-0.5)*1.1+vUp*((s.b-0.5)*1.1+(wn-0.5)*0.9)-V*0.6); float dif=clamp(dot(n,uSun)*0.42+0.58,0.0,1.0); float ph=0.62+1.75*pow(max(dot(V,uSun),0.0),4.0)*(1.15-s.r*0.65);
           vec3 al=vK>4.5?vec3(0.62,0.60,0.56):vK<0.5?mix(vec3(0.56,0.37,0.235),vec3(0.68,0.49,0.335),vSeed)*uDust:mix(vec3(0.05),vec3(0.20,0.18,0.17),vT); c=al*(vec3(3.2,2.2,1.35)*dif*ph*vSun + vec3(0.74,0.60,0.50)*vAo*(0.75+0.35*s.r)); float fade=smoothstep(0.0,0.14,vT)*pow(1.0-vT,1.4)*mix(0.30,1.0,smoothstep(3.0,12.0,vA.y)); /* dun tussen camera en eigen auto, dik daarachter */ a=s.r*fade*soft*(vK<0.5?0.58:0.65); }
-        else if(vK<1.5){ float d=length(vU-0.5)*2.0+(texture2D(tRock,vU*0.4+vSeed).b-0.5)*0.9; a=(1.0-smoothstep(0.6,0.85,d))*step(0.05,soft)*(1.0-smoothstep(0.8,1.0,vT)); c=vec3(0.12,0.062,0.034)*uDust*(vec3(1.6,1.2,0.85)*vSun*(1.2-d)+0.45); c+=vec3(1.0,0.8,0.55)*pow(max(1.0-length(vU-vec2(0.4,0.65))*3.6,0.0),3.0)*vSun*0.5; }
+        else if(vK<1.5){ /* natte klodders: gerafelde slierten en losse druppels, geen bolletjes */ float d=length(vU-0.5)*2.0, n=texture2D(tRock,vU*0.62+vSeed*vec2(7.7,3.9)).b*0.7+texture2D(tRock,vU*1.7+vSeed*vec2(2.3,9.1)).b*0.3, h=n*1.55-d*0.80-vT*0.22; a=smoothstep(0.14,0.26,h)*(1.0-smoothstep(0.8,1.0,vT))*0.94; c=vec3(0.12,0.062,0.034)*uDust*(vec3(1.0,0.74,0.52)*vSun*(0.25+0.75*smoothstep(0.75,0.25,h+0.35*(0.5-vU.y)))+0.42)+vec3(1.0,0.8,0.55)*smoothstep(0.72,0.85,n)*vSun*0.10; }
         else if(vK<2.5){ float wn=texture2D(tRock,(vU-0.5)*0.55+vSeed*vec2(5.1,9.7)-vec2(0.0,vT*0.25)).b, h=clamp(s.r*1.75-(1.0-wn)*1.05-vT*0.85,0.0,1.0); /* vlammen: witheet hart, rode rafels, roet aan het eind */ c=mix(vec3(0.55,0.05,0.005),mix(vec3(1.6,0.30,0.025),vec3(3.6,1.25,0.20),smoothstep(0.45,0.95,h)),smoothstep(0.0,0.45,h))*smoothstep(0.0,0.25,h)*1.25; a=smoothstep(0.0,0.30,h)*0.92*(1.0-vT*0.5); c*=smoothstep(0.0,0.05,vT); }
         else { a=(1.0-smoothstep(0.0,1.0,length(vU-0.5)*2.0))*(1.0-vT); c=vec3(14.0,6.5,1.6)*a; a*=0.2; gl_FragColor=vec4(c,a); return; }
         if(vK<1.5||vK>3.5){ c=mix(c,vH.rgb,vH.a); c*=a; } gl_FragColor=vec4(c,a); }` });
@@ -60,15 +62,16 @@ export class Tracks {
   constructor(scene, cars, len) { // alle sporen in een geometrie: een tekenopdracht, en per frame alleen de nieuwe stukjes uploaden
     this.n = len; const L = cars.flatMap((c) => c.wheels.filter((w) => !w.front && !w.twin).map((w) => ({ c, w, k: 0, d: 0, lx: 1e9, lz: 0, on: 0, full: false }))); this.list = L; const g = (this.g = new THREE.BufferGeometry()), I = [], tot = L.length * len;
     // elk stukje heeft eigen hoekpunten, zodat de ring zonder verschuiven kan doorlopen
-    for (let i = 0; i < tot; i++) I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2); this.P = new THREE.BufferAttribute(new Float32Array(tot * 12), 3).setUsage(THREE.DynamicDrawUsage); this.Q = new THREE.BufferAttribute(new Float32Array(tot * 12), 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.P); g.setAttribute('iq', this.Q); g.setIndex(I);
-    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: U, vertexShader: `attribute vec3 iq; varying vec3 vq; varying vec3 vC; uniform vec3 uDust; uniform sampler2D tBake; ${BAKE_UV} ${HAZE} void main(){ vq=iq; vec3 v=position-cameraPosition; vec4 b=texture2D(tBake,bakeUv(position.xz)); vC=mix(vec3(0.17,0.085,0.045),vec3(0.05,0.026,0.015),smoothstep(0.3,0.7,b.b))*uDust*(0.35+1.5*b.r); vq.z*=0.62*(1.0-hazeAmount(v,cameraPosition.y))*(1.0-smoothstep(60.0,130.0,length(v))); gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }`, fragmentShader: `varying vec3 vq,vC; void main(){ float e=1.0-smoothstep(0.55,1.0,abs(vq.x)); float tread=0.72+0.28*step(0.42,fract(vq.y*4.5+abs(vq.x)*0.6)); gl_FragColor=vec4(vC,e*tread*vq.z*0.72); }` });
+    for (let i = 0; i < tot; i++) I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2); this.P = new THREE.BufferAttribute(new Float32Array(tot * 12), 3).setUsage(THREE.DynamicDrawUsage); this.Q = new THREE.BufferAttribute(new Float32Array(tot * 16), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.P); g.setAttribute('iq', this.Q); g.setIndex(I);
+    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: U, vertexShader: `attribute vec4 iq; varying vec3 vq; varying vec3 vC; uniform vec3 uDust; uniform sampler2D tBake,tGround,tSoil,tSoilIx; ${BAKE_UV} ${SOIL} ${HAZE} void main(){ vq=iq.xyz; vec3 wp=position; vec3 v=position-cameraPosition; vec4 b=texture2D(tBake,bakeUv(position.xz)); vC=mix(vec3(0.17,0.085,0.045),vec3(0.05,0.026,0.015),max(smoothstep(0.3,0.7,b.b),iq.w))*uDust*(0.35+1.5*b.r); vq.z*=0.62*(1.0-hazeAmount(v,cameraPosition.y))*(1.0-smoothstep(60.0,130.0,length(v))); vec2 tp=(wp.xz+${HALF.toFixed(1)})/${TILE.toFixed(1)}; vec4 ix=texelFetch(tSoilIx,ivec2(tp),0); /* in de modder zakt het profiel mee met de bodem van het spoor */ if(ix.b>0.5){ float sh=soilH(soilPx(floor(ix.rg*255.0+0.5),fract(tp)*${CELLS.toFixed(1)})); if(sh>0.0) wp.y=texture2D(tGround,bakeUv(wp.xz)).r+sh+0.03; }
+      gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.0); }`, fragmentShader: `varying vec3 vq,vC; void main(){ float e=1.0-smoothstep(0.55,1.0,abs(vq.x)); float tread=0.72+0.28*step(0.42,fract(vq.y*4.5+abs(vq.x)*0.6)); gl_FragColor=vec4(vC,e*tread*vq.z*0.72); }` });
     const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 1; scene.add(m);
   }
   update(world) {
     const P = this.P.array, Q = this.Q.array;
-    this.list.forEach((t, li) => { const { c, w } = t, dx = w.px - t.lx, dz = w.pz - t.lz, l = Math.hypot(dx, dz); if (l < 0.8) return; const jump = l > 6; t.lx = w.px; t.lz = w.pz; const d0 = t.d; t.d += Math.min(l, 2); const a = w.ground && !jump && !c.wrecked ? Math.min(1, 0.55 + w.slip * 0.12 + w.mud * 0.4) : 0, was = t.on, old = t.e; t.on = a;
-      const hw = c.spec.tread || (c.type === 'kolos' ? 0.27 : 0.18), nx = (dz / l) * hw, nz = (-dx / l) * hw, e = (t.e = []); for (const s of [-1, 1]) { const x = w.px + nx * s, z = w.pz + nz * s; e.push(x, world.height(x, z) + 0.035, z); }
-      if (jump || !old || (a === 0 && was === 0)) return; const o = (li * this.n + t.k) * 12; for (let q = 0; q < 6; q++) { P[o + q] = old[q]; P[o + 6 + q] = e[q]; } for (const [q, s, d, v] of [[0, -1, d0, was], [3, 1, d0, was], [6, -1, t.d, a], [9, 1, t.d, a]]) { Q[o + q] = s; Q[o + q + 1] = d; Q[o + q + 2] = v; }
-      t.k = (t.k + 1) % this.n; for (const b of [this.P, this.Q]) { b.addUpdateRange(o, 12); b.needsUpdate = true; } });
+    this.list.forEach((t, li) => { const { c, w } = t, dx = w.px - t.lx, dz = w.pz - t.lz, l = Math.hypot(dx, dz); if (l < 0.8) return; const jump = l > 6; t.lx = w.px; t.lz = w.pz; const d0 = t.d; t.d += Math.min(l, 2); const a = w.ground && !jump && !c.wrecked ? Math.min(1, 0.55 + w.slip * 0.12 + w.mud * 0.4 + w.carry * 0.4) * lerp(1, 0.4, smooth(0.6, 0.85, world.kindAt(w.px, w.pz)) * (1 - Math.max(w.mud, w.carry))) : 0, was = t.on, old = t.e; t.on = a;
+      const hw = c.spec.tread ?? 0.18, nx = (dz / l) * hw, nz = (-dx / l) * hw, e = (t.e = []); for (const s of [-1, 1]) { const x = w.px + nx * s, z = w.pz + nz * s; e.push(x, world.top(x, z) + 0.035, z); } const cw = t.c0 ?? 0, c1 = (t.c0 = smooth(0.05, 0.6, w.carry));
+      if (jump || !old || (a === 0 && was === 0)) return; const o = (li * this.n + t.k) * 12, O = o / 3 * 4; for (let q = 0; q < 6; q++) { P[o + q] = old[q]; P[o + 6 + q] = e[q]; } for (const [q, s, d, v, m] of [[0, -1, d0, was, cw], [4, 1, d0, was, cw], [8, -1, t.d, a, c1], [12, 1, t.d, a, c1]]) { Q[O + q] = s; Q[O + q + 1] = d; Q[O + q + 2] = v; Q[O + q + 3] = m; }
+      t.k = (t.k + 1) % this.n; this.P.addUpdateRange(o, 12); this.Q.addUpdateRange(O, 16); this.P.needsUpdate = this.Q.needsUpdate = true; });
   }
 }

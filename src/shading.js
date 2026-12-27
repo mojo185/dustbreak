@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { SUN, W, CELL, HALF } from './world.js';
 import { rng, clamp, smooth } from './noise.js';
+import { TILE, S, CELLS, LO, SPAN, THICK, SOIL_SLOPE } from './soil.js';
 
 export const sunDir = new THREE.Vector3(...SUN);
-export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) } };
+export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) } };
 // Sfeer van een baan: kleurtoon van de grond, kleur van de nevel en van het stof. De nevelkleur loopt via scene.fog, dan krijgt elk materiaal hem vanzelf.
 export function setLook(look, scene) { U.uTone.value.set(...look.tone); U.uDust.value.set(...look.dust); U.fogColor.value.setRGB(...look.haze); scene.fog.color.copy(U.fogColor.value); }
 
@@ -77,13 +78,27 @@ export function makeTextures(n) {
     for (let i = 0; i < h.length; i++) { const s1 = clamp((f2[i] - f1[i] - 0.30) * 3.2) * smooth(0.46, 0.62, a[i]), s2 = clamp((f4[i] - f3[i] - 0.52) * 3.6) * smooth(0.40, 0.52, 1 - a[i]); p[i] = Math.max(s1 * 0.7, s2); h[i] = clamp(a[i] * 0.62 + (gr[i] - 0.5) * 0.22 + s1 * 0.13 + s2 * 0.24 + 0.05); } U.tSand.value = packTex(n, h, p, 3.0); }
 }
 export function bakeTextures(world) {
-  const d = new Uint8Array(W * W * 4), hgt = new Uint16Array(W * W);
+  const d = new Uint8Array(W * W * 4), hgt = new Uint16Array(W * W * 2); // hoogte en soort ondergrond
   for (let o = 0; o < W * W; o++) {
-    d[o * 4] = world.sun[o] * 255; d[o * 4 + 1] = world.ao[o] * 255; d[o * 4 + 2] = world.mud[o] * 255; d[o * 4 + 3] = clamp((world.edge[o] + 16) / 40) * 255; hgt[o] = THREE.DataUtils.toHalfFloat(world.H[o]);
+    d[o * 4] = world.sun[o] * 255; d[o * 4 + 1] = world.ao[o] * 255; d[o * 4 + 2] = world.mud[o] * 255; d[o * 4 + 3] = clamp((world.edge[o] + 16) / 40) * 255; hgt[o * 2] = THREE.DataUtils.toHalfFloat(world.H[o]); hgt[o * 2 + 1] = THREE.DataUtils.toHalfFloat(world.kind[o]);
   }
   U.tBake.value?.dispose(); U.tGround.value?.dispose();
   const mk = (a, f, ty) => { const t = new THREE.DataTexture(a, W, W, f, ty); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
-  U.tBake.value = mk(d, THREE.RGBAFormat, THREE.UnsignedByteType); U.tGround.value = mk(hgt, THREE.RedFormat, THREE.HalfFloatType);
+  for (const k of ['tBake', 'tGround', 'tSoil', 'tSoilIx']) U[k].value?.dispose();
+  U.tBake.value = mk(d, THREE.RGBAFormat, THREE.UnsignedByteType); U.tGround.value = mk(hgt, THREE.RGFormat, THREE.HalfFloatType);
+  // modderlaag: alle tegels in een plaat, plus een kleine kaart die zegt welke tegel waar ligt
+  const s = world.soil, ix = new Uint8Array(s.n * s.n * 4); s.index.forEach((k, o) => { if (k < 0) return; const [x, y] = s.slot(k); ix[o * 4] = x / S; ix[o * 4 + 1] = y / S; ix[o * 4 + 2] = 255; });
+  U.tSoil.value = new THREE.DataTexture(s.px, s.w, s.hgt); U.tSoil.value.magFilter = U.tSoil.value.minFilter = THREE.LinearFilter; U.tSoil.value.needsUpdate = true; soilV = s.version;
+  U.tSoilIx.value = new THREE.DataTexture(ix, s.n, s.n); U.tSoilIx.value.needsUpdate = true;
+}
+let soilV = 0;
+// Nieuwe sporen naar de grafische chip: alleen de rechthoekjes die veranderd zijn, hooguit max per beeld.
+export function flushSoil(renderer, soil, x, z, max) {
+  const t = U.tSoil.value; if (soil.version !== soilV) { soilV = soil.version; t.needsUpdate = true; return; }
+  const h = renderer.properties.get(t).__webglTexture; if (!h || !soil.dirty.size) return; const gl = renderer.getContext(), st = renderer.state; st.bindTexture(gl.TEXTURE_2D, h);
+  st.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); st.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); st.pixelStorei(gl.UNPACK_ALIGNMENT, 4); st.pixelStorei(gl.UNPACK_ROW_LENGTH, soil.w);
+  soil.changes(x, z, max, (X, Y, w, hh) => { st.pixelStorei(gl.UNPACK_SKIP_PIXELS, X); st.pixelStorei(gl.UNPACK_SKIP_ROWS, Y); gl.texSubImage2D(gl.TEXTURE_2D, 0, X, Y, w, hh, gl.RGBA, gl.UNSIGNED_BYTE, soil.px); });
+  st.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); st.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); st.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
 }
 // Lage frequenties een keer voormengen op de grafische chip: scheelt vier textuurstappen per pixel.
 let mixRt = null;
@@ -123,9 +138,9 @@ export function patch(mat, { pars = '', color = '', rough = '', normal = '', vpa
 const AMBIENT = /* glsl */ `
 vec3 skyLight(vec3 n){ return max(vec3(1.018,0.862,0.865) + vec3(0.217,0.151,0.087)*n.x + vec3(0.077,0.243,0.414)*n.y + vec3(0.102,0.071,0.037)*n.z, 0.0); }`;
 // Goedkoop materiaal voor alles wat geen lak is: diffuus zonlicht x gebakken zon, plus omgevingslicht.
-export function patchFast(mat, { tone = false, pars = '', color = '', vpars = '', vert = '', key = '', normal = true } = {}) {
+export function patchFast(mat, { tone = false, pars = '', color = '', vpars = '', vert = '', vary = '', uniforms = {}, key = '', normal = true } = {}) {
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U);
+    Object.assign(s.uniforms, U, uniforms); vpars += vary; pars = vary + pars; vary = '';
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${vpars}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLP = position;\n${vert}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -134,7 +149,7 @@ export function patchFast(mat, { tone = false, pars = '', color = '', vpars = ''
           wq = instanceMatrix*wq; wn = mat3(instanceMatrix)*wn;
         #endif
         vWP = (modelMatrix*wq).xyz; vWN = mat3(modelMatrix)*wn;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tCliff,tGround,tMix,tSky; uniform vec3 uSun,uDust; uniform vec4 uTone; vec3 groundTone(vec3 c, float mud){ float l=dot(c,vec3(0.35,0.5,0.15)); return mix(c,uTone.rgb*(l/(l+0.2))*mix(vec3(1.0),vec3(0.40,0.36,0.33),mud),uTone.a); } varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${pars}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tCliff,tGround,tMix,tSky,tSoil,tSoilIx; uniform vec3 uSun,uDust; uniform vec4 uTone; vec3 groundTone(vec3 c, float mud){ float l=dot(c,vec3(0.35,0.5,0.15)); return mix(c,uTone.rgb*(l/(l+0.2))*mix(vec3(1.0),vec3(0.40,0.36,0.33),mud),uTone.a); } varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${pars}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); vec3 extra = vec3(0.0);\n${color}\n${tone ? 'diffuseColor.rgb = groundTone(diffuseColor.rgb, smoothstep(0.25,0.7,bake.b));' : ''}`)
       .replace('#include <normal_fragment_maps>', normal ? 'normal = normalize((viewMatrix*vec4(newN,0.0)).xyz);' : 'newN = normalize((vec4(normal,0.0)*viewMatrix).xyz);')
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= bake.r;')
@@ -170,9 +185,36 @@ void earth(vec3 p, vec3 n, float slopeBias, vec4 m, out vec3 col, out vec3 nn, o
   nn = normalize(n + rk*(sx*vec3(0.0,a.y,a.x) + (1.0-sx)*vec3(a.x,a.y,0.0)) + (1.0-rk)*vec3(b.x,0.0,b.y));
 }`;
 
-export function terrainMaterial(far) {
+// ---------- modder ----------
+// Kleuren van alle modder bij elkaar: verse korst, omgewoeld en nat, water in de geulen.
+const MUDC = { crustLo: '0.150,0.078,0.044', crustHi: '0.255,0.142,0.082', churnLo: '0.066,0.032,0.018', churnHi: '0.150,0.076,0.042', pool: '0.060,0.034,0.021' };
+export const SOIL = /* glsl */ `
+vec4 soilPx(vec2 slot, vec2 g){ return textureLod(tSoil, (slot*${S.toFixed(1)}+g+0.5)/vec2(textureSize(tSoil,0)), 0.0); }
+float soilH(vec4 s){ return s.r*${SPAN.toFixed(3)}+(${LO.toFixed(3)}); }`;
+// Kleur, helling en glans van modder. so = hoogte, omgewoeld, helling. Diepe sporen lopen vol water en spiegelen de lucht.
+const MUD = /* glsl */ `
+${SOIL}
+void mudLook(vec4 so, float k, vec3 N0, vec4 s1, vec4 dt, float mb, vec4 bake, inout vec3 col, inout vec3 nn, inout vec3 extra){
+  float dist = length(vWP-cameraPosition), T = ${THICK.toFixed(2)}*smoothstep(0.2,0.85,bake.b), rel = soilH(so)-T, churn = so.g*step(0.01,T);
+  float deep = clamp(-rel*4.6,0.0,1.0), ridge = smoothstep(0.02,0.10,rel);
+  float pool = max(smoothstep(0.50,0.62, mb*0.6+(1.0-dt.b)*0.42 - rel*0.9)*smoothstep(0.55,0.95,bake.b)*(1.0-ridge), smoothstep(0.50,0.74, deep+(mb-0.5)*1.1+(dt.b-0.5)*0.45)*step(0.02,churn));
+  vec3 fresh = mix(vec3(${MUDC.crustLo}), vec3(${MUDC.crustHi}), s1.b), wet = mix(vec3(${MUDC.churnLo}), vec3(${MUDC.churnHi}), s1.b);
+  vec3 c = mix(fresh, wet, churn*(1.0-0.45*ridge)); c = mix(c, vec3(${MUDC.pool}), pool); c *= 1.0-0.30*deep*(1.0-pool);
+  col = mix(col, c, k);
+  float near = 1.0-smoothstep(45.0,110.0,dist); vec2 sl = (so.ba-0.5)*2.0*${SOIL_SLOPE.toFixed(2)}*near;
+  vec3 mn = normalize(N0 + vec3(sl.x,0.0,sl.y) + vec3(s1.r-0.5,0.0,s1.g-0.5)*(0.55+0.9*churn)*near);
+  vec2 rip = vec2(sin(vWP.x*2.1+uTime*1.7+dt.r*5.0), cos(vWP.z*2.3-uTime*1.5+dt.g*5.0))*0.012;
+  mn = normalize(mix(mn, vec3(rip.x,1.0,rip.y), pool*0.96)); nn = normalize(mix(nn, mn, k));
+  vec3 V = normalize(vWP-cameraPosition), R = reflect(V, nn); R.y = max(R.y, 0.02);
+  float fr = 0.03+0.97*pow(1.0-max(dot(-V,nn),0.0),5.0), gl = mix(0.40,0.85,churn);
+  vec3 sk = textureLod(tSky, vec2(atan(R.z,R.x)/6.2831853+0.5, asin(R.y)/3.14159265+0.5), mix(4.0,0.0,pool)).rgb;
+  float sp = pow(max(dot(R,uSun),0.0), mix(26.0,420.0,pool))*mix(0.8,16.0,pool);
+  extra = (sk*fr*mix(0.30,0.75,pool)*bake.g + vec3(1.0,0.74,0.47)*sp*(fr+0.05*(1.0-pool))*2.0*bake.r)*max(pool,gl)*k*(1.0-0.5*deep*(1.0-pool));
+}`;
+
+export function terrainMaterial(far, lite = false) {
   return patchFast(new THREE.MeshLambertMaterial(), {
-    tone: true, key: 'terrain' + far, pars: earth(far) + HAZE.replace(/hazeColor/g, 'hazeC').replace(/hazeAmount/g, 'hazeA'), color: /* glsl */ `
+    tone: true, key: 'terrain' + far + lite, pars: earth(far) + MUD, color: /* glsl */ `
     float rk; vec4 m = texture2D(tMix, bakeUv(vWP.xz)); vec4 s1;
     earth(vWP, normalize(vWN), 0.0, m, diffuseColor.rgb, newN, rk, s1);
     float edge = bake.a*40.0-16.0;
@@ -180,24 +222,37 @@ export function terrainMaterial(far) {
       ${far ? 'vec4 dt = vec4(0.5);' : 'vec4 dt = texture2D(tSand, vWP.xz*0.055+0.37);'}
       float road = (1.0-smoothstep(-3.5,2.0,edge+(dt.b-0.5)*7.0))*(1.0-rk);
       float ruts = 0.5+0.5*sin(edge*2.6+(dt.b-0.5)*3.0);
+      // soort ondergrond: los zand, aangereden aarde, grind of kale rots
+      float kd = texture2D(tGround, bakeUv(vWP.xz)).g + (dt.b-0.5)*0.22, sand = 1.0-smoothstep(0.22,0.38,kd), rock = smoothstep(0.76,0.84,kd), grit = smoothstep(0.54,0.62,kd)*(1.0-rock);
       vec3 dirt = mix(vec3(0.34,0.19,0.115), vec3(0.54,0.345,0.220), dt.b)*(0.50+0.80*s1.b)*(0.78+0.28*ruts)*(1.0-0.2*s1.a);
-      diffuseColor.rgb = mix(diffuseColor.rgb, dirt, road*0.85);
+      vec3 sandC = mix(vec3(0.58,0.375,0.220), vec3(0.76,0.540,0.345), dt.b)*(0.66+0.50*s1.b)*(0.86+0.17*ruts);
+      ${far ? `vec3 gritC = vec3(0.33,0.225,0.165), rockC = vec3(0.40,0.205,0.125);` : `
+      vec4 gt = ${lite ? 's1' : 'texture2D(tSand, vWP.xz*0.43+0.19)'}, rt = texture2D(tRock, vWP.xz*0.085); // lite: grind gebruikt de zandtextuur die er al is
+      vec3 gritC = mix(vec3(0.225,0.145,0.100), mix(vec3(0.36,0.235,0.165), vec3(0.50,0.420,0.350), fract(gt.b*9.0+m.b*5.0)), smoothstep(0.10,0.45,max(gt.a,s1.a)))*(0.55+0.85*gt.b)*(0.88+0.14*ruts);
+      vec3 rockC = mix(vec3(0.27,0.120,0.068), vec3(0.56,0.315,0.195), rt.b)*(0.45+0.95*rt.b)*(0.92+0.12*ruts); rockC = mix(rockC, sandC*0.85, smoothstep(0.42,0.26,rt.b)*0.75);
+      float rp = sin(dot(vWP.xz,vec2(1.9,3.1))*2.1+(dt.r+dt.b)*9.0+s1.b*2.0); vec2 up = vec2(0.52,0.85)*rp*0.13*sand*(1.0-ruts*0.5);
+      newN = normalize(newN + road*(vec3(up.x,0.0,up.y) + vec3(gt.r-0.5,0.0,gt.g-0.5)*2.6*grit + vec3(rt.r-0.5,0.0,rt.g-0.5)*2.8*rock));`}
+      dirt = mix(mix(mix(dirt, sandC, sand), gritC, grit), rockC, rock);
+      diffuseColor.rgb = mix(diffuseColor.rgb, dirt, road*0.88);
       float mud = smoothstep(0.25,0.75, bake.b + (dt.b-0.5)*0.5)*(1.0-rk*0.8);
       if (mud > 0.01) {
-        float pool = smoothstep(0.50,0.62, m.b*0.6+(1.0-dt.b)*0.42)*smoothstep(0.55,0.95,bake.b);
-        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.125,0.062,0.034), vec3(0.215,0.112,0.062), s1.b), mud);
-        newN = normalize(mix(newN, normalize(vWN), mud*0.6));
-        vec2 rip = vec2(sin(vWP.x*2.1+uTime*1.7+dt.r*5.0), cos(vWP.z*2.3-uTime*1.5+dt.g*5.0))*0.012;
-        newN = normalize(mix(newN, vec3(rip.x,1.0,rip.y), pool*0.97));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075,0.040,0.024), pool);
-        // spiegeling: een enkele blik in de geschilderde lucht
-        vec3 V = normalize(vWP-cameraPosition), R = reflect(V, newN); R.y = max(R.y, 0.02);
-        float fr = 0.03+0.97*pow(1.0-max(dot(-V,newN),0.0),5.0);
-        vec3 sk = pool > 0.02 ? textureLod(tSky, vec2(atan(R.z,R.x)/6.2831853+0.5, asin(R.y)/3.14159265+0.5), 0.0).rgb : hazeC(R);
-        float sp = pow(max(dot(R,uSun),0.0), mix(18.0,420.0,pool))*mix(0.35,16.0,pool);
-        extra = (sk*fr*mix(0.22,0.75,pool)*bake.g + vec3(1.0,0.74,0.47)*sp*fr*2.0*bake.r)*max(pool,mud*0.55);
+        vec4 so = vec4((${THICK.toFixed(2)}*smoothstep(0.2,0.85,bake.b)-(${LO.toFixed(3)}))/${SPAN.toFixed(3)},0.0,0.5,0.5);
+        ${far ? '' : `vec2 tp = (vWP.xz+${HALF.toFixed(1)})/${TILE.toFixed(1)}; vec4 ix = texelFetch(tSoilIx, ivec2(tp), 0); if (ix.b > 0.5) so = soilPx(floor(ix.rg*255.0+0.5), fract(tp)*${CELLS.toFixed(1)});`}
+        mudLook(so, mud, normalize(vWN), s1, dt, m.b, bake, diffuseColor.rgb, newN, extra);
       }
     }` });
+}
+// De modderhuid dicht bij de camera: een fijn net dat de hoogte van de sporen volgt en aan de randen onder het zand verdwijnt.
+export function mudMaterial(fade) {
+  return patchFast(new THREE.MeshLambertMaterial(), {
+    tone: true, key: 'mud', uniforms: { uFade: { value: fade } }, vpars: `attribute vec4 iT; uniform vec2 uFade; uniform sampler2D tGround,tSoil; ${BAKE_UV} ${SOIL}`, vert: /* glsl */ `
+    vec2 mg = position.xz, mp = iT.xy+mg*${(TILE / CELLS).toFixed(4)}; float e0 = ${CELL.toFixed(6)};
+    float g0 = texture2D(tGround,bakeUv(mp)).r;
+    objectNormal = normalize(vec3(g0-texture2D(tGround,bakeUv(mp+vec2(e0,0.0))).r, e0, g0-texture2D(tGround,bakeUv(mp+vec2(0.0,e0))).r));
+    transformed = vec3(mp.x, g0+soilH(soilPx(iT.zw,mg))-0.55*smoothstep(uFade.x,uFade.y,distance(mp,cameraPosition.xz)), mp.y); vG = vec4(iT.zw,mg);`, vary: 'varying vec4 vG;',
+    pars: MUD, color: /* glsl */ `
+    vec4 m = texture2D(tMix, bakeUv(vWP.xz)), s1 = texture2D(tSand, vWP.xz*0.21), dt = texture2D(tSand, vWP.xz*0.055+0.37);
+    mudLook(soilPx(floor(vG.xy+0.5), vG.zw), 1.0, normalize(vWN), s1, dt, m.b, bake, diffuseColor.rgb, newN, extra);` });
 }
 export function rockMaterial(bias = 0, far = false) {
   return patchFast(new THREE.MeshLambertMaterial(), {

@@ -25,6 +25,14 @@ const check = (name, ok) => { if (!ok) bad++; console.log(name, ok ? 'ok' : 'FOU
 }
 { // water koelt sneller dan modder of lucht
   const f = w.fords[0], cool = (i) => { const c = put('pickup', i, 0); c.heat = 0.9; for (let t = 0; t < 60; t++) c.step(1 / 120); return 0.9 - c.heat; }; check('water koelt de boost', cool(f.i) > 3 * cool(5)); }
+{ // modder: sporen blijven liggen, zwaar drukt dieper, een nieuwe race is weer glad, en de rand van een spoor geeft geen klap
+  const R = w.main, i0 = R.mud.findIndex((m, i) => m > 0.95 && R.mud[R.at(i + 14)] > 0.95), S = w.soil, X = R.x[i0 + 6], Z = R.z[i0 + 6];
+  const pass = (type, n) => { S.reset(); for (let k = 0; k < n; k++) { const c = put(type, i0, 20); c.input.gas = 1; for (let t = 0; t < 110; t++) c.step(1 / 120); } let lo = 9, hi = 0; for (let l = -2.5; l <= 2.5; l += 0.1) { const h = S.at(X - R.tz[i0 + 6] * l, Z + R.tx[i0 + 6] * l); lo = Math.min(lo, h); hi = Math.max(hi, h); } return [lo, hi]; };
+  S.reset(); const vers = S.at(X, Z), licht = pass('buggy', 1), diep = pass('buggy', 6), zwaar = pass('kolos', 1);
+  check('banden drukken een spoor in de modder', licht[0] < vers - 0.05 && licht[1] > vers); check('elke ronde wordt het spoor dieper', diep[0] < licht[0] - 0.03); check('een zware truck drukt dieper', zwaar[0] < licht[0] - 0.02);
+  S.reset(); check('nieuwe race begint met verse modder', Math.abs(S.at(X, Z) - vers) < 1e-6);
+  { const c = put('pickup', i0 + 3, 0); c.input.gas = 1; for (let t = 0; t < 360; t++) c.step(1 / 120); check('wegrijden uit diepe modder lukt', c.speed > 8); }
+}
 { // beide routes zijn te rijden: wie hoog kiest, komt ook echt boven en verliest daar geen tijd aan de rotswand
   for (const w of worlds) for (const type of Object.keys(SPECS)) for (const high of [true, false]) {
     const r = new Race(w, type, 3, 1), p = r.player; r.demo = true; r.cars = [p]; p.ai.chooseRoute = () => { p.ai.high = high; }; p.ai.maybeErr = () => {}; let up = false;

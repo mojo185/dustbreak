@@ -105,7 +105,7 @@ export class Sound {
 
     // ondergrond, wind en water
     const gr = p.ground / 4, slip = Math.max(...p.wheels.map((w) => w.slip)), wet = Math.min(1, p.inWater * 2), dry = clamp(1 - p.inMud * 1.3 - wet), big = p.type === 'kolos' ? 0.8 : p.spec.bike ? 1.2 : 1, k = clamp(s / 42);
-    loop('grind', gr * dry * (0.04 * clamp(s / 3) + 0.21 * k ** 1.2), (0.62 + 0.5 * k) * big); loop('schuif', gr * dry * smooth(2.2, 9, slip) * 0.26 * clamp(s / 8), 0.75 + 0.35 * k); loop('modder', gr * smooth(0.12, 0.7, p.inMud) * 0.38 * clamp(s / 14), (0.7 + 0.5 * k) * big); loop('water', gr * wet * 0.42 * clamp(s / 12), 0.8 + 0.35 * k);
+    loop('grind', gr * dry * (0.04 * clamp(s / 3) + 0.21 * k ** 1.2) * (0.75 + 0.55 * p.kind), (0.62 + 0.5 * k) * big * (0.86 + 0.3 * p.kind)); loop('schuif', gr * dry * smooth(2.2, 9, slip) * 0.26 * clamp(s / 8), 0.75 + 0.35 * k); loop('modder', gr * smooth(0.12, 0.7, p.inMud) * 0.38 * clamp(s / 14 + slip * 0.05), (0.7 + 0.5 * k + Math.min(0.25, slip * 0.03)) * big); loop('water', gr * wet * 0.42 * clamp(s / 12), 0.8 + 0.35 * k);
     loop('wind', 0.22 * k ** 2 * (gr ? 0.75 : 1.25), 0.7 + 0.6 * k); loop('boost', p.boosting ? 0.27 : 0, 0.85 + p.heat * 0.45);
     if (p.boosting && !this.boosted) this.play('ontsteek', { v: 0.55, echo: 0.2 }); this.boosted = p.boosting;
     // tikken en dreunen van de vering over losse hobbels

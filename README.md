@@ -25,6 +25,7 @@ Boost verhit de motor. Bij een volle balk ontploft hij, piepjes waarschuwen voor
 - `src/tracks.js`: de gegevens per baan: route, schansen, modder, water, landschap en kleuren
 - `src/world.js`: maakt van die gegevens een wereld: routes, hoogtekaart, schansen, modder en vooraf berekend zonlicht
 - `src/vehicle.js`: rijgedrag, vering, botsingen en de eigenschappen per voertuig (`SPECS`)
+- `src/soil.js`: de modderlaag. Een raster van 25 cm boven op de hoogtekaart waar banden geulen in drukken die de hele race blijven liggen. Zware wagens drukken dieper, verse modder zuigt meer dan een vastgereden spoor
 - `src/world.js` legt ook de doorwaadbare plassen vast (`fords`)
 - `src/race.js`: wedstrijdverloop, ronden en posities
 - `src/cup.js`: het kampioenschap: races, punten, stand en startopstelling
