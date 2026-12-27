@@ -1,0 +1,52 @@
+// Culling: niets naar de grafische chip sturen wat toch niet te zien is.
+//  1. occlusion: vooraf berekende zichtbaarheid per stuk baan (PVS), dus niets achter canyonwanden
+//  2. frustum:   niets buiten het camerabeeld
+//  3. afstand:   kleine dingen verdwijnen eerder dan grote
+import * as THREE from 'three';
+import { N, CELL, HALF, worldHash } from './world.js';
+import { PVS_DATA, PVS_HASH, PVS_STEP } from './pvs.js';
+
+export const Q = 48, C = N / Q; // cellen per blok, blokken per zijde
+const chunkOf = (x, z) => { const i = Math.min(C - 1, Math.max(0, ((x + HALF) / (Q * CELL)) | 0)), j = Math.min(C - 1, Math.max(0, ((z + HALF) / (Q * CELL)) | 0)); return j * C + i; };
+
+export class Culler {
+  constructor(world) {
+    this.world = world; this.row = -1; this.on = true; this.p = new Float32Array(24); this.fr = new THREE.Frustum(); this.m = new THREE.Matrix4(); this.x = this.y = this.z = 0; this.props = [];
+    if (worldHash(world) === PVS_HASH) { const s = atob(PVS_DATA); this.bits = Uint8Array.from(s, (c) => c.charCodeAt(0)); } else console.warn('Zichtbaarheidsdata hoort niet bij deze wereld. Draai tools/build-pvs.mjs.');
+    this.base = new Map(); let b = 0; for (const R of world.routes) { this.base.set(R, b); b += Math.ceil(R.n / PVS_STEP); }
+  }
+  update(camera, car) {
+    this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.m); this.fr.planes.forEach((q, i) => { this.p[i * 4] = q.normal.x; this.p[i * 4 + 1] = q.normal.y; this.p[i * 4 + 2] = q.normal.z; this.p[i * 4 + 3] = q.constant; });
+    this.x = camera.position.x; this.y = camera.position.y; this.z = camera.position.z;
+    const R = car.route, off = car.dist > R.w[car.idx] + 5 || this.y > this.world.height(this.x, this.z) + 7.5;
+    this.row = this.bits && this.on && !off ? this.base.get(R) + Math.floor(car.idx / PVS_STEP) : -1;
+    for (const o of this.props) o.m.visible = this.sees(o.c) && this.inView(o.x, o.y, o.z, o.r) && this.dist2(o.x, o.z) < o.max * o.max;
+  }
+  sees(c) { if (this.row < 0) return true; const o = this.row * C * C + c; return (this.bits[o >> 3] >> (o & 7)) & 1; }
+  seesAt(x, z) { return this.sees(chunkOf(x, z)); }
+  dist2(x, z) { return (x - this.x) ** 2 + (z - this.z) ** 2; }
+  inView(x, y, z, r) { const p = this.p; for (let i = 0; i < 24; i += 4) if (p[i] * x + p[i + 1] * y + p[i + 2] * z + p[i + 3] < -r) return false; return true; }
+  // vast decorstuk dat als geheel aan of uit gaat
+  prop(m, max) { m.geometry.computeBoundingSphere(); const s = m.geometry.boundingSphere, c = s.center.clone(); m.updateMatrixWorld(); c.applyMatrix4(m.matrixWorld); this.props.push({ m, x: c.x, y: c.y, z: c.z, r: s.radius + 1, c: chunkOf(c.x, c.z), max }); }
+}
+
+// Veel gelijke voorwerpen: een tekenopdracht per detailniveau, met elk frame alleen de zichtbare exemplaren erin.
+export class Field {
+  constructor(scene, items, { geo, mat, lod = null, lodAt = 0, max, cast = false }) {
+    this.max = max; this.lodAt = lodAt; this.cells = new Map();
+    for (const { m, r } of items) { const e = m.elements, c = chunkOf(e[12], e[14]); (this.cells.get(c) || this.cells.set(c, []).get(c)).push({ e: Float32Array.from(e), r, x: e[12], y: e[13], z: e[14], max: max(r) }); }
+    const mk = (g, n, sh) => { const im = new THREE.InstancedMesh(g, mat, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = sh; im.receiveShadow = sh || !lod; im.count = 0; scene.add(im); return im; };
+    this.near = mk(geo, items.length, cast); this.far = lod ? mk(lod, items.length, false) : null; this.biggest = Math.max(...items.map((i) => max(i.r)));
+  }
+  update(cu) {
+    let n = 0, f = 0; const A = this.near.instanceMatrix.array, B = this.far?.instanceMatrix.array, reach = this.biggest + 46;
+    for (const [c, l] of this.cells) {
+      const cx = ((c % C) + 0.5) * Q * CELL - HALF, cz = (((c / C) | 0) + 0.5) * Q * CELL - HALF, D = cu.dist2(cx, cz); if (D > reach * reach || !cu.sees(c)) continue;
+      for (const o of l) {
+        const d2 = cu.dist2(o.x, o.z); if (d2 > o.max * o.max) continue; if (!cu.inView(o.x, o.y, o.z, o.r * 1.4) && !(this.near.castShadow && d2 < 400)) continue;
+        const d = Math.sqrt(d2), k = Math.min(1, (o.max - d) / (o.max * 0.15)), far = B && d > this.lodAt, T = far ? B : A, q = (far ? f++ : n++) * 16; for (let i = 0; i < 12; i++) T[q + i] = o.e[i] * k; T[q + 12] = o.e[12]; T[q + 13] = o.e[13]; T[q + 14] = o.e[14]; T[q + 15] = 1;
+      }
+    }
+    for (const [im, k] of [[this.near, n], [this.far, f]]) if (im) { im.count = k; im.visible = k > 0; if (k) { im.instanceMatrix.clearUpdateRanges(); im.instanceMatrix.addUpdateRange(0, k * 16); im.instanceMatrix.needsUpdate = true; } }
+  }
+}

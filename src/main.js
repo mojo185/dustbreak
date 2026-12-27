@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { buildWorld, bakeLight, SIZE } from './world.js';
 import { SPECS } from './vehicle.js';
 import { Race, LAPS } from './race.js';
-import { makeTextures, bakeTextures, makeSky, sunDir, U } from './shading.js';
+import { makeTextures, bakeTextures, bakeMix, makeSky, sunDir, U } from './shading.js';
 import { buildLandscape } from './landscape.js';
-import { CarView } from './carmodels.js';
+import { Fleet } from './carmodels.js';
 import { Particles, Tracks, DUST, MUD, FIRE, SPARK, SMOKE } from './effects.js';
 import { Post } from './post.js';
 import { Sound } from './audio.js';
@@ -15,14 +15,15 @@ const $ = (i) => document.getElementById(i), params = new URLSearchParams(locati
 const store = { get(k) { try { return localStorage.getItem('dustbreak.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('dustbreak.' + k, v); } catch { /* privémodus */ } } };
 const mobile = matchMedia('(pointer:coarse)').matches && !matchMedia('(pointer:fine)').matches;
 const QUAL = {
-  laag: { label: 'laag', px: 1, msaa: 0, shadow: 1024, parts: 700, tex: 256, sky: 1024, lod: 0.65, high: false, rate: 0.45 },
-  midden: { label: 'midden', px: 1.4, msaa: 2, shadow: 1024, parts: 1200, tex: 512, sky: 1536, lod: 0.9, high: false, rate: 0.7 },
-  hoog: { label: 'hoog', px: 2, msaa: 4, shadow: 2048, parts: 2600, tex: 512, sky: 3072, lod: 1.5, high: true, rate: 1 },
+  // mp = doel in miljoen beeldpunten, view = zichtafstand voor klein spul, lod = afstand waarop terrein grover wordt
+  laag: { label: 'laag', mp: 0.33, msaa: 0, shadow: 512, box: 22, parts: 500, tex: 256, sky: 1024, lod: 0.5, view: 0.6, high: false, lite: true, rate: 0.4 },
+  midden: { label: 'midden', mp: 0.55, msaa: 0, shadow: 1024, box: 28, parts: 900, tex: 512, sky: 1536, lod: 0.8, view: 0.8, high: false, lite: true, rate: 0.6 },
+  hoog: { label: 'hoog', mp: 2.1, msaa: 4, shadow: 2048, box: 42, parts: 2200, tex: 512, sky: 3072, lod: 1.5, view: 1.4, high: true, lite: false, rate: 1 },
 };
 const qName = QUAL[params.get('q')] ? params.get('q') : QUAL[store.get('q')] ? store.get('q') : mobile ? 'midden' : 'hoog', q = QUAL[qName];
 const tick = () => new Promise((r) => setTimeout(r, 0)), prog = (p, m) => { $('bar').style.width = p * 100 + '%'; if (m) $('loadmsg').textContent = m; };
 
-let renderer, scene, camera, post, world, race, views = [], parts, tracks, terrain, sun, sound = new Sound(), input = new Input();
+let renderer, scene, camera, post, world, race, fleet, parts, tracks, land, sun, sound = new Sound(), input = new Input();
 let state = 'load', type = SPECS[store.get('car')] ? store.get('car') : 'pickup', camMode = 0, slow = 1, shake = 0, lensMud = 0, flash = 0, menuT = 0, scale = 1, ft = 16, crashT = 0, bestLap = +store.get('best') || 0, lapStart = 0, lastLap = -1, msgT = 0, count = 9, carGroup, sat = 1;
 const cam = { p: new THREE.Vector3(), t: new THREE.Vector3(), fov: 62, yaw: 0 }, v3 = new THREE.Vector3(), mapCtx = $('map').getContext('2d'); let mapBg;
 
@@ -32,18 +33,18 @@ async function boot() {
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(60, 1, 0.15, 4000); scene.fog = new THREE.Fog(0xffffff, 1, 2);
   prog(0.05); await tick(); world = buildWorld(); prog(0.35, 'Zonlicht berekenen'); await tick();
   for (const p of bakeLight(world)) { prog(0.35 + p * 0.25); await tick(); }
-  prog(0.62, 'Zand en rots mengen'); await tick(); await document.fonts?.load('40px Anton').catch(() => {}); makeTextures(q.tex); bakeTextures(world); prog(0.75, 'Lucht schilderen'); await tick();
+  prog(0.62, 'Zand en rots mengen'); await tick(); await document.fonts?.load('40px Anton').catch(() => {}); makeTextures(q.tex); bakeTextures(world); bakeMix(renderer); prog(0.75, 'Lucht schilderen'); await tick();
   const sky = makeSky(renderer, q.sky); scene.environment = sky.env; scene.environmentIntensity = 0.62; scene.add(sky.dome);
-  sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.74, 0.47), 6.4); sun.castShadow = true; sun.shadow.mapSize.set(q.shadow, q.shadow); const S = sun.shadow.camera; S.left = S.bottom = -42; S.right = S.top = 42; S.near = 1; S.far = 220; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
-  prog(0.82, 'Stenen neerleggen'); await tick(); terrain = buildLandscape(world, scene, q); parts = new Particles(scene, q.parts); post = new Post(renderer, q); post.out.uniforms.tN.value = U.tRock.value; U.tRock.value.needsUpdate = true;
+  sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.74, 0.47), 6.4); sun.castShadow = true; sun.shadow.mapSize.set(q.shadow, q.shadow); const S = sun.shadow.camera; S.left = S.bottom = -q.box; S.right = S.top = q.box; S.near = 1; S.far = 220; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
+  prog(0.82, 'Stenen neerleggen'); await tick(); land = buildLandscape(world, scene, q); parts = new Particles(scene, q.parts); post = new Post(renderer, q); post.out.uniforms.tN.value = U.tRock.value; U.tRock.value.needsUpdate = true;
   prog(0.92, 'Motoren warmdraaien'); await tick(); drawMap(); newRace(); ui(); resize(); setState('menu'); frame(1 / 60); prog(1); await tick(); $('load').classList.add('off'); setTimeout(() => $('load')?.remove(), 900);
   input.pressed.clear(); if (!TEST) requestAnimationFrame(loop); else window.ready = true;
 }
 function fail(m) { $('loadmsg').textContent = m; document.querySelector('.bar').hidden = true; }
 
 function newRace() {
-  if (carGroup) { scene.remove(carGroup); carGroup.traverse((o) => { if (o.isMesh) o.material.dispose?.(); }); }
-  carGroup = new THREE.Group(); scene.add(carGroup); race = new Race(world, type, (Math.random() * 1e6) | 0); views = race.cars.map((c) => new CarView(c, carGroup, q)); tracks = new Tracks(carGroup, race.cars, mobile ? 160 : 420);
+  if (carGroup) { scene.remove(carGroup); carGroup.traverse((o) => { if (o.isMesh) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); }); for (const o of fleet.w) o.geometry.dispose(); tracks.g.dispose(); }
+  carGroup = new THREE.Group(); scene.add(carGroup); race = new Race(world, type, (Math.random() * 1e6) | 0); fleet = new Fleet(carGroup, race.cars, q); tracks = new Tracks(carGroup, race.cars, q.high ? 300 : 110);
   for (let i = 0; i < 90; i++) for (const c of race.cars) c.step(1 / 120); for (const c of race.cars) c.events.length = 0; slow = 1; crashT = 0; lensMud = 0; count = 9; lapStart = 0; lastLap = -1; sat = 1; cam.yaw = Math.atan2(race.player.f[0], race.player.f[2]); cam.snap = true;
 }
 function setState(s) {
@@ -59,10 +60,12 @@ function results() {
 function ui() {
   const draw = () => { $('cars').replaceChildren(...Object.entries(SPECS).map(([k, s]) => { const b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'); n.textContent = s.name; t.textContent = s.kind; b.append(n, t); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === type); b.onclick = () => { if (type === k) return; type = k; store.set('car', k); newRace(); draw(); $('cars').querySelector('[aria-checked=true]').focus(); }; return b; })); $('desc').textContent = SPECS[type].desc; }; draw();
   $('qual').textContent = `Beeldkwaliteit: ${q.label}`; $('qual').onclick = () => { const n = Object.keys(QUAL); store.set('q', n[(n.indexOf(qName) + 1) % 3]); location.reload(); };
+  $('fpsb').onclick = showFps; if (store.get('fps')) showFps();
   $('start').onclick = start; $('pause').onclick = pause; $('pgo').onclick = () => (state === 'pause' ? pause() : (newRace(), start())); $('pmenu').onclick = () => { newRace(); setState('menu'); };
   addEventListener('resize', resize); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state === 'race') pause(); sound.ctx?.suspend(); } else sound.ctx?.resume(); });
 }
-function resize() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, q.px) * scale; renderer.setPixelRatio(1); renderer.setSize(w * pr, h * pr, false); post.size(w * pr, h * pr); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function showFps() { $('fps').hidden = !$('fps').hidden; store.set('fps', $('fps').hidden ? '' : '1'); }
+function resize() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, Math.sqrt((q.mp * 1e6) / (w * h))) * scale; renderer.setPixelRatio(1); renderer.setSize(w * pr, h * pr, false); post.size(w * pr, h * pr); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 function drawMap() { const c = document.createElement('canvas'); c.width = c.height = 220; const x = c.getContext('2d'), m = (v) => (v / SIZE + 0.5) * 240 - 10; x.lineJoin = 'round'; for (const [w, col] of [[9, '#150b06aa'], [4, '#f2e4c8']]) for (const R of [world.branch, world.main]) { x.strokeStyle = col; x.lineWidth = w * (R === world.main ? 1 : 0.7); x.beginPath(); for (let i = 0; i < R.n; i += 3) x[i ? 'lineTo' : 'moveTo'](m(R.x[i]), m(R.z[i])); if (R.closed) x.closePath(); x.stroke(); } mapBg = c; }
 const mapXY = (x, z) => [(x / SIZE + 0.5) * 240 - 10, (z / SIZE + 0.5) * 240 - 10];
 function say(t, d = 1.2) { $('msg').textContent = t; $('msg').classList.add('on'); msgT = d; }
@@ -70,7 +73,7 @@ function say(t, d = 1.2) { $('msg').textContent = t; $('msg').classList.add('on'
 function spray(dt) {
   const R = () => Math.random() - 0.5, cp = camera.position;
   race.cars.forEach((c, id) => {
-    const dist = Math.hypot(c.p[0] - cp.x, c.p[2] - cp.z); if (dist > 190) return; const near = dist < 60 ? 1 : 0.4, s = Math.abs(c.speed), rate = q.rate * near;
+    const dist = Math.hypot(c.p[0] - cp.x, c.p[2] - cp.z); const s = Math.abs(c.speed), cu = land.culler, seen = dist < 25 || (dist < 190 && cu.seesAt(c.p[0], c.p[2]) && cu.inView(c.p[0], c.p[1], c.p[2], 14)), rate = seen ? q.rate * post.fx * (dist < 50 ? 1 : 0.4) : 0;
     if (c.wrecked) { if (Math.random() < dt * 34 * rate) parts.add(SMOKE, c.p[0] + R(), c.p[1] + 0.5, c.p[2] + R(), c.v[0] * 0.3 + R(), 2.2, c.v[2] * 0.3 + R(), 1.8, 0.5, 2.8); if (Math.random() < dt * 40 * rate) parts.add(FIRE, c.p[0] + R(), c.p[1] + 0.4, c.p[2] + R(), c.v[0] * 0.5, 1.5, c.v[2] * 0.5, 0.45, 0.4, 0.9); }
     if (c.wrecked < 0.02) c.wheels.forEach((w) => {
       if (!w.ground) return; const k = Math.min(1, s / 26) + w.slip * 0.10; if (k < 0.12) return; const dry = 1 - smooth(0.2, 0.6, w.mud);
@@ -78,12 +81,12 @@ function spray(dt) {
       if (Math.random() < dt * rate * (w.front ? 5 : 13) * k * dry) parts.add(MUD, w.px, w.py + 0.12, w.pz, c.v[0] * 0.45 + R() * 4 - c.f[0] * 3, 2 + Math.random() * 4 * Math.min(1, k), c.v[2] * 0.45 + R() * 4 - c.f[2] * 3, 0.7, 0.02 + Math.random() * 0.035, 0.015);
       if (w.mud > 0.25 && Math.random() < dt * rate * 46 * k * w.mud) { const a = Math.sign(w.x) * (1.5 + Math.random() * 3.6); parts.add(MUD, w.px, w.py + 0.15, w.pz, c.v[0] * 0.55 + c.x[0] * a + R() * 2, 2.2 + Math.random() * 5.2 * Math.min(1, k), c.v[2] * 0.55 + c.x[2] * a + R() * 2, 0.95, 0.05 + Math.random() * 0.13, 0.06 + Math.random() * 0.14); }
     });
-    if (c.boosting) for (let i = 0; i < 2; i++) if (Math.random() < dt * 60) { const e = views[id].exhaust, w = v3.set(...e).applyQuaternion(views[id].root.quaternion).add(views[id].root.position); parts.add(FIRE, w.x, w.y, w.z, c.v[0] * 0.93, c.v[1] + 0.3, c.v[2] * 0.93, 0.11, 0.13, 0.32); }
+    if (c.boosting) for (let i = 0; i < 2; i++) if (Math.random() < dt * 60) { const e = fleet.views[id].exhaust, w = v3.set(...e).applyQuaternion(fleet.views[id].root.quaternion).add(fleet.views[id].root.position); parts.add(FIRE, w.x, w.y, w.z, c.v[0] * 0.93, c.v[1] + 0.3, c.v[2] * 0.93, 0.11, 0.13, 0.32); }
     for (const e of c.events) {
       if (e.t === 'land') { const n = Math.min(26, 8 + e.a * 16) * q.rate; for (let i = 0; i < n; i++) { const w = c.wheels[i & 3], a = Math.random() * 6.28, f = 2 + Math.random() * 4; parts.add(w.mud > 0.4 ? MUD : DUST, w.px, w.py + 0.2, w.pz, c.v[0] * 0.5 + Math.cos(a) * f, 0.6 + Math.random() * (w.mud > 0.4 ? 5 : 1.6), c.v[2] * 0.5 + Math.sin(a) * f, 0.9 + Math.random() * 1.2, w.mud > 0.4 ? 0.1 : 0.4, w.mud > 0.4 ? 0.15 : 2.4); } if (dist < 40) { const v = Math.min(1, e.a) * (1 - dist / 40); sound.thump(0.9 * v); sound.burst(0.4 * v, 700, 0.3); if (c.isPlayer) shake = Math.max(shake, Math.min(0.55, e.a * 0.4)); } }
       if (e.t === 'hit' && dist < 70) { const n = Math.min(14, e.a * 1.4) * q.rate; for (let i = 0; i < n; i++) parts.add(SPARK, e.x, e.y, e.z, c.v[0] * 0.6 + R() * 9, 1 + Math.random() * 5, c.v[2] * 0.6 + R() * 9, 0.3 + Math.random() * 0.4, 0.022, 0); if (!(c.ht > U.uTime.value - 0.15)) { c.ht = U.uTime.value; const v = Math.min(1, e.a / 12) * (1 - dist / 70); sound.burst(0.7 * v, 2600, 0.22); sound.thump(0.7 * v); if (c.isPlayer) shake = Math.max(shake, Math.min(0.7, e.a * 0.05)); } }
-      if (e.t === 'wreck') { views[id].wreck(carGroup); parts.boom(c.p[0], c.p[1], c.p[2], c.v); c.v[1] += 5 + Math.random() * 3; c.w[0] += R() * 9; c.w[1] += R() * 5; c.w[2] += R() * 11; const v = clamp(1 - dist / 130); sound.burst(1.3 * v, 1800, 1.6); sound.thump(1.2 * v); if (dist < 26) shake = Math.max(shake, 0.8 * (1 - dist / 30)); if (c.isPlayer) { crashT = 1.9; flash = 0.8; say({ oververhit: 'Motor ontploft', geramd: 'Geramd' }[e.why] || 'Total loss', 1.8); } else if (e.why === 'door jou') say(`${c.name} uitgeschakeld`, 1.4); }
-      if (e.t === 'respawn') { views[id].repair(carGroup); if (c.isPlayer) { cam.snap = true; crashT = 0; } }
+      if (e.t === 'wreck') { fleet.views[id].wreck(); parts.boom(c.p[0], c.p[1], c.p[2], c.v); c.v[1] += 5 + Math.random() * 3; c.w[0] += R() * 9; c.w[1] += R() * 5; c.w[2] += R() * 11; const v = clamp(1 - dist / 130); sound.burst(1.3 * v, 1800, 1.6); sound.thump(1.2 * v); if (dist < 26) shake = Math.max(shake, 0.8 * (1 - dist / 30)); if (c.isPlayer) { crashT = 1.9; flash = 0.8; say({ oververhit: 'Motor ontploft', geramd: 'Geramd' }[e.why] || 'Total loss', 1.8); } else if (e.why === 'door jou') say(`${c.name} uitgeschakeld`, 1.4); }
+      if (e.t === 'respawn') { fleet.views[id].repair(); if (c.isPlayer) { cam.snap = true; crashT = 0; } }
       if (e.t === 'finish' && c.isPlayer) { say('Finish', 2); setTimeout(() => state === 'race' && race.player === c && results(), TEST ? 0 : 2600); }
     } c.events.length = 0;
   });
@@ -107,7 +110,7 @@ function moveCamera(dt) {
   camera.position.copy(cam.p); camera.position.x += Math.sin(t * 47) * k; camera.position.y += Math.sin(t * 59 + 1) * k; camera.lookAt(cam.t.x + Math.sin(t * 41) * k, cam.t.y + Math.sin(t * 53) * k, cam.t.z); if (state === 'race' && !crashT) camera.rotateZ(-(c.steer || 0) * smooth(5, 40, s) * 0.12); camera.fov = clamp(cam.fov, 20, 100); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 }
 
-let hudT = 0;
+let hudT = 0, lastSd = 0;
 function hud(dt) {
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('on'); } const c = race.player, n = Math.ceil(-race.time);
   if (race.time < 0.8 && n !== count && n <= 3) { count = n; say(n > 0 ? String(n) : 'Gaan', 0.85); sound.beep(n > 0 ? 440 : 880, n > 0 ? 0.18 : 0.5); }
@@ -117,26 +120,31 @@ function hud(dt) {
 }
 
 function update(dt) {
-  if (input.hit('KeyP') || input.hit('Escape')) pause(); if (input.hit('KeyC')) { camMode = (camMode + 1) % 3; cam.snap = true; } if (input.hit('KeyM')) sound.mute(!sound.muted); if (input.hit('Enter')) { if (state === 'menu') start(); else if (state === 'done') { newRace(); start(); } else if (state === 'pause') pause(); }
+  if (input.hit('KeyP') || input.hit('Escape')) pause(); if (input.hit('KeyC')) { camMode = (camMode + 1) % 3; cam.snap = true; } if (input.hit('KeyF')) showFps(); if (input.hit('KeyM')) sound.mute(!sound.muted); if (input.hit('Enter')) { if (state === 'menu') start(); else if (state === 'done') { newRace(); start(); } else if (state === 'pause') pause(); }
   if (state === 'pause') { sound.update(race, camera, dt, 1, false); return 0; }
   slow += ((crashT > 0.55 ? 0.26 : 1) - slow) * (1 - Math.exp(-dt * 9)); const sd = dt * slow, p = race.player; U.uTime.value += sd;
   if (state !== 'menu') { if (!p.finished && !race.demo) input.read(p.input, dt); if (input.hit('KeyR') && race.time > 0 && !p.wrecked && !p.finished) race.respawn(p); const n = Math.max(1, Math.ceil(sd / (1 / 100))); for (let i = 0; i < n; i++) race.step(sd / n); spray(sd); tracks.update(world); hud(dt); }
   else if (Math.random() < dt * 5) { const a = Math.random() * 6.28; parts.add(DUST, p.p[0] + Math.cos(a) * 9, p.p[1] - 0.3, p.p[2] + Math.sin(a) * 9, -1.5, 0.3, 0.6, 5, 1.2, 4.5); }
-  views.forEach((v) => { v.update(sd, race); if (state === 'menu') v.root.visible = v.car.isPlayer; else if (!v.car.isPlayer && Math.hypot(v.car.p[0] - camera.position.x, v.car.p[1] - camera.position.y, v.car.p[2] - camera.position.z) < v.car.spec.box[2] * 0.95 + 0.3) v.root.visible = false; });
-  lensMud = Math.max(0, lensMud - dt * 0.11); if (state === 'race') { const m = p.inMud * smooth(10, 26, Math.abs(p.speed)); lensMud = Math.min(0.62, lensMud + m * dt * 0.42); for (const o of race.cars) if (o !== p && o.inMud > 0.4 && o.speed > 12) { const dx = o.p[0] - p.p[0], dz = o.p[2] - p.p[2], fw = dx * p.f[0] + dz * p.f[2]; if (fw > 2 && fw < 13 && Math.abs(dx * p.x[0] + dz * p.x[2]) < 3) lensMud = Math.min(0.75, lensMud + dt * 0.5); } }
+  lensMud = Math.max(0, lensMud - dt * 0.11); if (state === 'race') { const m = p.inMud * smooth(10, 26, Math.abs(p.speed)); lensMud = Math.min(0.42, lensMud + m * dt * 0.3); for (const o of race.cars) if (o !== p && o.inMud > 0.4 && o.speed > 12) { const dx = o.p[0] - p.p[0], dz = o.p[2] - p.p[2], fw = dx * p.f[0] + dz * p.f[2]; if (fw > 2 && fw < 13 && Math.abs(dx * p.x[0] + dz * p.x[2]) < 3) lensMud = Math.min(0.5, lensMud + dt * 0.4); } }
   flash *= Math.exp(-dt * 7); sat += ((crashT > 0.5 ? 0.72 : 1.06) - sat) * (1 - Math.exp(-dt * 6)); return sd;
 }
 function frame(dt) {
-  update(dt); if (state !== 'pause') moveCamera(dt * (crashT > 0 ? 0.8 : 1)); terrain.update(camera.position); parts.flush(); const p = race.player; sound.update(race, camera, dt, slow, state === 'race' || state === 'done');
+  lastSd = update(dt); if (state !== 'pause') moveCamera(dt * (crashT > 0 ? 0.8 : 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); land.update(camera, race.player); fleet.update(lastSd, race, land.culler, state === 'menu'); parts.flush(); const p = race.player; sound.update(race, camera, dt, slow, state === 'race' || state === 'done');
   const f = state === 'menu' ? 0 : 18, tx = p.p[0] + p.f[0] * f, tz = p.p[2] + p.f[2] * f; sun.target.position.set(Math.round(tx * 4) / 4, Math.round(p.p[1]), Math.round(tz * 4) / 4); sun.position.copy(sun.target.position).addScaledVector(sunDir, 110);
-  renderer.info.reset(); const s = Math.abs(p.speed); post.render(scene, camera, sunDir, { time: (U.uTime.value * 7) % 10, blur: state === 'race' || state === 'done' ? smooth(16, 60, s) * 0.10 + (p.boosting ? 0.07 : 0) : 0, mud: state === 'race' ? lensMud : 0, flash, sat, boost: p.boosting ? 1 : 0 });
+  renderer.info.reset(); const s = Math.abs(p.speed); post.render(scene, camera, sunDir, { time: (U.uTime.value * 7) % 10, blur: post.fx === 1 && (state === 'race' || state === 'done') ? smooth(16, 60, s) * 0.10 + (p.boosting ? 0.07 : 0) : 0, mud: state === 'race' ? lensMud : 0, flash, sat, boost: p.boosting ? 1 : 0 });
 }
-let last = 0, slowN = 0;
+let last = 0, slowN = 0, fpsT = 0, fpsN = 0, smooth_ = 1 / 60;
 function loop(t) {
-  requestAnimationFrame(loop); const raw = t - last; last = t; if (raw <= 0) return; const dt = Math.min(0.05, raw / 1000); frame(dt);
-  // resolutie meeschalen met wat het apparaat aankan
-  if (raw < 200) { ft += (raw - ft) * 0.05; if (++slowN > 45) { if (ft > 23 && scale > 0.5) { scale = Math.max(0.5, scale * 0.88); slowN = 0; resize(); } else if (ft < 17.6 && scale < 1) { if (slowN > 420) { scale = Math.min(1, scale * 1.08); slowN = 0; resize(); } } } }
+  requestAnimationFrame(loop); const raw = t - last; last = t; if (raw <= 0) return;
+  // tijdstap afvlakken: losse uitschieters geven anders zichtbare schokjes
+  smooth_ += (Math.min(0.05, raw / 1000) - smooth_) * (raw > 100 ? 1 : 0.25); frame(smooth_);
+  fpsN++; if (t - fpsT > 500) { if (!$('fps').hidden) $('fps').textContent = `${Math.round((fpsN * 1000) / (t - fpsT))} fps, ${renderer.domElement.width}x${renderer.domElement.height}, ${renderer.info.render.calls} tekenopdrachten, ${Math.round(renderer.info.render.triangles / 1000)}k driehoeken`; fpsT = t; fpsN = 0; }
+  // dynamische resolutie, in weinig en vaste stappen omdat elke wissel zelf ook tijd kost
+  if (raw > 200) return; ft += (raw - ft) * 0.06; if (++slowN < 50) return;
+  if (ft > 20.5 && (scale > 0.56 || post.fx > 0.5)) { if (scale > 0.56) { scale = ft > 32 ? 0.55 : STEPS.find((x) => x < scale - 0.01) ?? 0.55; resize(); } else post.fx = 0.5; good = 0; slowN = 0; lastDrop = t; }
+  else if (ft < 17.4 && t - lastDrop > 15000 && ++good > 400) { if (post.fx < 1) post.fx = 1; else if (scale < 1) { scale = [...STEPS].reverse().find((x) => x > scale + 0.01) ?? 1; resize(); } good = 0; slowN = 0; }
 }
+const STEPS = [1, 0.85, 0.7, 0.55]; let good = 0, lastDrop = 0;
 addEventListener('error', (e) => { if (state === 'load') fail('Laden mislukt: ' + e.message); });
-if (TEST) window.game = { frame, update, sim(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { update(dt); moveCamera(dt); } }, get race() { return race; }, get renderer() { return renderer; }, get camera() { return camera; }, start, setState, setType(t) { type = t; newRace(); }, cam, get state() { return state; }, input, set mode(m) { camMode = m; }, set crash(v) { crashT = v; }, parts: () => parts, U };
+if (TEST) window.game = { frame, update, sim(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { lastSd = update(dt); moveCamera(dt); } }, get race() { return race; }, get renderer() { return renderer; }, get camera() { return camera; }, start, setState, setType(t) { type = t; newRace(); }, cam, get state() { return state; }, get land() { return land; }, get fleet() { return fleet; }, get post() { return post; }, input, set mode(m) { camMode = m; }, set crash(v) { crashT = v; }, parts: () => parts, U };
 boot().catch((e) => { console.error(e); fail('Laden mislukt: ' + e.message); });

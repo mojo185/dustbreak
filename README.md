@@ -12,7 +12,7 @@ Lokaal: `npm start` en open http://localhost:8080.
 | Gas / rem | omhoog / omlaag | RT / LT | gas gaat vanzelf, knop Rem |
 | Boost | Shift | A | knop Boost |
 | Handrem | spatie | B of RB | |
-| Camera, herstart, pauze, geluid | C, R, P, M | Start | pauzeknop |
+| Camera, herstart, pauze, geluid, fps | C, R, P, M, F | Start | pauzeknop |
 
 Boost verhit de motor. Bij een volle balk ontploft hij. Modder en sprongen koelen af.
 
@@ -23,6 +23,7 @@ Boost verhit de motor. Bij een volle balk ontploft hij. Modder en sprongen koele
 - `src/race.js`: tegenstanders, ronden en posities
 - `src/shading.js`, `src/post.js`, `src/effects.js`: licht, materialen, nabewerking, stof en modder
 - `src/landscape.js`, `src/carmodels.js`: decor en voertuigen
+- `src/culling.js`, `src/pvs.js`: overslaan wat achter wanden, buiten beeld of te ver weg is. Draai `node tools/build-pvs.mjs` na elke wijziging aan `src/world.js`
 - `src/main.js`: menu, camera, HUD en spelverloop
 
 `npm test` rijdt volledige races zonder beeld en controleert of alle wagens finishen.

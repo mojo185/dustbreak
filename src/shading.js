@@ -4,7 +4,7 @@ import { SUN, W, CELL, HALF } from './world.js';
 import { rng, clamp } from './noise.js';
 
 export const sunDir = new THREE.Vector3(...SUN);
-export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, uSun: { value: sunDir } };
+export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tMix: { value: null }, tSky: { value: null }, uSun: { value: sunDir } };
 
 // ---------- nevel met gloed richting de zon ----------
 export const HAZE = /* glsl */ `
@@ -64,10 +64,16 @@ export function bakeTextures(world) {
   const mk = (a, f, ty) => { const t = new THREE.DataTexture(a, W, W, f, ty); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
   U.tBake.value = mk(d, THREE.RGBAFormat, THREE.UnsignedByteType); U.tGround.value = mk(hgt, THREE.RedFormat, THREE.HalfFloatType);
 }
+// Lage frequenties een keer voormengen op de grafische chip: scheelt vier textuurstappen per pixel.
+export function bakeMix(renderer) {
+  const rt = new THREE.WebGLRenderTarget(W, W, { depthBuffer: false }), sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, uniforms: U, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.0,1.0); }', fragmentShader: `varying vec2 v; uniform sampler2D tRock,tSand,tGround; void main(){ vec2 p=(v*${W.toFixed(1)}-0.5)*${CELL.toFixed(6)}-${HALF.toFixed(1)}; float y=texture2D(tGround,v).r; float a=textureLod(tRock,p*0.011,0.0).b, b=textureLod(tSand,p*0.031,1.0).b, c=textureLod(tSand,p*0.021+0.11,1.0).b, d=smoothstep(0.52,0.72,textureLod(tRock,vec2(p.x+p.y,y*0.12)*0.028,1.0).b); gl_FragColor=vec4(a,b,c,d); }` })); q.frustumCulled = false; sc.add(q);
+  renderer.setRenderTarget(rt); renderer.render(sc, cam); renderer.setRenderTarget(null); q.geometry.dispose(); q.material.dispose(); U.tMix.value = rt.texture;
+}
 export const BAKE_UV = `vec2 bakeUv(vec2 p){ return ((p+${HALF.toFixed(1)})/${CELL.toFixed(6)}+0.5)/${W.toFixed(1)}; }`;
 
 // Voegt gebakken zon en schaduw toe aan een standaardmateriaal, plus eigen kleur/ruwheid/normaal-code.
-export function patch(mat, { pars = '', color = '', rough = '', normal = '', vpars = '', vert = '', vwp = '', baked = true, key = '', uniforms = {} } = {}) {
+export function patch(mat, { pars = '', color = '', rough = '', normal = '', vpars = '', vert = '', baked = true, key = '', uniforms = {}, metal = '', coat = '' } = {}) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${vpars}`)
@@ -77,18 +83,45 @@ export function patch(mat, { pars = '', color = '', rough = '', normal = '', vpa
         #ifdef USE_INSTANCING
           wq = instanceMatrix*wq; wn = mat3(instanceMatrix)*wn;
         #endif
-        vWP = (modelMatrix*wq).xyz; vWN = mat3(modelMatrix)*wn; ${vwp}`);
+        vWP = (modelMatrix*wq).xyz; vWN = mat3(modelMatrix)*wn;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tGround; uniform vec3 uSun; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${pars}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); float newR = roughness; float wetness = 0.0;\n${color}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = newR;\n${rough}`)
       .replace('#include <normal_fragment_maps>', normal ? `#include <normal_fragment_maps>\n${normal}` : '#include <normal_fragment_maps>')
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${baked ? 'reflectedLight.directDiffuse*=bake.r; reflectedLight.directSpecular*=bake.r;' : ''}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${baked ? 'float aoB=bake.g; reflectedLight.indirectDiffuse*=aoB; reflectedLight.indirectSpecular*=mix(aoB,1.0,0.25)*(0.35+0.65*max(bake.r,wetness));\nreflectedLight.indirectDiffuse += diffuseColor.rgb*vec3(0.17,0.075,0.03)*(1.0-bake.r)*aoB;' : ''}`);
+    if (metal) s.fragmentShader = s.fragmentShader.replace('#include <metalnessmap_fragment>', metal);
+    if (coat) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${coat}`);
   };
   mat.customProgramCacheKey = () => key; return mat;
 }
 
-const EARTH = /* glsl */ `
+
+// Omgevingslicht van de lucht, vooraf uitgeintegreerd (bolharmonischen, eerste orde). Vervangt per pixel een dure omgevingskaart.
+const AMBIENT = /* glsl */ `
+vec3 skyLight(vec3 n){ return max(vec3(1.018,0.862,0.865) + vec3(0.217,0.151,0.087)*n.x + vec3(0.077,0.243,0.414)*n.y + vec3(0.102,0.071,0.037)*n.z, 0.0); }`;
+// Goedkoop materiaal voor alles wat geen lak is: diffuus zonlicht x gebakken zon, plus omgevingslicht.
+export function patchFast(mat, { pars = '', color = '', vpars = '', vert = '', key = '', normal = true } = {}) {
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, U);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${vpars}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLP = position;\n${vert}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 wq = vec4(transformed,1.0); vec3 wn = objectNormal;
+        #ifdef USE_INSTANCING
+          wq = instanceMatrix*wq; wn = mat3(instanceMatrix)*wn;
+        #endif
+        vWP = (modelMatrix*wq).xyz; vWN = mat3(modelMatrix)*wn;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tGround,tMix,tSky; uniform vec3 uSun; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${pars}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); vec3 extra = vec3(0.0);\n${color}`)
+      .replace('#include <normal_fragment_maps>', normal ? 'normal = normalize((viewMatrix*vec4(newN,0.0)).xyz);' : 'newN = normalize((vec4(normal,0.0)*viewMatrix).xyz);')
+      .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= bake.r;')
+      .replace('#include <lights_fragment_maps>', '').replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*0.3183 + vec3(0.17,0.075,0.03)*(1.0-bake.r))*bake.g; totalEmissiveRadiance += extra;`);
+  };
+  mat.customProgramCacheKey = () => 'f' + key; return mat;
+}
+
+const STRATA = /* glsl */ `
 vec3 strata(float y){
   float t = fract(y*0.043); float u = fract(y*0.171+0.3); float w = fract(y*0.61);
   vec3 c = mix(vec3(0.43,0.150,0.070), vec3(0.60,0.265,0.125), smoothstep(0.15,0.55,t));
@@ -96,77 +129,81 @@ vec3 strata(float y){
   c *= 0.80+0.32*smoothstep(0.2,0.5,u)*(1.0-smoothstep(0.75,0.95,u));
   c *= 0.93+0.10*step(0.5,w);
   return c;
-}
-void earth(vec3 p, vec3 n, float far, float slopeBias, out vec3 col, out vec3 nn, out float rk){
-  vec3 w = pow(abs(n), vec3(5.0)); w /= (w.x+w.y+w.z);
-  vec2 k = texture2D(tRock, p.xz*0.011).ba;
-  vec4 rx = texture2D(tRock, vec2(p.z,p.y*1.5)*0.075), rz = texture2D(tRock, vec2(p.x,p.y*1.5)*0.075);
-  vec4 big = mix(texture2D(tRock, vec2(p.x,p.y*2.2)*0.017), texture2D(tRock, vec2(p.z,p.y*2.2)*0.017), w.x/(w.x+w.z+1e-4));
-  float side = w.x/(w.x+w.z+1e-4);
-  vec4 r = mix(rz, rx, side);
-  vec4 s1 = texture2D(tSand, p.xz*0.16), s2 = texture2D(tSand, p.xz*0.031);
-  rk = 1.0-smoothstep(0.66,0.80, n.y + slopeBias + (r.b-0.5)*0.26 + (k.x-0.5)*0.22);
-  float yy = p.y + (k.x-0.5)*7.0 + (big.b-0.5)*3.5;
+}`;
+// m = voorgemengde lage frequenties (tMix). far = 1: alleen de grove laag, voor blokken in de verte.
+const earth = (far) => /* glsl */ `
+${STRATA}
+void earth(vec3 p, vec3 n, float slopeBias, vec4 m, out vec3 col, out vec3 nn, out float rk, out vec4 s1){
+  float sx = abs(n.x) > abs(n.z) ? 1.0 : 0.0; float h = mix(p.x, p.z, sx);
+  vec4 big = texture2D(tRock, vec2(h, p.y*2.2)*0.017);
+  ${far ? 'vec4 r = vec4(0.5,0.5,0.55,0.5); s1 = vec4(0.5,0.5,0.5,0.12);' : 'vec4 r = texture2D(tRock, vec2(h, p.y*1.5)*0.075); s1 = texture2D(tSand, p.xz*0.21);'}
+  rk = 1.0-smoothstep(0.66,0.80, n.y + slopeBias + (r.b-0.5)*0.26 + (m.r-0.5)*0.22);
+  float yy = p.y + (m.r-0.5)*7.0 + (big.b-0.5)*3.5;
   vec3 rc = strata(yy)*(0.40+1.05*r.b)*(0.62+0.72*big.b);
-  float varn = smoothstep(0.52,0.72, texture2D(tRock, vec2(p.x+p.z, p.y*0.12)*0.028).b);
-  rc = mix(rc, rc*vec3(0.34,0.27,0.27), varn*0.62);
-  vec3 sc = mix(vec3(0.55,0.285,0.150), vec3(0.70,0.420,0.245), smoothstep(0.3,0.7,s2.b))*(0.72+0.5*s1.b);
+  rc *= mix(vec3(1.0), vec3(0.34,0.27,0.27), m.a*0.62);
+  vec3 sc = mix(vec3(0.55,0.285,0.150), vec3(0.70,0.420,0.245), smoothstep(0.3,0.7,m.g))*(0.72+0.5*s1.b);
   sc = mix(sc, vec3(0.36,0.17,0.10), s1.a*0.55);
   col = mix(sc, rc, rk);
-  vec3 dn = vec3(0.0);
-  vec2 a = (r.rg-0.5)*2.6 + (big.rg-0.5)*2.2, b = (s1.rg-0.5)*1.5 + (s2.rg-0.5)*1.2;
-  dn += rk*(side*vec3(0.0,a.y,a.x) + (1.0-side)*vec3(a.x,a.y,0.0)) + (1.0-rk)*vec3(b.x,0.0,b.y);
-  nn = normalize(n + dn*(1.0-0.75*far));
+  vec2 a = (r.rg-0.5)*${far ? '0.0' : '2.1'} + (big.rg-0.5)*2.2, b = (s1.rg-0.5)*2.7;
+  nn = normalize(n + rk*(sx*vec3(0.0,a.y,a.x) + (1.0-sx)*vec3(a.x,a.y,0.0)) + (1.0-rk)*vec3(b.x,0.0,b.y));
 }`;
-const V_NORMAL = 'normal = normalize((viewMatrix*vec4(newN,0.0)).xyz);';
 
-export function terrainMaterial() {
-  return patch(new THREE.MeshStandardMaterial({ roughness: 0.95 }), {
-    key: 'terrain', pars: EARTH, normal: V_NORMAL, color: /* glsl */ `
-    float far = smoothstep(60.0,260.0,length(vViewPosition)); float rk;
-    earth(vWP, normalize(vWN), far, 0.0, diffuseColor.rgb, newN, rk);
-    newR = mix(0.93,0.82,rk);
-    float edge = bake.a*40.0-16.0; vec4 dt = texture2D(tSand, vWP.xz*0.055+0.37); vec4 dg = texture2D(tSand, vWP.xz*0.42);
-    float road = (1.0-smoothstep(-3.5,2.0,edge+(dt.b-0.5)*7.0))*(1.0-rk);
-    float ruts = 0.5+0.5*sin(edge*2.6+(dt.b-0.5)*3.0);
-    vec3 dirt = mix(vec3(0.40,0.205,0.115), vec3(0.60,0.36,0.215), dt.b)*(0.72+0.5*dg.b)*(0.86+0.18*ruts);
-    diffuseColor.rgb = mix(diffuseColor.rgb, dirt, road*0.85);
-    newN = normalize(newN + vec3(dg.r-0.5,0.0,dg.g-0.5)*road*1.1*(1.0-far));
-    // modder en plassen
-    vec4 mm = texture2D(tSand, vWP.xz*0.021+0.11);
-    float mud = smoothstep(0.25,0.75, bake.b + (dt.b-0.5)*0.5)*(1.0-rk*0.8);
-    float pool = smoothstep(0.50,0.62, mm.b*0.6+(1.0-dt.b)*0.42)*smoothstep(0.55,0.95,bake.b);
-    vec3 mc = mix(vec3(0.125,0.062,0.034), vec3(0.215,0.112,0.062), dg.b);
-    diffuseColor.rgb = mix(diffuseColor.rgb, mc, mud);
-    newR = mix(newR, mix(0.62,0.34,dg.b), mud);
-    vec2 rip = vec2(sin(vWP.x*2.1+uTime*1.7+dt.r*5.0), cos(vWP.z*2.3-uTime*1.5+dt.g*5.0))*0.012;
-    newN = normalize(mix(newN, vec3(rip.x,1.0,rip.y), pool*0.97));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075,0.040,0.024), pool); newR = mix(newR, 0.045, pool); wetness = max(pool, mud*0.55);
-  ` });
+export function terrainMaterial(far) {
+  return patchFast(new THREE.MeshLambertMaterial(), {
+    key: 'terrain' + far, pars: earth(far) + HAZE.replace(/hazeColor/g, 'hazeC').replace(/hazeAmount/g, 'hazeA'), color: /* glsl */ `
+    float rk; vec4 m = texture2D(tMix, bakeUv(vWP.xz)); vec4 s1;
+    earth(vWP, normalize(vWN), 0.0, m, diffuseColor.rgb, newN, rk, s1);
+    float edge = bake.a*40.0-16.0;
+    if (edge < 7.0) {
+      ${far ? 'vec4 dt = vec4(0.5);' : 'vec4 dt = texture2D(tSand, vWP.xz*0.055+0.37);'}
+      float road = (1.0-smoothstep(-3.5,2.0,edge+(dt.b-0.5)*7.0))*(1.0-rk);
+      float ruts = 0.5+0.5*sin(edge*2.6+(dt.b-0.5)*3.0);
+      vec3 dirt = mix(vec3(0.40,0.205,0.115), vec3(0.60,0.36,0.215), dt.b)*(0.60+0.62*s1.b)*(0.86+0.18*ruts)*(1.0-0.35*s1.a);
+      diffuseColor.rgb = mix(diffuseColor.rgb, dirt, road*0.85);
+      float mud = smoothstep(0.25,0.75, bake.b + (dt.b-0.5)*0.5)*(1.0-rk*0.8);
+      if (mud > 0.01) {
+        float pool = smoothstep(0.50,0.62, m.b*0.6+(1.0-dt.b)*0.42)*smoothstep(0.55,0.95,bake.b);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.125,0.062,0.034), vec3(0.215,0.112,0.062), s1.b), mud);
+        vec2 rip = vec2(sin(vWP.x*2.1+uTime*1.7+dt.r*5.0), cos(vWP.z*2.3-uTime*1.5+dt.g*5.0))*0.012;
+        newN = normalize(mix(newN, vec3(rip.x,1.0,rip.y), pool*0.97));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075,0.040,0.024), pool);
+        // spiegeling: een enkele blik in de geschilderde lucht
+        vec3 V = normalize(vWP-cameraPosition), R = reflect(V, newN); R.y = max(R.y, 0.02);
+        float fr = 0.03+0.97*pow(1.0-max(dot(-V,newN),0.0),5.0);
+        vec3 sk = pool > 0.02 ? textureLod(tSky, vec2(atan(R.z,R.x)/6.2831853+0.5, asin(R.y)/3.14159265+0.5), 0.0).rgb : hazeC(R);
+        float sp = pow(max(dot(R,uSun),0.0), mix(18.0,420.0,pool))*mix(0.35,16.0,pool);
+        extra = (sk*fr*mix(0.22,0.75,pool)*bake.g + vec3(1.0,0.74,0.47)*sp*fr*2.0*bake.r)*max(pool,mud*0.55);
+      }
+    }` });
 }
-export function rockMaterial(bias = 0) {
-  return patch(new THREE.MeshStandardMaterial({ roughness: 0.88 }), {
-    key: 'rock' + bias, pars: EARTH, normal: V_NORMAL, color: `
-    float far = smoothstep(80.0,300.0,length(vViewPosition)); float rk; earth(vWP, normalize(vWN), far, ${bias.toFixed(2)}, diffuseColor.rgb, newN, rk); newR = 0.88;
+export function rockMaterial(bias = 0, far = false) {
+  return patchFast(new THREE.MeshLambertMaterial(), {
+    key: 'rock' + bias + far, pars: earth(far), color: `
+    float rk; vec4 s1; vec4 m = texture2D(tMix, bakeUv(vWP.xz)); earth(vWP, normalize(vWN), ${bias.toFixed(2)}, m, diffuseColor.rgb, newN, rk, s1);
     ${bias > -0.5 ? '' : 'float gy = texture2D(tGround, bakeUv(vWP.xz)).r; float g = 1.0-smoothstep(0.0,0.7,vWP.y-gy); diffuseColor.rgb*=1.0-0.35*g; bake.g*=1.0-0.4*g;'}`,
   });
 }
-export function propMaterial(opts, extra = {}) { return patch(new THREE.MeshStandardMaterial(opts), { key: 'prop' + (extra.key || ''), ...extra }); }
+export function propMaterial(opts, extra = {}) { const { roughness, metalness, ...o } = opts; return patchFast(new THREE.MeshLambertMaterial(o), { normal: false, ...extra, key: 'prop' + (extra.key || '') }); }
 
-// Autolak met opspattende modder en stof; uDirt per auto.
-export function carMaterial(opts, dirt, key) {
-  return patch(new THREE.MeshPhysicalMaterial(opts), {
-    key, uniforms: { uDirt: dirt }, pars: 'uniform vec4 uDirt; // x modder, y hitte, z verbrand', color: /* glsl */ `
-    vec3 lp = vLP; vec4 a1 = texture2D(tRock, lp.zy*0.33+lp.x*0.05), a2 = texture2D(tSand, vec2(lp.z+lp.x*0.8,lp.y+lp.x*0.35)*0.9);
+// Autolak met opspattende modder en stof. aMat per hoekpunt: ruwheid, metaal, licht (1 lamp, 2 remlicht), blanke lak.
+export function carMaterial(opts, { dirt, key, vertexMat = false, instanced = false, coat = false }) {
+  const m = new THREE[coat ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial'](opts);
+  return patch(m, {
+    key: key + coat, uniforms: dirt ? { uDirt: dirt } : {},
+    vpars: (vertexMat ? 'attribute vec4 aMat; varying vec4 vMat;' : '') + (instanced ? 'attribute vec4 aDirt; varying vec4 vDirt;' : ''), vert: (vertexMat ? 'vMat = aMat;' : '') + (instanced ? 'vDirt = aDirt;' : ''),
+    pars: (vertexMat ? 'varying vec4 vMat;' : '') + (instanced ? 'varying vec4 vDirt;\n#define uDirt vDirt' : 'uniform vec4 uDirt;'), color: /* glsl */ `
+    vec3 lp = vLP${instanced ? '*0.5' : ''}; vec4 a1 = texture2D(tRock, lp.zy*0.33+lp.x*0.05), a2 = texture2D(tSand, vec2(lp.z+lp.x*0.8,lp.y+lp.x*0.35)*0.9);
     float low = 1.0-smoothstep(-0.35,1.05, lp.y+(a1.b-0.5)*0.9);
     float amt = clamp(low*0.75 + uDirt.x*1.25 - 0.42 + (a2.b-0.5)*0.55 + a2.a*0.25, 0.0, 1.0);
     float dm = smoothstep(0.30,0.52,amt);
     float film = clamp(low*0.55+uDirt.x*0.35,0.0,0.75)*(0.5+0.6*a1.b);
+    float dcl = 0.0; newR = roughness; float newM = metalness;
+    ${vertexMat ? 'newR = vMat.x; newM = vMat.y; float lampK = step(0.5,vMat.z); film *= 1.0-lampK; dm *= 1.0-lampK; totalEmissiveRadiance += vMat.z > 1.5 ? vec3(1.0,0.028,0.008)*uDirt.y : vMat.z > 0.5 ? vec3(1.0,0.72,0.39)*5.0*(1.0-uDirt.z) : vec3(0.0);' : ''}
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.43,0.255,0.155), film);
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.17,0.088,0.05), vec3(0.33,0.18,0.105), a2.b), dm);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), uDirt.z*0.85);
-    float dcl = max(max(film,dm),uDirt.z); newR = mix(roughness, 0.85, dcl); wetness = 1.0;`,
-    rough: '', normal: '',
+    dcl = max(max(film,dm),uDirt.z); newR = mix(newR, 0.85, dcl); newM *= 1.0-dcl; wetness = 1.0;`,
+    metal: 'float metalnessFactor = newM;', coat: coat && vertexMat ? 'material.clearcoat *= vMat.w*(1.0-dcl);' : '',
   });
 }
 
@@ -197,7 +234,7 @@ export function makeSky(renderer, size) {
   const big = rt(size); renderer.setRenderTarget(big); renderer.render(sc, cam);
   const small = rt(256); renderer.setRenderTarget(small); renderer.render(sc, cam); renderer.setRenderTarget(null);
   small.texture.mapping = THREE.EquirectangularReflectionMapping;
-  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromEquirectangular(small.texture).texture; small.dispose();
+  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromEquirectangular(small.texture).texture; small.dispose(); U.tSky.value = big.texture;
   // koepel: uit de gebakken textuur, met een scherpe zonneschijf in de shader
   const dome = new THREE.Mesh(new THREE.SphereGeometry(3000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: big.texture }, uSun: U.uSun }, vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0); gl_Position=p.xyww; }',
     fragmentShader: `varying vec3 d; uniform sampler2D t; uniform vec3 uSun; ${HAZE} void main(){ vec3 n=normalize(d); vec2 uv=vec2(atan(n.z,n.x)/6.2831853+0.5, asin(clamp(n.y,-1.0,1.0))/3.14159265+0.5); vec3 c=textureLod(t,uv,0.0).rgb; if(n.y<0.004) c=hazeColor(n); float s=dot(n,uSun); c+=vec3(1.0,0.86,0.62)*50.0*smoothstep(0.99955,0.9998,s); gl_FragColor=vec4(c,1.0); }` }));

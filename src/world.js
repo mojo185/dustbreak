@@ -231,3 +231,5 @@ export function* bakeLight(world) {
   world.sun = sun; world.ao = ao;
   world.sunAt = (x, z) => sun[clamp(Math.round((z + HALF) / CELL), 0, N) * W + clamp(Math.round((x + HALF) / CELL), 0, N)];
 }
+// Korte controlesom van de hoogtekaart, zodat verouderde zichtbaarheidsdata opvalt.
+export function worldHash(world) { let h = 7; for (let o = 0; o < W * W; o += 37) h = (Math.imul(h, 31) + Math.round(world.H[o] * 20)) | 0; return (h >>> 0).toString(16); }
