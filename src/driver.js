@@ -6,9 +6,9 @@ import { clamp, lerp } from './noise.js';
 export const DRIVERS = [
   { name: 'Vosberg', type: 'motor', skill: 0.985, ram: 0.15, fout: 1.7, hoog: 0.85, blok: 0.1, wrok: 0.5, lef: 0.92, lijn: 2.5 }, // waaghals
   { name: 'Ramos', type: 'pickup', skill: 0.955, ram: 0.8, fout: 1.0, hoog: 0.4, blok: 0.3, wrok: 1.0, lef: 0.85, lijn: -1.5 }, // vechtjas
-  { name: 'Okoye', type: 'kolos', skill: 0.955, ram: 0.6, fout: 0.8, hoog: 0.1, blok: 0.5, wrok: 0.7, lef: 0.8, lijn: 0.5 }, // sloper
-  { name: 'Lindqvist', type: 'motor', skill: 0.99, ram: 0.05, fout: 0.4, hoog: 0.65, blok: 0.2, wrok: 0.2, lef: 0.72, lijn: 0 }, // koel en foutloos
-  { name: 'Tanaka', type: 'pickup', skill: 0.99, ram: 0.3, fout: 0.5, hoog: 0.35, blok: 0.8, wrok: 0.4, lef: 0.78, lijn: 1.5 }, // tacticus
+  { name: 'Okoye', type: 'monster', skill: 0.955, ram: 0.6, fout: 0.8, hoog: 0.1, blok: 0.5, wrok: 0.7, lef: 0.8, lijn: 0.5 }, // sloper
+  { name: 'Lindqvist', type: 'quad', skill: 0.99, ram: 0.05, fout: 0.4, hoog: 0.65, blok: 0.2, wrok: 0.2, lef: 0.72, lijn: 0 }, // koel en foutloos
+  { name: 'Tanaka', type: 'super', skill: 0.99, ram: 0.3, fout: 0.5, hoog: 0.35, blok: 0.8, wrok: 0.4, lef: 0.78, lijn: 1.5 }, // tacticus
   { name: 'Dubois', type: 'buggy', skill: 0.985, ram: 0.45, fout: 1.4, hoog: 0.55, blok: 0.2, wrok: 1.6, lef: 0.88, lijn: -2.5 }, // heethoofd
   { name: 'Kowalski', type: 'kolos', skill: 0.965, ram: 0.35, fout: 0.6, hoog: 0.15, blok: 1.0, wrok: 0.6, lef: 0.75, lijn: -0.5 }, // de muur
 ];

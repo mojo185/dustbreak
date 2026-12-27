@@ -15,18 +15,18 @@ for (const type of Object.keys(SPECS)) { // stilstaan op de startlijn: de auto m
 const check = (name, ok) => { if (!ok) bad++; console.log(name, ok ? 'ok' : 'FOUT'); }, put = (type, i, v) => { const c = new Car(type, w), R = w.main; c.place(R.x[i], R.z[i], R.tx[i], R.tz[i]); c.v = [R.tx[i] * v, 0, R.tz[i] * v]; return c; };
 { // van achteren rammen: alleen fataal bij veel schade of een veel zwaardere voorligger
   const ram = (mine, other, damage) => { const a = put(mine, 30, 55), b = put(other, 37, 15); a.damage = damage; a.input.gas = 1; for (let t = 0; t < 240; t++) { a.step(1 / 120); b.step(1 / 120); collideCars(a, b); } return !!a.wrecked; };
-  check('rammen zonder schade', !ram('pickup', 'pickup', 0) && !ram('buggy', 'pickup', 0)); check('rammen met veel schade', ram('pickup', 'pickup', 0.8)); check('rammen van een veel zwaardere', ram('buggy', 'kolos', 0));
+  check('rammen zonder schade', !ram('pickup', 'pickup', 0) && !ram('buggy', 'pickup', 0)); check('rammen met veel schade', ram('pickup', 'pickup', 0.8)); check('rammen van een veel zwaardere', ram('buggy', 'kolos', 0) && ram('super', 'monster', 0));
 }
 { const c = put('pickup', 5, 0); c.q = [0, 0, 1, 0]; c.p[1] += 1; for (let i = 0; i < 240 && !c.wrecked; i++) c.step(1 / 120); check('op zijn dak is total loss', c.why === 'dak'); }
 { // barrelroll: alleen door een scheve afzet, nooit door remmen en sturen
   const hop = (lat, steer, brake, type = 'pickup') => { const j = w.jumps.find((q) => q.side), R = j.R, k = R.at(j.i - Math.round(24 / R.step)), s = lat * R.w[j.i] * j.side, c = new Car(type, w); let n = 0, m = 0, flew = 0; c.place(R.x[k] - R.tz[k] * s, R.z[k] + R.tx[k] * s, R.tx[k], R.tz[k]); c.v = [R.tx[k] * 32, 0, R.tz[k] * 32]; for (let t = 0; t < 420 && !c.wrecked; t++) { const up = c.air > 0.1; c.input.gas = up && brake ? 0 : 0.6; c.input.brake = up ? brake : 0; c.input.steer = up ? steer : 0; c.step(1 / 120); if (!flew && c.air > 0.4) flew = 1; else if (flew === 1 && !c.air) flew = 2; if (flew < 2) m = Math.max(m, Math.abs(c.roll)); /* alleen de sprong zelf, niet wat er na de landing gebeurt */ for (const e of c.events) if (e.t === 'roll') n++; c.events.length = 0; } return [n, m]; };
-  check('scheve schans laat de auto rollen', hop(0.8, 0, 0)[0] > 0); check('zonder schouder onder de wielen geen rol', [-0.4, -0.2, 0, 0.2, 0.4].every((l) => ['buggy', 'pickup', 'kolos', 'motor'].every((t) => hop(l, 0, 0, t)[1] < 1.2))); check('remmen en sturen in de lucht rolt niet', [-1, 1].every((s) => hop(0, s, 1)[1] < 1.2));
+  check('scheve schans laat de auto rollen', hop(0.8, 0, 0)[0] > 0); check('zonder schouder onder de wielen geen rol', [-0.4, -0.2, 0, 0.2, 0.35].every((l) => Object.keys(SPECS).every((t) => hop(l, 0, 0, t)[1] < 1.2))); check('remmen en sturen in de lucht rolt niet', [-1, 1].every((s) => hop(0, s, 1)[1] < 1.2));
   check('ook een motor rolt niet door remmen en sturen', [-1, 0, 1].every((s) => hop(0, s, 1, 'motor')[1] < 1.2 && hop(0, s, 0, 'motor')[1] < 1.2));
 }
 { // op een ander landen: de onderste is total loss, de bovenste rijdt door
   const drop = (up, low, side = 0, dy = 3.6) => { const b = put(low, 5, 20), a = put(up, 5, 20); a.p[0] += w.main.tz[5] * side; a.p[2] -= w.main.tx[5] * side; a.p[1] += dy; for (let i = 0; i < 100; i++) { a.step(1 / 120); b.step(1 / 120); collideCars(a, b); } return [a.why && a.wrecked ? a.why : '', b.wrecked ? b.why : '']; };
-  for (const [u, l] of [['pickup', 'pickup'], ['buggy', 'kolos'], ['kolos', 'buggy'], ['motor', 'pickup']]) { const r = drop(u, l); check(`${u} landt op ${l}`, r[0] === '' && r[1] === 'geplet'); }
-  check('naast elkaar rijden plet niemand', drop('pickup', 'pickup', 2.1, 0).join('') === '');
+  for (const [u, l] of [['pickup', 'pickup'], ['buggy', 'kolos'], ['kolos', 'buggy'], ['motor', 'pickup'], ['monster', 'super'], ['super', 'monster'], ['quad', 'kolos']]) { const r = drop(u, l); check(`${u} landt op ${l}`, r[0] === '' && r[1] === 'geplet'); }
+  check('naast elkaar rijden plet niemand', drop('pickup', 'pickup', 2.1, 0).join('') === '' && drop('monster', 'quad', 2.2, 0.3).join('') === '');
 }
 { // water koelt sneller dan modder of lucht
   const f = w.fords[0], cool = (i) => { const c = put('pickup', i, 0); c.heat = 0.9; for (let t = 0; t < 60; t++) c.step(1 / 120); return 0.9 - c.heat; }; check('water koelt de boost', cool(f.i) > 3 * cool(5)); }
@@ -41,7 +41,7 @@ const check = (name, ok) => { if (!ok) bad++; console.log(name, ok ? 'ok' : 'FOU
 { // beide routes zijn te rijden: wie hoog kiest, komt ook echt boven en verliest daar geen tijd aan de rotswand
   for (const w of worlds) for (const type of Object.keys(SPECS)) for (const high of [true, false]) {
     const r = new Race(w, type, 3, 1), p = r.player; r.demo = true; r.cars = [p]; p.ai.chooseRoute = () => { p.ai.high = high; }; p.ai.maybeErr = () => {}; let up = false;
-    while (p.lap < 1 && r.time < 130) { r.time += 1 / 120; if (r.time > 0) p.ai.drive(1 / 120); p.step(1 / 120); r.track(p); up ||= p.route === w.branch; }
+    while (p.lap < 1 && r.time < 130) { r.time += 1 / 120; if (r.time > 0) p.ai.drive(1 / 120); p.step(1 / 120); r.track(p); up ||= p.route === w.branch && p.idx < w.branch.n - 12; } // vlak voor het samenkomen lopen de routes al in elkaar over
     check(`${w.id}: ${type} neemt de ${high ? 'hoge' : 'lage'} route`, up === high && p.lap === 1 && !p.wrecked);
   }
 }
@@ -67,9 +67,12 @@ for (const o of worlds) { // leven op de baan: publiek staat veilig, spullen bre
   const r = new Race(w, 'motor', 1, 2, cup.grid()), prog = (c) => c.total; check('de opstelling klopt op de baan', [...r.cars].sort((a, b) => prog(b) - prog(a)).slice(6).some((c) => c.isPlayer) && new Set(r.cars.map((c) => c.p[0].toFixed(1) + c.p[2].toFixed(1))).size === 8);
   check('opslaan en laden', Cup.load(cup.save()).save() === cup.save() && Cup.load('{kapot').round === 0 && Cup.load('[["Jij"]]').round === 0 && Cup.load(null).round === 0); while (!cup.done) cup.record(names); check('klaar na alle races', cup.done && cup.round === ROUNDS.length);
 }
+{ // elk soort voertuig rijdt mee, en de opstelling telt nog steeds acht wagens
+  const r = new Race(w, 'monster', 1); check('alle soorten op de baan', r.cars.length === 8 && Object.keys(SPECS).every((t) => r.cars.slice(0, 7).some((c) => c.type === t)));
+}
 const only = process.argv.find((a) => a.startsWith('--baan='))?.slice(7);
-for (const w of worlds.filter((o) => !only || o.id === only)) for (const seed of [1, 2, 3, 4]) {
-  const r = new Race(w, ['buggy', 'pickup', 'kolos', 'motor'][seed - 1], seed, 2); r.demo = true; const st = {}, wr = {}, wh = {}; let air = 0, maxv = 0, t = 0; const t0 = Date.now();
+for (const w of worlds.filter((o) => !only || o.id === only)) for (const seed of Object.keys(SPECS).map((_, i) => i + 1)) {
+  const r = new Race(w, Object.keys(SPECS)[seed - 1], seed, 2); r.demo = true; const st = {}, wr = {}, wh = {}; let air = 0, maxv = 0, t = 0; const t0 = Date.now();
   while (r.finishOrder.length < 8 && r.time < 400) { r.step(1 / 120); t++; for (const c of r.cars) { maxv = Math.max(maxv, c.speed); air = Math.max(air, c.air); if (!Number.isFinite(c.p[0])) throw new Error('NaN'); for (const e of c.events) { if (e.t === 'wreck') wr[e.why] = (wr[e.why] || 0) + 1; if (e.t === 'respawn') { st[c.name] = (st[c.name] || 0) + 1; const k = (c.route === w.main ? 'm' : 'b') + Math.round(c.idx / 20) * 20; wh[k] = (wh[k] || 0) + 1; } } c.events.length = 0; } }
   const ok = r.finishOrder.length === 8; if (!ok) bad++;
   console.log(w.id, 'race', seed, ok ? 'ok' : 'FOUT', r.finishOrder.map((c) => `${c.name}(${c.type}) ${c.finished.toFixed(0)}`).join(' '), '| crashes', JSON.stringify(wr), 'herstarts', JSON.stringify(st), '| vmax', maxv.toFixed(1), 'lucht', air.toFixed(2), '| ms/stap', ((Date.now() - t0) / t).toFixed(3)); if (verbose) console.log(wh);

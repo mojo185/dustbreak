@@ -8,6 +8,7 @@ export const BONES = 12, TORSO = 1, HEAD = 2, BAR = 7; // 0 = vast aan de auto, 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), M = () => new THREE.Matrix4(), ONE = V(1, 1, 1);
 // Maten in autocoördinaten. at = borst, k = schaal, bar = midden en as van het stuur, grip = hand op het stuur (links, rechts gespiegeld).
 function plan(o) {
+  if (o.quad) return { bike: true, k: 1, hip: V(0, 0.47, -0.30), sh: V(0.205, 0.90, -0.08), neck: V(0, 0.96, -0.03), head: V(0, 1.12, 0.03), bar: V(0, 0.52, 0.42), axis: V(0, 0.93, -0.37).normalize(), grip: V(0.35, 0.625, 0.30), arm: [0.29, 0.29], elbow: V(1, 0.25, -0.5), leg: V(0.13, 0.45, -0.27), foot: V(0.36, -0.13, 0.02), legs: [0.42, 0.42], knee: V(0.75, 0.45, 1) };
   if (o.bike) return { bike: true, k: 1, hip: V(0, 0.58, -0.24), sh: V(0.205, 1.0, 0.0), neck: V(0, 1.06, 0.05), head: V(0, 1.22, 0.11), bar: V(0, 0.62, 0.48), axis: V(0, 0.93, -0.37).normalize(), grip: V(0.36, 0.715, 0.355), arm: [0.29, 0.29], elbow: V(1, 0.25, -0.5), leg: V(0.11, 0.56, -0.22), foot: V(0.215, -0.09, -0.07), legs: [0.42, 0.42], knee: V(0.35, 0.3, 1) };
   const [x, y, z] = o.at, k = o.k || 1, p = (a, b, c) => V(a * k, b * k, c * k); return { k, base: V(x, y, z), hip: p(0, -0.24, -0.06), sh: p(0.2, 0.20, -0.03), neck: p(0, 0.27, -0.01), head: p(0, 0.45, 0.01), bar: p(0, 0.06, 0.45), axis: V(0, 0.34, 0.94), grip: p(0.158, 0.08, 0.442), arm: [0.285 * k, 0.29 * k], elbow: V(0.55, -1, -0.1) };
 }

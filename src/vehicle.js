@@ -4,12 +4,17 @@ import { clamp, lerp, smooth } from './noise.js';
 
 export const G = 13.5;
 const LEAN = 0.19; // vanaf deze dwarshelling bij het loskomen slaat de auto om zijn as; de auto zelf moet dan ook echt scheef hangen
+// view: camera-afstand, schaal voor de camera, ooghoogte op de kap, en voor de filmische start de plek van het hoofd en de hoek waaruit gefilmd wordt.
+// thud en tone: hoe laag landingen en klappen klinken. dust: maat van de stofwolken. paint: hoogte van livrei en opspattende modder op de carrosserie. tower: bovenkant van de veerpoten, als de standaard door het plaatwerk zou steken.
 export const SPECS = {
-  // bike: twee wielen in beeld; de vier rekenwielen staan paarsgewijs vlak naast elkaar, zodat hij stabiel rijdt
-  motor: { name: 'Horzel', kind: 'Motor', bike: true, desc: 'Razendsnel weg en past overal tussendoor. Eén flinke klap en je ligt eraf.', mass: 400, hw: 0.4, hf: 0.86, hr: 0.80, R: 0.42, Rf: 0.43, L: 0.52, sag: 0.17, tread: 0.09, acc: 15.0, power: 300, vmax: 49, grip: 1.12, steer: 0.52, box: [0.38, 0.62, 1.12], cy: 0.32, mudDrag: 1.9, stats: [5, 5, 0] },
-  buggy: { name: 'Schorpioen', kind: 'Buggy', desc: 'Licht en wendbaar. Danst over hobbels, maar verliest elk duel.', mass: 850, hw: 0.98, hf: 1.42, hr: 1.28, R: 0.44, Rf: 0.40, L: 0.55, sag: 0.17, acc: 13.0, power: 262, vmax: 48, grip: 1.12, steer: 0.56, box: [0.85, 0.62, 1.85], cy: 0.28, mudDrag: 1.5, stats: [4, 5, 1] },
-  pickup: { name: 'Coyote', kind: 'Rallytruck', desc: 'De allrounder. Snel op het rechte stuk en stabiel in de lucht.', mass: 1700, hw: 1.05, hf: 1.72, hr: 1.62, R: 0.50, Rf: 0.50, L: 0.58, sag: 0.18, acc: 12.2, power: 240, vmax: 47, grip: 1.05, steer: 0.50, box: [1.0, 0.68, 2.35], cy: 0.34, mudDrag: 1.0, stats: [5, 3, 3] },
-  kolos: { name: 'Kolos', kind: 'Zware truck', desc: 'Traag op gang, niet te stoppen. Modder merkt hij nauwelijks.', mass: 4200, hw: 1.25, hf: 1.95, hr: 1.85, R: 0.72, Rf: 0.72, L: 0.6, sag: 0.17, acc: 10.8, power: 215, vmax: 42.5, grip: 1.02, steer: 0.46, box: [1.22, 0.95, 2.75], cy: 0.55, mudDrag: 0.45, tread: 0.27, stats: [3, 2, 5] },
+  // bike: twee wielen in beeld; de vier rekenwielen staan paarsgewijs vlak naast elkaar, zodat hij stabiel rijdt. open: de rijder zit erop, niet erin
+  motor: { name: 'Horzel', kind: 'Motor', bike: true, open: true, desc: 'Razendsnel weg en past overal tussendoor. Eén flinke klap en je ligt eraf.', mass: 400, hw: 0.4, hf: 0.86, hr: 0.80, R: 0.42, Rf: 0.43, L: 0.52, sag: 0.17, tread: 0.09, acc: 15.0, power: 300, vmax: 49, grip: 1.12, steer: 0.52, box: [0.38, 0.62, 1.12], cy: 0.32, mudDrag: 1.9, thud: 1.4, tone: 1.2, dust: 1.15, paint: [-0.28, 0], view: { dist: 4.7, big: 1, eye: 0.95, seat: [0, 1.15, 0.1], shot: [0.75, 0.45, 0.1] } },
+  quad: { name: 'Krekel', kind: 'Quad', open: true, desc: 'Klein en fel, op vier dikke banden. Duikt door elk gat, maar een harde klap gooit je eraf.', mass: 560, hw: 0.64, hf: 0.72, hr: 0.68, R: 0.38, Rf: 0.37, L: 0.62, sag: 0.29, tread: 0.12, acc: 14.0, power: 285, vmax: 48, grip: 1.12, steer: 0.54, box: [0.62, 0.55, 1.08], cy: 0.28, mudDrag: 1.35, thud: 1.32, tone: 1.15, dust: 1.3, paint: [-0.3, 0], tower: 0.17, view: { dist: 4.9, big: 1, eye: 0.9, seat: [0, 1.05, 0.05], shot: [0.6, 0.35, 0.12] } },
+  buggy: { name: 'Schorpioen', kind: 'Buggy', desc: 'Licht en wendbaar. Danst over hobbels, maar verliest elk duel.', mass: 850, hw: 0.98, hf: 1.42, hr: 1.28, R: 0.44, Rf: 0.40, L: 0.55, sag: 0.17, acc: 13.0, power: 262, vmax: 48, grip: 1.12, steer: 0.56, box: [0.85, 0.62, 1.85], cy: 0.28, mudDrag: 1.5, thud: 1.25, tone: 1, dust: 1.6, paint: [0, 0], view: { dist: 5.6, big: 1, eye: 0.95, seat: [0, 0.72, -0.1], shot: [0.20, 0.02, 0.22] } },
+  super: { name: 'Havik', kind: 'Supercar', desc: 'Verhoogd, met noppenbanden en bodemplaat. De hoogste topsnelheid, maar modder houdt hem tegen.', mass: 1350, hw: 1.04, hf: 1.50, hr: 1.42, R: 0.46, Rf: 0.44, L: 0.56, sag: 0.17, acc: 13.6, power: 278, vmax: 50.5, grip: 1.14, steer: 0.52, box: [1.0, 0.5, 2.25], cy: 0.2, mudDrag: 1.75, thud: 1.1, tone: 1.05, dust: 1.6, paint: [-0.12, -0.1], tower: 0.24, view: { dist: 6.3, big: 1, eye: 0.72, seat: [0.33, 0.48, -0.1], shot: [0.10, -0.12, 0.22] } },
+  pickup: { name: 'Coyote', kind: 'Rallytruck', desc: 'De allrounder. Snel op het rechte stuk en stabiel in de lucht.', mass: 1700, hw: 1.05, hf: 1.72, hr: 1.62, R: 0.50, Rf: 0.50, L: 0.58, sag: 0.18, acc: 12.2, power: 240, vmax: 47, grip: 1.05, steer: 0.50, box: [1.0, 0.68, 2.35], cy: 0.34, mudDrag: 1.0, thud: 1, tone: 1, dust: 1.6, paint: [0, 0], view: { dist: 6.7, big: 1, eye: 0.95, seat: [0.36, 1.0, -0.25], shot: [0.10, -0.12, 0.30] } },
+  kolos: { name: 'Kolos', kind: 'Zware truck', desc: 'Traag op gang, niet te stoppen. Modder merkt hij nauwelijks.', mass: 4200, hw: 1.25, hf: 1.95, hr: 1.85, R: 0.72, Rf: 0.72, L: 0.6, sag: 0.17, acc: 10.8, power: 215, vmax: 42.5, grip: 1.02, steer: 0.46, box: [1.22, 0.95, 2.75], cy: 0.55, mudDrag: 0.45, tread: 0.27, thud: 0.76, tone: 0.8, dust: 2.1, paint: [0.42, 0.12], view: { dist: 9.0, big: 1.45, eye: 1.75, seat: [0.5, 1.68, 1.45], shot: [0.32, 0.12, 0.12] } },
+  monster: { name: 'Bizon', kind: 'Monstertruck', desc: 'Reuzenwielen die over alles heen walsen. Springt ver, maar ligt hoog en stuurt log.', mass: 4600, hw: 1.42, hf: 1.75, hr: 1.75, R: 0.92, Rf: 0.92, L: 0.95, sag: 0.27, acc: 11.4, power: 222, vmax: 43, grip: 1.02, steer: 0.48, box: [1.4, 0.85, 2.5], cy: 0.95, mudDrag: 0.4, tread: 0.34, thud: 0.7, tone: 0.75, dust: 2.4, paint: [0.62, -0.35], view: { dist: 10.2, big: 1.6, eye: 1.75, seat: [0, 1.45, 0], shot: [0.16, -0.06, 0.16] } },
 };
 
 const n3 = [0, 1, 0];
@@ -171,8 +176,8 @@ export class Car {
       w[0] += u[0] * a; w[1] += u[1] * a; w[2] += u[2] * a;
     }
     if (alive && !loose && ground < 3 && this.air < 0.3 && u[1] < 0.88 && u[1] > -0.2) { const g = 5.5 * dt; w[0] -= u[2] * g; w[2] += u[0] * g; } // omrollen tegenwerken
-    if (s.bike && alive && !loose && !(this.air > 0 && this.fling)) { // de rijder houdt de motor in balans, dwars op de grond onder hem
-      world.normal(p[0], p[2], n3); const e = (u[1] * n3[2] - u[2] * n3[1]) * f[0] + (u[2] * n3[0] - u[0] * n3[2]) * f[1] + (u[0] * n3[1] - u[1] * n3[0]) * f[2], g = (clamp(e, -0.7, 0.7) * 60 - (w[0] * f[0] + w[1] * f[1] + w[2] * f[2]) * 9) * dt * (ground ? 1 : 0.5);
+    if (s.open && alive && !loose && !(this.air > 0 && this.fling)) { // de rijder houdt de motor in balans, dwars op de grond onder hem. Op een quad iets minder
+      world.normal(p[0], p[2], n3); const e = (u[1] * n3[2] - u[2] * n3[1]) * f[0] + (u[2] * n3[0] - u[0] * n3[2]) * f[1] + (u[0] * n3[1] - u[1] * n3[0]) * f[2], g = (clamp(e, -0.7, 0.7) * 60 - (w[0] * f[0] + w[1] * f[1] + w[2] * f[2]) * 9) * dt * (ground ? 1 : 0.5) * (s.bike ? 1 : 0.8);
       w[0] += f[0] * g; w[1] += f[1] * g; w[2] += f[2] * g;
     }
     const dmp = Math.exp(-dt * (this.wrecked ? 0.25 : loose ? 0.35 : ground ? 1.5 : 1.3)); w[0] *= dmp; w[1] *= dmp; w[2] *= dmp;
@@ -195,7 +200,7 @@ export class Car {
       const rx = x[0] * c[0] + u[0] * c[1] + f[0] * c[2], ry = x[1] * c[0] + u[1] * c[1] + f[1] * c[2], rz = x[2] * c[0] + u[2] * c[1] + f[2] * c[2];
       const h = world.height(p[0] + rx, p[2] + rz), pen = h - (p[1] + ry); if (pen <= 0) continue;
       if (u[1] < -0.2 && c[1] > s0 && !this.wrecked) this.wreck('dak'); // op het dak is meteen total loss
-      if (this.spec.bike && u[1] < 0.2 && !this.wrecked) this.wreck('val'); // een motor op zijn kant: gevallen
+      if (this.spec.open && u[1] < (this.spec.bike ? 0.2 : 0.05) && !this.wrecked) this.wreck('val'); // een motor of quad op zijn kant: gevallen
       world.normal(p[0] + rx, p[2] + rz, n3); this.contact(rx, ry, rz, n3[0], n3[1], n3[2], pen * n3[1], n3[1] > 0.7 ? 0 : 0.1, 0.45, n3[1] < 0.62 ? 15 : u[1] < 0.3 ? 13 : 1e9, 'wand');
     }
   }
@@ -246,7 +251,7 @@ export function collideCars(a, b) {
       }
       // Wie met zijn neus een voorligger ramt, komt er zelf goed vanaf, tenzij hij al zwaar beschadigd is of de ander veel zwaarder is.
       const q = c === a ? -1 : 1, aim = q * (nx * c.f[0] + ny * c.f[1] + nz * c.f[2]), away = q * (nx * o.v[0] + ny * o.v[1] + nz * o.v[2]), rams = aim > 0.55 && away > -4, heavy = o.spec.mass > c.spec.mass * 2.2;
-      const limit = rams && !heavy ? (c.damage > 0.7 ? 6.5 : 1e9) : (o.boosting ? 5.5 : 9.5) * (c.spec.bike ? 1.35 : 1) * (1 - 0.35 * c.damage); if (dv > limit) c.wreck(o.isPlayer ? 'door jou' : 'geramd'); else if (dv > 2) c.damage = Math.min(1, c.damage + (dv - 2) * (rams ? 0.018 : 0.045));
+      const limit = rams && !heavy ? (c.damage > 0.7 ? 6.5 : 1e9) : (o.boosting ? 5.5 : 9.5) * (c.spec.open ? 1.4 : 1) * (1 - 0.35 * c.damage); if (dv > limit) c.wreck(o.isPlayer ? 'door jou' : 'geramd'); else if (dv > 2) c.damage = Math.min(1, c.damage + (dv - 2) * (rams ? 0.018 : 0.045));
     }
   }
 }

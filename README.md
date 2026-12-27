@@ -1,6 +1,6 @@
 # Dustbreak
 
-Off-road race in de browser: acht rijders, vier soorten voertuigen (ook motoren), drie banen, een klein kampioenschap, schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Alles wordt in code gemaakt.
+Off-road race in de browser: acht rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), drie banen, een klein kampioenschap, schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Alles wordt in code gemaakt.
 
 ## Spelen
 
@@ -30,6 +30,7 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/jungle.js`, `src/foliage.js`: het oerwoud. Het eerste bepaalt waar bomen staan (ook voor botsingen) en welke schaduw ze geven (daarna ook `tools/build-pvs.mjs` draaien), het tweede tekent bomen, planten, lianen, de tempelpoort en de waterval
 - `src/world.js`: maakt van die gegevens een wereld: routes, hoogtekaart, schansen, modder en vooraf berekend zonlicht
 - `src/vehicle.js`: rijgedrag, vering, botsingen en de eigenschappen per voertuig (`SPECS`)
+  Een nieuw voertuig heeft een regel in `SPECS` nodig, een vorm in `shapes` en `PART` (`src/carmodels.js`) en een motorklank in `ENGINES` (`src/synth.js`)
 - `src/soil.js`: de modderlaag. Een raster van 25 cm boven op de hoogtekaart waar banden geulen in drukken die de hele race blijven liggen. Zware wagens drukken dieper, verse modder zuigt meer dan een vastgereden spoor
 - `src/world.js` legt ook de doorwaadbare plassen vast (`fords`)
 - `src/life.js`, `src/spectacle.js`: het leven op de baan. Het eerste bepaalt waar publiek en spullen staan, welke rotsen vallen en hoe de helikopters vliegen (zonder three.js), het tweede tekent dat en maakt er stof en geluid bij

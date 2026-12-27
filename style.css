@@ -11,12 +11,13 @@ h1{font:400 clamp(56px,13vmin,132px)/1 var(--disp);text-transform:uppercase;tran
 #load.off{opacity:0;pointer-events:none}
 .bar{width:min(320px,70vw);height:6px;background:#0006}.bar i{display:block;height:100%;width:0;background:var(--red)}
 #menu{position:fixed;inset:0;padding:clamp(16px,4vmin,48px);display:flex;flex-direction:column;justify-content:space-between;gap:10px;background:linear-gradient(90deg,#150b06d9 0,#150b0680 34%,#150b0600 62%);z-index:3}
-.pick{max-width:500px}
+.pick{max-width:570px}.where b{white-space:nowrap}
 .cars{display:flex;gap:6px;margin-bottom:10px}
 .cars button{flex:1;padding:10px 10px 9px;text-align:left;background:#150b06b3;min-height:52px;line-height:1.15;border-bottom:4px solid #f2e4c833}
 .cars button b{display:block;font:400 22px/1.05 var(--disp);text-transform:uppercase}
 .cars button span{font-size:13px;opacity:.8}
 .cars button[aria-checked=true]{background:var(--red);border-color:var(--bone)}
+.cars.ride{display:grid;grid-template-columns:repeat(4,1fr)}
 .desc{min-height:1.5em;margin-bottom:12px;text-shadow:0 1px 6px #000}
 .go{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
 .big{font:400 26px/1 var(--disp);text-transform:uppercase;background:var(--bone);color:var(--soot);padding:14px 30px 13px;min-height:52px}
@@ -60,3 +61,4 @@ body.cine #hud::before,body.cine #hud::after{transform:none}body.cine #hud>:not(
 #title h2{bottom:calc(11vh + 52px);font:400 clamp(44px,14vmin,128px)/.95 var(--disp);text-transform:uppercase;transform:skewX(-8deg)}#title p{bottom:calc(11vh + 20px);font-size:clamp(16px,3.6vmin,24px)}
 #skip{position:absolute;right:20px;bottom:calc(5.5vh - .7em);font-size:14px;opacity:.75}body.intro .tools{visibility:hidden}
 body:not(.race) #title{visibility:hidden}
+@media(max-height:430px){.cars.ride{grid-template-columns:repeat(7,1fr);gap:4px}.cars.ride button{padding:6px 6px 5px}.cars.ride button b{font-size:16px}.cars.ride button span{font-size:11px}.pick:has(.ride){max-width:min(660px,78vw)}}

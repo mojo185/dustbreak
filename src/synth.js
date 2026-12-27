@@ -37,16 +37,23 @@ const boomSine = (len, f0, f1, t, dec) => { const o = buf(len); let ph = 0; for 
 
 // ---- motoren ----
 // Per arbeidsslag een drukpuls de uitlaat in; de pijp en demper geven de klank. Elk type heeft zijn eigen ontsteking.
+// whine = compressor of turbo die meezingt, diesel = traag schakelen en afblazen.
 // rpm = toerentallen waarop een lus is gemaakt; tussenliggende toeren ontstaan door afspeelsnelheid en overvloeien.
 export const ENGINES = {
   // tweetakt-tweecilinder: schel, elke omwenteling een slag per cilinder
-  motor: { rpm: [2900, 5600, 9400], idle: 1700, red: 10400, tops: [11, 19.5, 29, 39, 63], fire: [0, 1, 2, 3], amp: [1, 0.62, 0.95, 0.66], bank: [0, 1, 0, 1], pipe: [0.0029, 0.0034], fb: 0.58, tau: 0.0010, body: [[260, 1.2, 5], [840, 1.6, 7], [2000, 1.8, 7], [3900, 1.4, 4]], lp: 8200, rasp: 0.6, clat: 0.14 },
+  motor: { mid: 2900, rpm: [2900, 5600, 9400], idle: 1700, red: 10400, tops: [11, 19.5, 29, 39, 63], fire: [0, 1, 2, 3], amp: [1, 0.62, 0.95, 0.66], bank: [0, 1, 0, 1], pipe: [0.0029, 0.0034], fb: 0.58, tau: 0.0010, body: [[260, 1.2, 5], [840, 1.6, 7], [2000, 1.8, 7], [3900, 1.4, 4]], lp: 8200, rasp: 0.6, clat: 0.14 },
   // boxer-viercilinder met ongelijke pijpen: rauw en hoog
   buggy: { rpm: [2300, 4400, 7300], idle: 1250, red: 8000, tops: [10.5, 18.5, 27.5, 38, 62], fire: [0, 1, 2, 3], amp: [1, 0.72, 0.92, 0.62], bank: [0, 1, 1, 0], pipe: [0.0043, 0.0054], fb: 0.5, tau: 0.0016, body: [[190, 1.1, 7], [620, 1.4, 6], [1500, 1.6, 7], [3100, 1.4, 4]], lp: 7200, rasp: 0.5, clat: 0.10 },
   // V8 met kruiskruk: links-rechts-rechts-links geeft de roffel
   pickup: { rpm: [1500, 3100, 5400], idle: 820, red: 6200, tops: [12, 21, 31, 42, 64], fire: [0, 1, 2, 3, 4, 5, 6, 7], amp: [1, 0.8, 0.95, 0.72, 0.9, 1, 0.68, 0.86], bank: [0, 1, 1, 0, 1, 0, 0, 1], pipe: [0.0071, 0.0084], fb: 0.6, tau: 0.0026, body: [[95, 1.2, 7], [260, 1.3, 6], [780, 1.5, 6], [2100, 1.5, 4]], lp: 5600, rasp: 0.38, clat: 0.05 },
   // grote zescilinder diesel: laag, met harde tik per verbranding
-  kolos: { rpm: [850, 1500, 2350], idle: 560, red: 2700, tops: [7, 13, 20, 29, 58], fire: [0, 1, 2, 3, 4, 5], amp: [1, 0.86, 0.94, 0.82, 0.97, 0.88], bank: [0, 0, 0, 1, 1, 1], pipe: [0.0105, 0.0112], fb: 0.52, tau: 0.0042, body: [[72, 1.2, 8], [165, 1.3, 7], [430, 1.4, 6], [1300, 1.5, 5]], lp: 4300, rasp: 0.42, clat: 0.5 },
+  kolos: { diesel: true, whine: 0.12, mid: 1500, tick: 2300, air: 700, rpm: [850, 1500, 2350], idle: 560, red: 2700, tops: [7, 13, 20, 29, 58], fire: [0, 1, 2, 3, 4, 5], amp: [1, 0.86, 0.94, 0.82, 0.97, 0.88], bank: [0, 0, 0, 1, 1, 1], pipe: [0.0105, 0.0112], fb: 0.52, tau: 0.0042, body: [[72, 1.2, 8], [165, 1.3, 7], [430, 1.4, 6], [1300, 1.5, 5]], lp: 4300, rasp: 0.42, clat: 0.5 },
+  // V-twin met ongelijke slagen: droog, ploffend en nijdig
+  quad: { mid: 2600, rpm: [2100, 4300, 7400], idle: 1350, red: 8200, tops: [10.5, 18.5, 28, 38.5, 62], fire: [0, 0.75], amp: [1, 0.84], bank: [0, 1], pipe: [0.0047, 0.0051], fb: 0.55, tau: 0.0018, body: [[165, 1.2, 7], [540, 1.5, 7], [1350, 1.7, 7], [2900, 1.4, 4]], lp: 7000, rasp: 0.55, clat: 0.16 },
+  // V8 met vlakke krukas: links en rechts om en om, dus een strakke, hoge gil
+  super: { mid: 2600, rpm: [2300, 4700, 8000], idle: 1100, red: 8900, tops: [13, 22.5, 33, 45, 66], fire: [0, 1, 2, 3, 4, 5, 6, 7], amp: [1, 0.9, 0.96, 0.88, 0.98, 0.9, 0.94, 0.86], bank: [0, 1, 0, 1, 0, 1, 0, 1], pipe: [0.0037, 0.0041], fb: 0.62, tau: 0.0013, body: [[210, 1.1, 5], [700, 1.5, 7], [1750, 1.8, 8], [3500, 1.5, 5]], lp: 8000, rasp: 0.34, clat: 0.04 },
+  // grote V8 met compressor en open pijpen: laag gebrul met gefluit erboven
+  monster: { whine: 0.16, mid: 1900, air: 800, rpm: [1200, 2600, 4600], idle: 700, red: 5300, tops: [8.5, 16, 25, 35, 58], fire: [0, 1, 2, 3, 4, 5, 6, 7], amp: [1, 0.74, 0.96, 0.66, 0.92, 1, 0.62, 0.88], bank: [0, 1, 1, 0, 1, 0, 0, 1], pipe: [0.0062, 0.0068], fb: 0.5, tau: 0.0034, body: [[78, 1.2, 8], [205, 1.3, 7], [600, 1.4, 6], [1700, 1.5, 5]], lp: 5200, rasp: 0.62, clat: 0.08 },
 };
 export function engineLoop(type, rpm, load, seed = 1) {
   const E = ENGINES[type], r = rng(seed + rpm), nc = E.fire.length, cyc = (120 / rpm) * SR, K = Math.max(6, Math.round((1.5 * SR) / cyc)), n = Math.round(cyc * K), per = n / K, out = new Float32Array(n), hiss = noise(n, seed + 7), clat = new Float32Array(n);
@@ -63,10 +70,10 @@ export function engineLoop(type, rpm, load, seed = 1) {
   }
   let dc = 0; for (const v of out) dc += v / n; for (let i = 0; i < n; i++) out[i] -= dc;
   filt(out, 'hp', 38, 0.7, { passes: 2 }); for (const [f, q, db] of E.body) filt(out, 'pk', f, q, { db: load ? db : db * 0.6, passes: 2 }); toRms(out, 0.3); drive(out, load ? 3.0 : 1.6, load ? 0.22 : 0.10);
-  filt(out, 'pk', type === 'kolos' ? 1500 : type === 'motor' ? 2900 : 2300, 0.6, { db: load ? 9 : 5, passes: 2 }); filt(out, 'pk', 900, 0.7, { db: load ? 4 : 2, passes: 2 }); // aanwezigheid, anders blijft er op een telefoonspeaker niets over
-  filt(clat, 'bp', type === 'kolos' ? 2300 : 4200, 0.9, { passes: 2 }); mix(out, toPeak(clat, 0.9), E.clat * (load ? 0.8 : 0.55));
+  filt(out, 'pk', E.mid ?? 2300, 0.6, { db: load ? 9 : 5, passes: 2 }); filt(out, 'pk', 900, 0.7, { db: load ? 4 : 2, passes: 2 }); // aanwezigheid, anders blijft er op een telefoonspeaker niets over
+  filt(clat, 'bp', E.tick ?? 4200, 0.9, { passes: 2 }); mix(out, toPeak(clat, 0.9), E.clat * (load ? 0.8 : 0.55));
   // inlaatruis hoort bij gas geven
-  if (load) { const s = filt(noise(n, seed + 3), 'bp', type === 'kolos' ? 700 : 1100, 0.7, { passes: 2 }); for (let i = 0; i < n; i++) s[i] *= 0.6 + 0.4 * Math.sin((TAU * i * nc) / (per * 2)); mix(out, s, 0.16); }
+  if (load) { const s = filt(noise(n, seed + 3), 'bp', E.air ?? 1100, 0.7, { passes: 2 }); for (let i = 0; i < n; i++) s[i] *= 0.6 + 0.4 * Math.sin((TAU * i * nc) / (per * 2)); mix(out, s, 0.16); }
   filt(out, 'lp', load ? E.lp : E.lp * 0.42, 0.7, { passes: 2 }); filt(out, 'hp', 30, 0.7, { passes: 2 }); return toRms(out, 0.24);
 }
 
