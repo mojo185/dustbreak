@@ -15,7 +15,7 @@ import { Post } from './post.js';
 import { Sound } from './audio.js';
 import { Input } from './input.js';
 import { Pace } from './pace.js';
-import { FIELDS, SettingsPanel, complete, readOwn, withOwn } from './settings.js';
+import { FIELDS, SettingsPanel, changes, complete, kept, readOwn, withOwn } from './settings.js';
 import { installButton, keepOffline, refreshOnReturn } from './app.js';
 import { clamp, lerp, smooth } from './noise.js';
 
@@ -107,7 +107,7 @@ function menuUi() {
 }
 function ui() {
   menuUi();
-  panel = new SettingsPanel($('opts'), { presets: Object.fromEntries(Object.entries(QUAL).map(([k, v]) => [k, v.label[0].toUpperCase() + v.label.slice(1)])), get: () => ({ q, own, preset }), onPreset: (k) => { preset = k; own = {}; store.set('q', k); stale = k !== qName; choose(); }, onPick: (k, n) => { own = { ...own, [k]: n }; choose(); }, onClose: () => { input.pressed.clear(); if (stale && state === 'menu') location.reload(); } });
+  panel = new SettingsPanel($('opts'), { presets: Object.fromEntries(Object.entries(QUAL).map(([k, v]) => [k, v.label[0].toUpperCase() + v.label.slice(1)])), get: () => ({ q, own, preset }), onPreset: (k) => { preset = k; own = kept(own); store.set('q', k); stale = k !== qName; choose(); }, onPick: (k, n) => { own = { ...own, [k]: n }; choose(); }, onClose: () => { input.pressed.clear(); if (stale && state === 'menu') location.reload(); } });
   for (const b of document.querySelectorAll('.beeld')) b.onclick = () => panel.show(); qualLabel();
   installButton($('inst'), (t) => { $('desc').textContent = t; });
   $('fpsb').onclick = showFps; if (store.get('fps')) showFps();
@@ -130,7 +130,7 @@ function resize() { const w = innerWidth, h = innerHeight, pr = Math.min(deviceP
 const PARTS = 2200; let panel = null;
 function setShadow() { const s = sun.shadow, S = s.camera, on = q.shadow > 0; if (sun.castShadow !== on) sun.castShadow = on; if (on && s.mapSize.x !== q.shadow) { s.mapSize.set(q.shadow, q.shadow); s.map?.dispose(); s.map = null; } S.left = S.bottom = -q.box; S.right = S.top = q.box; S.updateProjectionMatrix(); }
 function linkPost() { post.look(world.track.look); post.softMat = parts.other.mat; post.out.uniforms.tN.value = U.tRock.value; }
-function qualLabel() { const t = `Beeld: ${QUAL[preset].label}${Object.keys(own).length ? ', aangepast' : ''}`; for (const b of document.querySelectorAll('.beeld')) b.textContent = t; }
+function qualLabel() { const t = `Beeld: ${QUAL[preset].label}${changes(own) ? ', aangepast' : ''}`; for (const b of document.querySelectorAll('.beeld')) b.textContent = t; }
 function choose() {
   store.set('beeld', JSON.stringify(own)); const was = { ...q }, to = withOwn(complete(QUAL[preset]), own); for (const k of FIELDS) q[k] = to[k]; const diff = (...k) => k.some((x) => q[x] !== was[x]);
   if (diff('shadow', 'box')) setShadow(); if (diff('parts')) parts.limit(q.parts * 0.6 | 0, q.parts); if (diff('lod', 'fine', 'view', 'flakes')) land.detail(q);

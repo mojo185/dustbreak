@@ -1,11 +1,14 @@
 // Beeldinstellingen: wat de speler kan kiezen, wat dat in de kwaliteitsgegevens (q) verandert, en het scherm ervoor.
-// Een nieuw effect krijgt hier een regel in OPTIONS: `name`, uitleg in `hint` en per keuze welke velden van q veranderen. `later` = werkt pas vanaf de volgende race.
+// Een nieuw effect krijgt hier een regel in OPTIONS: `name`, uitleg in `hint` en per keuze welke velden van q veranderen. `later` = werkt pas vanaf de volgende race, `keep` = blijft staan als de speler een andere beeldstand kiest.
 export const OPTIONS = [
   { group: 'Snelheid' },
   { key: 'fps', name: 'Beelden per seconde', hint: 'Een grens houdt je telefoon koeler en spaart de batterij', pick: [['Vrij', { fps: 0 }], ['30', { fps: 30 }], ['60', { fps: 60 }], ['120', { fps: 120 }]] },
   { key: 'auto', name: 'Automatisch bijregelen', hint: 'Verlaagt de resolutie als het spel te traag wordt', pick: [['Uit', { auto: false }], ['Aan', { auto: true }]] },
   { key: 'mp', name: 'Resolutie', hint: 'Scheelt het meest', pick: [['Laag', { mp: 0.33 }], ['Gewoon', { mp: 0.55 }], ['Scherp', { mp: 0.9 }], ['Extra scherp', { mp: 1.3 }], ['Hoogste', { mp: 2.1 }]] },
   { key: 'up', name: 'Slim opschalen', hint: 'Rekent minder beeldpunten uit en verscherpt het resultaat', pick: [['Uit', { up: 1 }], ['Licht', { up: 0.8 }], ['Sterk', { up: 0.65 }]] },
+  { group: 'Weer' },
+  { key: 'storm', name: 'Zandstorm', keep: true, hint: 'Trekt soms tijdens een race over de baan', pick: [['Uit', { storm: false }], ['Aan', { storm: true }]] },
+  { key: 'flakes', name: 'Sneeuwval', keep: true, hint: 'Op de sneeuwbaan', pick: [['Uit', { flakes: 0 }], ['Weinig', { flakes: 260 }], ['Gewoon', { flakes: 520 }], ['Veel', { flakes: 1400 }]] },
   { group: 'Licht en camera' },
   { key: 'shadow', name: 'Schaduwen', hint: 'Van wagens en decor in de buurt', pick: [['Uit', { shadow: 0, box: 22 }], ['Grof', { shadow: 512, box: 22 }], ['Gewoon', { shadow: 1024, box: 28 }], ['Scherp', { shadow: 2048, box: 28 }], ['Ver', { shadow: 2048, box: 42 }]] },
   { key: 'ao', name: 'Diepteschaduw', hint: 'Donkere hoeken en randen onder wagens', pick: [['Uit', { ao: false }], ['Aan', { ao: true }]] },
@@ -16,10 +19,8 @@ export const OPTIONS = [
   { key: 'coat', name: 'Glanzende lak', later: true, pick: [['Uit', { coat: false }], ['Aan', { coat: true }]] },
   { group: 'Wereld' },
   { key: 'dust', name: 'Stof, rook en modder', pick: [['Minimaal', { rate: 0.2, parts: 400 }], ['Weinig', { rate: 0.5, parts: 650 }], ['Gewoon', { rate: 0.75, parts: 1200 }], ['Veel', { rate: 1, parts: 2200 }]] },
-  { key: 'flakes', name: 'Sneeuwvlokken', pick: [['Uit', { flakes: 0 }], ['Weinig', { flakes: 260 }], ['Gewoon', { flakes: 520 }], ['Veel', { flakes: 1400 }]] },
   { key: 'lod', name: 'Terrein', pick: [['Grof', { lod: 0.5, fine: false }], ['Gewoon', { lod: 0.8, fine: false }], ['Fijn', { lod: 1.2, fine: true }], ['Heel fijn', { lod: 1.5, fine: true }]] },
   { key: 'view', name: 'Zicht op stenen en planten', pick: [['Dichtbij', { view: 0.6 }], ['Gewoon', { view: 0.8 }], ['Ver', { view: 1.4 }]] },
-  { key: 'storm', name: 'Zandstorm', hint: 'Trekt soms tijdens een race over de baan', pick: [['Uit', { storm: false }], ['Aan', { storm: true }]] },
   { key: 'folk', name: 'Publiek', pick: [['Uit', { folk: false }], ['Aan', { folk: true }]] },
 ];
 const REAL = OPTIONS.filter((o) => o.key), byKey = Object.fromEntries(REAL.map((o) => [o.key, o]));
@@ -30,6 +31,10 @@ export const chosen = (o, q) => o.pick.findIndex(([, set]) => Object.entries(set
 // own = eigen keuzes, bewaard als { sleutel: naam van de keuze }. Onbekende of verouderde keuzes tellen niet mee.
 export function withOwn(base, own) { const q = { ...base }; for (const [k, n] of Object.entries(own)) { const p = byKey[k]?.pick.find((x) => x[0] === n); if (p) Object.assign(q, p[1]); } return q; }
 export function readOwn(text) { try { const o = JSON.parse(text || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } }
+
+// Wat overblijft bij het kiezen van een andere stand, en hoeveel de speler buiten het weer zelf heeft aangepast
+export const kept = (own) => Object.fromEntries(Object.entries(own).filter(([k]) => byKey[k]?.keep));
+export const changes = (own) => Object.keys(own).filter((k) => !byKey[k]?.keep).length;
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 // Het scherm zelf. get() geeft { q, own, preset }, onPreset(naam) en onPick(sleutel, keuze) voeren een keuze uit, onClose() bij sluiten.
@@ -49,8 +54,8 @@ export class SettingsPanel {
     r.append(t, b); return r;
   }
   draw() {
-    const { q, own, preset } = this.get(), top = this.root.scrollTop, names = Object.values(this.presets), changed = Object.keys(own).length;
-    this.list.replaceChildren(this.row('Beeldkwaliteit', changed ? 'Met eigen aanpassingen hieronder. Kies een stand om ze te wissen' : 'Zet alles hieronder in een keer', names.map((n) => [n, !changed && n === this.presets[preset]]), (n) => this.onPreset(Object.keys(this.presets).find((k) => this.presets[k] === n))),
+    const { q, own, preset } = this.get(), top = this.root.scrollTop, names = Object.values(this.presets), changed = changes(own);
+    this.list.replaceChildren(this.row('Beeldkwaliteit', changed ? 'Met eigen aanpassingen hieronder. Kies een stand om ze te wissen' : 'Zet alles hieronder in een keer, behalve het weer', names.map((n) => [n, !changed && n === this.presets[preset]]), (n) => this.onPreset(Object.keys(this.presets).find((k) => this.presets[k] === n))),
       ...OPTIONS.map((o) => { if (o.group) return el('h3', '', o.group); const c = chosen(o, q); return this.row(o.name, o.later ? 'Werkt vanaf de volgende race' : o.hint, o.pick.map(([n], i) => [n, i === c]), (n) => this.onPick(o.key, n)); }));
     this.root.scrollTop = top;
   }
