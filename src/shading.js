@@ -202,11 +202,11 @@ export function propMaterial(opts, extra = {}) { const { roughness, metalness, .
 
 // Autolak met livrei, stof en modder. aMat per hoekpunt: ruwheid, metaal, licht (1 lamp, 2 remlicht), lak (1 = krijgt livrei).
 // uDirt = modder, remlicht, verbrand, stof. uWet = hoe nat de modder nog is. uWh = plaats van de wielen, waar de modder vandaan komt.
-export function carMaterial(opts, { dirt, wet, wh, liv, key, vertexMat = false, instanced = false, coat = false, bump = false }) {
+export function carMaterial(opts, { dirt, wet, wh, liv, gone, key, vertexMat = false, instanced = false, coat = false, bump = false }) {
   const m = new THREE[coat ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial'](opts);
   return patch(m, {
-    key: key + coat + bump, uniforms: dirt ? { uDirt: dirt, uWet: wet, uWh: wh, ...(liv && { uLiv: liv }) } : {},
-    vpars: (vertexMat ? 'attribute vec4 aMat; varying vec4 vMat;' : '') + (instanced ? 'attribute vec4 aDirt; varying vec4 vDirt;' : ''), vert: (vertexMat ? 'vMat = aMat;' : '') + (instanced ? 'vDirt = aDirt;' : ''),
+    key: key + coat + bump, uniforms: dirt ? { uDirt: dirt, uWet: wet, uWh: wh, ...(liv && { uLiv: liv }), ...(gone && { uGone: gone }) } : {},
+    vpars: (vertexMat ? 'attribute vec4 aMat; varying vec4 vMat; attribute float aPart; uniform float uGone[8];' : '') + (instanced ? 'attribute vec4 aDirt; varying vec4 vDirt;' : ''), vert: (vertexMat ? 'vMat = aMat; if (uGone[int(aPart+0.5)] > 0.5) transformed = vec3(0.0);' : '') + (instanced ? 'vDirt = aDirt;' : ''),
     pars: (vertexMat ? 'varying vec4 vMat;' : '') + (liv ? 'uniform vec4 uLiv;' : '') + (instanced ? 'varying vec4 vDirt;\n#define uDirt vDirt\n#define uWet vDirt.y' : 'uniform vec4 uDirt; uniform float uWet; uniform vec4 uWh;') + /* glsl */ `
     float splash(float z, float y){ return exp(-1.5*abs(z+0.55))*(1.0-smoothstep(0.15,1.15,y)); }`, color: /* glsl */ `
     vec3 lp = vLP; newR = roughness; float newM = metalness, lampK = 0.0;
@@ -235,6 +235,19 @@ export function carMaterial(opts, { dirt, wet, wh, liv, key, vertexMat = false, 
       vec3 gr = sign(dt0)*(clamp(dFdx(hM),-0.02,0.02)*R1+clamp(dFdy(hM),-0.02,0.02)*R2); normal = normalize(abs(dt0)*normal-gr); }` : '',
     metal: 'float metalnessFactor = newM;', coat: coat && vertexMat ? 'material.clearcoat *= vMat.w*(1.0-dcl);' : '',
   });
+}
+
+// Ondiep water: spiegelt de geschilderde lucht, bruin en doorzichtig aan de rand, met schuim en rimpels.
+export function waterMaterial() {
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: U, vertexShader: 'varying vec3 w; void main(){ vec4 p=modelMatrix*vec4(position,1.0); w=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }',
+    fragmentShader: /* glsl */ `varying vec3 w; uniform sampler2D tBake,tGround,tSand,tRock,tSky; uniform vec3 uSun; uniform float uTime; ${BAKE_UV} ${HAZE}
+    void main(){ vec2 b=bakeUv(w.xz); float dep=w.y-texture2D(tGround,b).r; if(dep<0.004) discard; vec4 bk=texture2D(tBake,b); vec3 v=w-cameraPosition; float ds=length(v); vec3 V=v/ds;
+      vec4 n1=texture2D(tRock,w.xz*0.10+uTime*vec2(0.020,0.013)), n2=texture2D(tSand,w.xz*0.23-uTime*vec2(0.017,0.026)); vec2 rp=(n1.rg-0.5)*0.34+(n2.rg-0.5)*0.22; vec3 N=normalize(vec3(rp.x,1.0,rp.y)); vec3 R=reflect(V,N); R.y=max(abs(R.y),0.03);
+      float fr=0.04+0.96*pow(1.0-max(dot(-V,N),0.0),5.0); vec3 sk=textureLod(tSky,vec2(atan(R.z,R.x)/6.2831853+0.5,asin(R.y)/3.14159265+0.5),2.0).rgb;
+      vec3 body=mix(vec3(0.30,0.19,0.11),vec3(0.075,0.085,0.065),smoothstep(0.0,0.5,dep))*(0.35+1.5*bk.r);
+      float foam=smoothstep(0.10,0.0,dep)*smoothstep(0.45,0.62,n1.b*0.6+n2.b*0.4+0.10*sin(uTime*1.3+w.x)); 
+      vec3 c=mix(body,sk*(0.30+0.42*bk.g),fr)+vec3(1.0,0.76,0.48)*pow(max(dot(R,uSun),0.0),260.0)*9.0*bk.r; c=mix(c,vec3(0.85,0.74,0.62)*(0.3+0.9*bk.r),foam*0.55);
+      float a=clamp(smoothstep(0.0,0.16,dep)*0.80+fr*0.6+foam*0.4,0.0,0.96)*smoothstep(0.0,0.03,dep); c=mix(c,hazeColor(V),hazeAmount(v,cameraPosition.y)); gl_FragColor=vec4(c,a); }` });
 }
 
 // ---------- lucht ----------

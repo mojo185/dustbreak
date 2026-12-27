@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices, toCreasedNormals } from '../vendor/BufferGeometryUtils.js';
 import { N, W, CELL, HALF } from './world.js';
 import { fbm, vnoise, rng, smooth, clamp, lerp } from './noise.js';
-import { terrainMaterial, rockMaterial, propMaterial } from './shading.js';
+import { terrainMaterial, rockMaterial, propMaterial, waterMaterial } from './shading.js';
 import { Q, C, Culler, Field } from './culling.js';
 
 export class Terrain {
@@ -96,6 +96,8 @@ export function buildLandscape(world, root, q) {
     for (let s = 0; s < 2; s++) { const n = q.high ? 3600 : 1500, l = [];
       for (let tr = 0; tr < n * 14 && l.length < n; tr++) { const R = world.routes[r() < 0.8 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] - 0.5 + Math.pow(r(), 1.8) * 55), x = R.x[i] - R.tz[i] * side, z = R.z[i] + R.tx[i] * side; if (world.edgeAt(x, z) < 0.3 || world.mudAt(x, z) > 0.3 || vnoise(x * 0.07 + s * 9, z * 0.07) < 0.45) continue; const nn = world.normal(x, z, [0, 0, 0]); if (nn[1] < 0.86) continue; const sc = 0.5 + r() * r() * 1.1; d.position.set(x, world.height(x, z) - 0.06, z); d.rotation.set(0, r() * 6, 0); d.scale.set(sc, sc * (0.7 + r() * 0.5), sc); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: sc }); }
       fields.push(new Field(scene, l, { geo: mk(s), mat, max: () => 135 * q.view })); } }
+  // --- water in de doorwaadbare plassen ---
+  const wm = waterMaterial(); for (const f of world.fords) { const g = new THREE.PlaneGeometry(f.w * 2, f.l * 2, 1, 1).rotateX(-Math.PI / 2), m = new THREE.Mesh(g, wm); m.position.set(f.x, f.y, f.z); m.rotation.y = Math.atan2(f.tx, f.tz); m.renderOrder = 3; scene.add(m); culler.prop(m, 420); }
   buildProps(world, scene, r, culler);
   scene.updateMatrixWorld(true); scene.traverse((o) => { o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; });
   return { culler, update(camera, car) { culler.update(camera, car); terrain.update(culler); for (const f of fields) f.update(culler); } };

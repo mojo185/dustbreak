@@ -61,6 +61,8 @@ export class Race {
     vt *= a.skill; const gap = this.player && !this.demo && c !== this.player ? c.total - this.player.total : 0, L = 2459;
     const rb = clamp(-gap * L / 130, -1, 1); c.assist = lerp(1, rb > 0 ? 1.09 : 0.86, Math.abs(rb)) * lerp(0.95, 1, clamp((a.skill - 0.9) * 10)); vt *= rb > 0 ? 1 + rb * 0.06 : 1 + rb * 0.12;
     inp.gas = c.speed < vt ? 1 : c.speed < vt + 2 ? 0.4 : 0; inp.brake = c.speed > vt + 3 ? clamp((c.speed - vt) / 8) : 0; inp.hand = false;
+    // af en toe pakt een tegenstander op een schans een barrelroll
+    if (c.air < 0.05) a.stunt = 0; else if (!a.stunt) a.stunt = c.air > 0.1 && c.speed > 30 && c.v[1] > 3.5 && this.r() < 0.22 ? (this.r() < 0.5 ? 1 : -1) : 9; inp.trick = a.stunt < 9 && a.stunt !== 0 && Math.abs(c.roll) < 4.6; if (inp.trick) inp.steer = a.stunt;
     if (a.boost > 0) { a.boost -= dt; inp.boost = c.heat < 0.82 && vt > 32 && Math.abs(inp.steer) < 0.4; } else { inp.boost = false; if (this.time > 3 && vt > 40 && c.heat < 0.25 && this.r() < dt * (0.15 + 0.35 * Math.max(0, rb))) a.boost = 1.2 + this.r() * 2; }
     if (Math.abs(c.speed) < 2.5 && this.time > 1) a.stuck += dt; else a.stuck = Math.max(0, a.stuck - dt * 2);
     if (a.stuck > 2.2) this.respawn(c);

@@ -100,6 +100,17 @@ export function buildWorld() {
     for (let i = 0; i < R.n; i++) { let s = 0; for (let j = -5; j <= 5; j++) s += m[R.at(i + j)]; R.mud[i] = s / 11; }
   }
 
+  // Doorwaadbare plassen: een kom in de baan met een vlak wateroppervlak. Water koelt de boost.
+  const fords = [];
+  const ford = (R, p, half = 13) => {
+    const i0 = near(R, p); let lo = 1e9;
+    for (let i = -Math.ceil((half + 14) / R.step); i <= Math.ceil((half + 14) / R.step); i++) { const j = R.at(i0 + i), d = Math.abs(i * R.step), k = 1 - smooth(half * 0.5, half + 14, d); R.y[j] -= 1.15 * k; if (d < half) R.mud[j] *= 0.2; if (d < 3) lo = Math.min(lo, R.y[j]); }
+    fords.push({ R, i: i0, x: R.x[i0], z: R.z[i0], tx: R.tx[i0], tz: R.tz[i0], y: lo + 0.52, l: half + 15, w: R.w[i0] + 14 });
+  };
+  ford(main, [-95, -337]);
+  ford(main, [248, 228], 15);
+  ford(main, [-357, 5], 15);
+
   // Streefsnelheid per punt (bochten, met remafstand).
   for (const R of routes) {
     for (let i = 0; i < R.n; i++) R.v[i] = Math.min(60, Math.sqrt(12.5 / Math.max(0.0015, Math.abs(R.k[i]))));
@@ -181,6 +192,9 @@ export function buildWorld() {
     out[0] = -dx / l; out[1] = (2 * e) / l; out[2] = -dz / l; return out;
   };
 
+  // diepte van het water op een plek (0 = droog)
+  const waterAt = (x, z) => { for (const f of fords) { const a = (x - f.x) * f.tx + (z - f.z) * f.tz, b = (z - f.z) * f.tx - (x - f.x) * f.tz; if (Math.abs(a) < f.l && Math.abs(b) < f.w) return Math.max(0, f.y - height(x, z)); } return 0; };
+
   // Stenen: groot langs de wanden, een paar kleinere op de baan.
   const rocks = [], r = rng(77);
   for (let t = 0; t < 5200 && rocks.length < 1250; t++) {
@@ -198,7 +212,7 @@ export function buildWorld() {
   for (const k of rocks) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = key(k.x + a * 8, k.z + b * 8); (grid.get(q) || grid.set(q, []).get(q)).push(k); }
   const rocksNear = (x, z) => grid.get(key(x, z)) || [];
 
-  return { routes, main, branch, jumps, H, dist, edge, mud, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, rocksNear, arch };
+  return { routes, main, branch, jumps, fords, waterAt, H, dist, edge, mud, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, rocksNear, arch };
 }
 
 // Zonlicht en omgevingsschaduw vooraf berekenen. Rij voor rij, zodat de laadbalk kan bewegen.

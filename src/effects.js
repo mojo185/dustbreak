@@ -11,7 +11,7 @@ function smokeTex() {
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = y * n + x, g = (a, b) => den[clamp(b, 0, n - 1) * n + clamp(a, 0, n - 1)]; d[o * 4] = den[o] * 255; d[o * 4 + 1] = clamp(0.5 - (g(x + 2, y) - g(x - 2, y)) * 1.6) * 255; d[o * 4 + 2] = clamp(0.5 - (g(x, y + 2) - g(x, y - 2)) * 1.6) * 255; d[o * 4 + 3] = 255; }
   const t = new THREE.DataTexture(d, n, n); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
-export const DUST = 0, MUD = 1, FIRE = 2, SPARK = 3, SMOKE = 4;
+export const DUST = 0, MUD = 1, FIRE = 2, SPARK = 3, SMOKE = 4, WATER = 5;
 export class Particles {
   constructor(scene, max, soft) { // soft = stof, rook en vuur op halve resolutie; anders modderspetters en vonken in het gewone beeld
     this.soft = soft; this.max = max; this.i = 0; this.fresh = 0; const g = (this.geo = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -24,6 +24,7 @@ export class Particles {
         else if(k<1.5){ p.y-=6.75*age*age; sz=mix(iS.x,iS.y,t); }
         else if(k<2.5){ p.y+=age*age*2.2; sz=mix(iS.x,iS.y,sqrt(t)); }
         else if(k<3.5){ p.y-=6.0*age*age; sz=iS.x; }
+        else if(k>4.5){ p.y-=5.2*age*age; sz=mix(iS.x,iS.y,sqrt(t)); }
         else { p.y+=age*1.5; p.xz+=vec2(-0.9,0.4)*age; sz=mix(iS.x,iS.y,sqrt(t)); }
         float a=iS.w*6.28+(k<0.5||k>3.5?(iS.w-0.5)*age*0.9:0.0); vec2 q=position.xy; vec2 r=vec2(q.x*cos(a)-q.y*sin(a), q.x*sin(a)+q.y*cos(a));
         vec3 R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), Up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
@@ -39,10 +40,10 @@ export class Particles {
         float soft=1.0;
         #endif
         if(vK<0.5||vK>3.5){ float wn=texture2D(tRock,(vU-0.5)*(0.30+0.25*vT)+vSeed*vec2(7.3,3.1)+vT*0.05).b; s.r=smoothstep(0.0,1.0,s.r*1.35-(1.0-wn)*(0.62+0.55*vT)); /* rafelen, zodat het geen bolletjes zijn */
-          vec3 n=normalize(vR*(s.g-0.5)*1.1+vUp*((s.b-0.5)*1.1+(wn-0.5)*0.9)-V*0.6); float dif=clamp(dot(n,uSun)*0.42+0.58,0.0,1.0); float ph=0.62+2.3*pow(max(dot(V,uSun),0.0),4.0)*(1.15-s.r*0.65);
-          vec3 al=vK<0.5?mix(vec3(0.56,0.37,0.235),vec3(0.68,0.49,0.335),vSeed):mix(vec3(0.05),vec3(0.20,0.18,0.17),vT); c=al*(vec3(3.2,2.2,1.35)*dif*ph*vSun + vec3(0.74,0.60,0.50)*vAo*(0.75+0.35*s.r)); float fade=smoothstep(0.0,0.14,vT)*pow(1.0-vT,1.4)*mix(0.30,1.0,smoothstep(3.0,12.0,vA.y)); /* dun tussen camera en eigen auto, dik daarachter */ a=s.r*fade*soft*(vK<0.5?0.58:0.65); }
+          vec3 n=normalize(vR*(s.g-0.5)*1.1+vUp*((s.b-0.5)*1.1+(wn-0.5)*0.9)-V*0.6); float dif=clamp(dot(n,uSun)*0.42+0.58,0.0,1.0); float ph=0.62+1.75*pow(max(dot(V,uSun),0.0),4.0)*(1.15-s.r*0.65);
+          vec3 al=vK>4.5?vec3(0.62,0.60,0.56):vK<0.5?mix(vec3(0.56,0.37,0.235),vec3(0.68,0.49,0.335),vSeed):mix(vec3(0.05),vec3(0.20,0.18,0.17),vT); c=al*(vec3(3.2,2.2,1.35)*dif*ph*vSun + vec3(0.74,0.60,0.50)*vAo*(0.75+0.35*s.r)); float fade=smoothstep(0.0,0.14,vT)*pow(1.0-vT,1.4)*mix(0.30,1.0,smoothstep(3.0,12.0,vA.y)); /* dun tussen camera en eigen auto, dik daarachter */ a=s.r*fade*soft*(vK<0.5?0.58:0.65); }
         else if(vK<1.5){ float d=length(vU-0.5)*2.0+(texture2D(tRock,vU*0.4+vSeed).b-0.5)*0.9; a=(1.0-smoothstep(0.6,0.85,d))*step(0.05,soft)*(1.0-smoothstep(0.8,1.0,vT)); c=vec3(0.12,0.062,0.034)*(vec3(1.6,1.2,0.85)*vSun*(1.2-d)+0.45); c+=vec3(1.0,0.8,0.55)*pow(max(1.0-length(vU-vec2(0.4,0.65))*3.6,0.0),3.0)*vSun*0.5; }
-        else if(vK<2.5){ float f=s.r*(1.0-vT); float h=clamp(s.r*1.7-vT*1.35,0.0,1.0); c=mix(vec3(0.9,0.13,0.015),vec3(3.0,0.80,0.10),h*h)*h*1.5; a=0.9*s.r*(1.0-vT); c*=smoothstep(0.0,0.05,vT); }
+        else if(vK<2.5){ float wn=texture2D(tRock,(vU-0.5)*0.55+vSeed*vec2(5.1,9.7)-vec2(0.0,vT*0.25)).b, h=clamp(s.r*1.75-(1.0-wn)*1.05-vT*0.85,0.0,1.0); /* vlammen: witheet hart, rode rafels, roet aan het eind */ c=mix(vec3(0.55,0.05,0.005),mix(vec3(1.6,0.30,0.025),vec3(3.6,1.25,0.20),smoothstep(0.45,0.95,h)),smoothstep(0.0,0.45,h))*smoothstep(0.0,0.25,h)*1.25; a=smoothstep(0.0,0.30,h)*0.92*(1.0-vT*0.5); c*=smoothstep(0.0,0.05,vT); }
         else { a=(1.0-smoothstep(0.0,1.0,length(vU-0.5)*2.0))*(1.0-vT); c=vec3(14.0,6.5,1.6)*a; a*=0.2; gl_FragColor=vec4(c,a); return; }
         if(vK<1.5||vK>3.5){ c=mix(c,vH.rgb,vH.a); c*=a; } gl_FragColor=vec4(c,a); }` });
     const m = new THREE.Mesh(g, this.mat); m.frustumCulled = false; m.renderOrder = 20; scene.add(m);
@@ -51,7 +52,7 @@ export class Particles {
   flush() { if (this.other) this.other.flush(); // alleen de nieuwe deeltjes naar de grafische chip sturen
     const n = Math.min(this.fresh, this.max); this.fresh = 0; if (!n) return; const s = (this.i - n + this.max) % this.max; for (const a of this.a) { a.clearUpdateRanges(); if (s + n <= this.max) a.addUpdateRange(s * 4, n * 4); else { a.addUpdateRange(s * 4, (this.max - s) * 4); a.addUpdateRange(0, (s + n - this.max) * 4); } a.needsUpdate = true; }
   }
-  boom(x, y, z, v) { const R = () => Math.random() - 0.5; for (let i = 0; i < 15; i++) this.add(FIRE, x + R(), y + R(), z + R(), v[0] * 0.4 + R() * 13, 2 + Math.random() * 7, v[2] * 0.4 + R() * 13, 0.35 + Math.random() * 0.6, 0.5, 2 + Math.random() * 2.4, Math.random() * 0.12); for (let i = 0; i < 20; i++) this.add(SMOKE, x + R() * 2, y + R(), z + R() * 2, v[0] * 0.35 + R() * 8, 2 + Math.random() * 6, v[2] * 0.35 + R() * 8, 1.6 + Math.random() * 1.8, 0.8, 3.5 + Math.random() * 2.5, 0.08 + Math.random() * 0.3); for (let i = 0; i < 46; i++) this.add(SPARK, x, y, z, v[0] * 0.5 + R() * 26, Math.random() * 14, v[2] * 0.5 + R() * 26, 0.5 + Math.random() * 0.9, 0.035, 0); for (let i = 0; i < 22; i++) this.add(DUST, x + R() * 2, y - 0.4, z + R() * 2, R() * 18, Math.random() * 3, R() * 18, 1.6 + Math.random() * 1.6, 0.8, 4.5); }
+  boom(x, y, z, v, q = 1) { const R = () => Math.random() - 0.5; for (let i = 0; i < 15 * q; i++) this.add(FIRE, x + R(), y + R(), z + R(), v[0] * 0.4 + R() * 13, 2 + Math.random() * 7, v[2] * 0.4 + R() * 13, 0.35 + Math.random() * 0.6, 0.5, 2 + Math.random() * 2.4, Math.random() * 0.12); for (let i = 0; i < 20 * q; i++) this.add(SMOKE, x + R() * 2, y + R(), z + R() * 2, v[0] * 0.35 + R() * 8, 2 + Math.random() * 6, v[2] * 0.35 + R() * 8, 1.6 + Math.random() * 1.8, 0.8, 3.5 + Math.random() * 2.5, 0.08 + Math.random() * 0.3); for (let i = 0; i < 46 * q; i++) this.add(SPARK, x, y, z, v[0] * 0.5 + R() * 26, Math.random() * 14, v[2] * 0.5 + R() * 26, 0.5 + Math.random() * 0.9, 0.035, 0); for (let i = 0; i < 13 * q; i++) this.add(DUST, x + R() * 2, y - 0.4, z + R() * 2, R() * 18, Math.random() * 3, R() * 18, 1.6 + Math.random() * 1.6, 0.8, 4.5); }
 }
 
 export class Tracks {

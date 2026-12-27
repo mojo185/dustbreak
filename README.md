@@ -12,14 +12,18 @@ Lokaal: `npm start` en open http://localhost:8080.
 | Gas / rem | omhoog / omlaag | RT / LT | gas gaat vanzelf, knop Rem |
 | Boost | Shift | A | knop Boost |
 | Handrem | spatie | B of RB | |
-| Camera, herstart, pauze, geluid, fps | C, R, P, M, F | Start | pauzeknop |
+| Terug op de baan | R | | knop Reset |
+| Barrelroll | rem + sturen in de lucht | LT + stick | Rem + pijl |
+| Menu (verder, herstarten, hoofdmenu) | P of Esc | Start | knop Menu |
+| Camera, geluid, fps | C, M, F | | in het menu (geluid, fps) |
 
-Boost verhit de motor. Bij een volle balk ontploft hij. Modder en sprongen koelen af.
+Boost verhit de motor. Bij een volle balk ontploft hij, piepjes waarschuwen vooraf. Modder en sprongen koelen af, water nog veel sneller, en een gelukte barrelroll ook. Wie op zijn dak landt, is meteen total loss. Een voorligger rammen kan zonder jezelf uit te schakelen, tenzij je wagen al zwaar beschadigd is (rook uit de kap) of de ander veel zwaarder is.
 
 ## Opbouw
 
 - `src/world.js`: routes, hoogtekaart, schansen, modder en vooraf berekend zonlicht
 - `src/vehicle.js`: rijgedrag, vering, botsingen en de eigenschappen per voertuig (`SPECS`)
+- `src/world.js` legt ook de doorwaadbare plassen vast (`fords`)
 - `src/race.js`: tegenstanders, ronden en posities
 - `src/shading.js`, `src/post.js`, `src/effects.js`: licht, materialen, nabewerking, stof en modder. Stof, rook en vuur worden apart op halve resolutie getekend, zodat dikke wolken betaalbaar blijven
 - `src/landscape.js`, `src/carmodels.js`: decor en voertuigen
