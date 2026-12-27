@@ -1,0 +1,205 @@
+// Voertuigfysica: star lichaam met vier geveerde wielen op de hoogtekaart. Geen three.js.
+// Lokale assen: +z vooruit, +y omhoog, +x is LINKS.
+import { clamp, lerp, smooth } from './noise.js';
+
+export const G = 13.5;
+export const SPECS = {
+  buggy: { name: 'Schorpioen', kind: 'Buggy', desc: 'Licht en wendbaar. Danst over hobbels, maar verliest elk duel.', mass: 850, hw: 0.98, hf: 1.42, hr: 1.28, R: 0.44, Rf: 0.40, L: 0.55, sag: 0.17, acc: 13.0, power: 262, vmax: 48, grip: 1.12, steer: 0.56, box: [0.85, 0.62, 1.85], cy: 0.28, mudDrag: 1.5, stats: [4, 5, 1] },
+  pickup: { name: 'Coyote', kind: 'Rallytruck', desc: 'De allrounder. Snel op het rechte stuk en stabiel in de lucht.', mass: 1700, hw: 1.05, hf: 1.72, hr: 1.62, R: 0.50, Rf: 0.50, L: 0.58, sag: 0.18, acc: 12.2, power: 240, vmax: 47, grip: 1.05, steer: 0.50, box: [1.0, 0.68, 2.35], cy: 0.34, mudDrag: 1.0, stats: [5, 3, 3] },
+  kolos: { name: 'Kolos', kind: 'Zware truck', desc: 'Traag op gang, niet te stoppen. Modder merkt hij nauwelijks.', mass: 4200, hw: 1.25, hf: 1.95, hr: 1.85, R: 0.72, Rf: 0.72, L: 0.6, sag: 0.17, acc: 10.8, power: 215, vmax: 42.5, grip: 1.02, steer: 0.46, box: [1.22, 0.95, 2.75], cy: 0.55, mudDrag: 0.45, stats: [3, 2, 5] },
+};
+
+const n3 = [0, 1, 0];
+export class Car {
+  constructor(type, world) {
+    this.type = type; this.spec = SPECS[type]; this.world = world;
+    this.p = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.v = [0, 0, 0]; this.w = [0, 0, 0];
+    this.x = [1, 0, 0]; this.u = [0, 1, 0]; this.f = [0, 0, 1];
+    const s = this.spec, b = s.box, m = s.mass / 3;
+    this.I = [m * (b[1] ** 2 + b[2] ** 2) * 1.15, m * (b[0] ** 2 + b[2] ** 2) * 1.1, m * (b[0] ** 2 + b[1] ** 2) * 1.6];
+    this.wheels = [];
+    for (let i = 0; i < 4; i++) {
+      const front = i < 2;
+      this.wheels.push({ x: (i % 2 ? -1 : 1) * s.hw, y: 0.13, z: front ? s.hf : -s.hr, R: front ? s.Rf : s.R, front, comp: s.sag, spin: 0, om: 0, ground: false, slip: 0, N: 0, px: 0, py: 0, pz: 0, mud: 0 });
+    }
+    this.hull = [];
+    for (const a of [-1, 1]) for (const c of [-1, 1]) { this.hull.push([a * b[0], s.cy - b[1] * 0.62, c * b[2]]); this.hull.push([a * b[0] * 0.72, s.cy + b[1], c * b[2] * 0.45]); }
+    this.input = { steer: 0, gas: 0, brake: 0, hand: false, boost: false };
+    this.steer = 0; this.heat = 0; this.boosting = false; this.wrecked = 0; this.dirt = 0; this.air = 0; this.landed = 0; this.hit = 0; this.upside = 0; this.assist = 1;
+    this.events = []; this.speed = 0; this.inMud = 0; this.dead = false; this.ghost = 0;
+  }
+  place(x, z, tx, tz, y = null) {
+    const h = this.world.height(x, z);
+    this.p[0] = x; this.p[2] = z; this.p[1] = (y ?? h) + this.wheels[2].R + this.spec.L - this.spec.sag + 0.35;
+    const yaw = Math.atan2(tx, tz); this.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
+    this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.wrecked = 0; this.dead = false; this.upside = 0; this.heat = 0; this.steer = 0; this.axes();
+    for (const w of this.wheels) w.comp = this.spec.sag;
+  }
+  axes() {
+    const [a, b, c, d] = this.q;
+    this.x[0] = 1 - 2 * (b * b + c * c); this.x[1] = 2 * (a * b + c * d); this.x[2] = 2 * (a * c - b * d);
+    this.u[0] = 2 * (a * b - c * d); this.u[1] = 1 - 2 * (a * a + c * c); this.u[2] = 2 * (b * c + a * d);
+    this.f[0] = 2 * (a * c + b * d); this.f[1] = 2 * (b * c - a * d); this.f[2] = 1 - 2 * (a * a + b * b);
+  }
+  // impuls j op wereldpunt met offset r
+  impulse(rx, ry, rz, jx, jy, jz) {
+    const m = this.spec.mass; this.v[0] += jx / m; this.v[1] += jy / m; this.v[2] += jz / m;
+    this.torque(ry * jz - rz * jy, rz * jx - rx * jz, rx * jy - ry * jx);
+  }
+  torque(tx, ty, tz) {
+    const { x, u, f, I, w } = this;
+    const a = (tx * x[0] + ty * x[1] + tz * x[2]) / I[0], b = (tx * u[0] + ty * u[1] + tz * u[2]) / I[1], c = (tx * f[0] + ty * f[1] + tz * f[2]) / I[2];
+    w[0] += a * x[0] + b * u[0] + c * f[0]; w[1] += a * x[1] + b * u[1] + c * f[1]; w[2] += a * x[2] + b * u[2] + c * f[2];
+  }
+  // effectieve inverse massa langs n in punt r
+  invMass(rx, ry, rz, nx, ny, nz) {
+    const { x, u, f, I } = this, cx = ry * nz - rz * ny, cy = rz * nx - rx * nz, cz = rx * ny - ry * nx;
+    return 1 / this.spec.mass + (cx * x[0] + cy * x[1] + cz * x[2]) ** 2 / I[0] + (cx * u[0] + cy * u[1] + cz * u[2]) ** 2 / I[1] + (cx * f[0] + cy * f[1] + cz * f[2]) ** 2 / I[2];
+  }
+  wreck(why) { if (this.wrecked || this.ghost > 0) return; this.wrecked = 0.0001; this.why = why; this.boosting = false; this.events.push({ t: 'wreck', why }); }
+  step(dt) {
+    const { p, v, w, x, u, f, spec: s, world, input } = this, m = s.mass;
+    this.axes();
+    if (this.ghost > 0) this.ghost -= dt;
+    if (this.wrecked) this.wrecked += dt;
+    v[1] -= G * dt;
+    const vf = v[0] * f[0] + v[1] * f[1] + v[2] * f[2]; this.speed = vf;
+    const spd = Math.hypot(v[0], v[1], v[2]);
+    const alive = !this.wrecked;
+    // stuur: minder uitslag bij hoge snelheid
+    const lim = s.steer * lerp(1, 0.24, smooth(4, 42, Math.abs(vf)));
+    const tgt = alive ? input.steer * lim : 0; this.steer += clamp(tgt - this.steer, -dt * 2.6, dt * 2.6);
+    // boost en motorhitte
+    this.boosting = alive && input.boost && input.gas > 0.1;
+    if (this.boosting) this.heat += dt * 0.2; else this.heat -= dt * (0.115 + this.inMud * 0.22 + (this.air > 0.25 ? 0.12 : 0));
+    this.heat = Math.max(0, this.heat); if (this.heat >= 1) { this.wreck('oververhit'); this.heat = 1; }
+    const bo = this.boosting ? 1 : 0, vmax = s.vmax * this.assist * (1 + 0.24 * bo);
+    let drive = 0;
+    if (alive) {
+      const pw = Math.min(s.acc, (s.power * (1 + 0.5 * bo)) / Math.max(4, Math.abs(vf))) * (1 + 0.35 * bo) * this.assist;
+      drive = input.gas * pw * clamp((vmax - vf) / 6);
+      if (input.brake > 0) { if (vf > 1.5) drive -= input.brake * 15; else drive = -input.brake * 6.5 * clamp((11 + vf) / 4); }
+    }
+    let ground = 0, mudS = 0;
+    const cd = Math.cos(this.steer), sd = -Math.sin(this.steer), k = (m * G) / 4 / s.sag, c = 2 * 0.42 * Math.sqrt((k * m) / 4);
+    if (!this.wrecked || this.wrecked < 0.02) for (const wh of this.wheels) {
+      const rx0 = x[0] * wh.x + u[0] * wh.y + f[0] * wh.z, ry0 = x[1] * wh.x + u[1] * wh.y + f[1] * wh.z, rz0 = x[2] * wh.x + u[2] * wh.y + f[2] * wh.z;
+      const ax = p[0] + rx0, ay = p[1] + ry0, az = p[2] + rz0;
+      const ex = ax - u[0] * s.L, ez = az - u[2] * s.L;
+      world.normal(ex, ez, n3); const h = world.height(ex, ez), un = u[0] * n3[0] + u[1] * n3[1] + u[2] * n3[2];
+      wh.ground = false; wh.N = 0; const old = wh.comp;
+      let comp = 0;
+      if (un > 0.25) { const d = ((ax - ex) * n3[0] + (ay - h) * n3[1] + (az - ez) * n3[2]) / un; comp = s.L + wh.R - d; }
+      if (comp > 0) {
+        const cv = clamp((comp - old) / dt, -8, 8); let F = k * comp + c * cv; const over = comp - s.L * 0.72; if (over > 0) F += k * 5 * over;
+        F = clamp(F, 0, m * G * 3.4); wh.comp = Math.min(comp, s.L); wh.ground = true; wh.N = F; ground++;
+        const cx = -u[0] * (s.L + wh.R - comp), cy = -u[1] * (s.L + wh.R - comp), cz = -u[2] * (s.L + wh.R - comp);
+        const rx = rx0 + cx, ry = ry0 + cy, rz = rz0 + cz;
+        this.impulse(rx, ry, rz, n3[0] * F * dt, n3[1] * F * dt, n3[2] * F * dt);
+        // wielrichting, geprojecteerd op de grond
+        let dx = f[0], dy = f[1], dz = f[2];
+        if (wh.front) { dx = f[0] * cd + x[0] * sd; dy = f[1] * cd + x[1] * sd; dz = f[2] * cd + x[2] * sd; }
+        const dn = dx * n3[0] + dy * n3[1] + dz * n3[2]; dx -= dn * n3[0]; dy -= dn * n3[1]; dz -= dn * n3[2]; const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
+        const lx = n3[1] * dz - n3[2] * dy, ly = n3[2] * dx - n3[0] * dz, lz = n3[0] * dy - n3[1] * dx;
+        const px = v[0] + w[1] * rz - w[2] * ry, py = v[1] + w[2] * rx - w[0] * rz, pz = v[2] + w[0] * ry - w[1] * rx;
+        const vl = px * dx + py * dy + pz * dz, vs = px * lx + py * ly + pz * lz;
+        const md = world.mudAt(ex, ez); mudS += md; wh.mud = md;
+        const steep = smooth(0.45, 0.72, n3[1]);
+        let mu = s.grip * lerp(1.12, lerp(0.82, 1.05, 1 - Math.min(1, s.mudDrag)), md) * (0.15 + 0.85 * steep);
+        const hb = input.hand && !wh.front && alive;
+        const nEff = lerp(F, (m * G) / 4, 0.35), grip = mu * nEff;
+        const sa = Math.atan2(vs, Math.abs(vl) + 2.2);
+        let Fs = -Math.sin(1.45 * Math.atan(7.5 * sa)) * grip * (hb ? 0.5 : wh.front ? 1.0 : 1.08);
+        Fs = clamp(Fs, -Math.abs(vs) * m * 0.25 / dt, Math.abs(vs) * m * 0.25 / dt);
+        let Fl = ((drive * m) / 4) * (0.4 + 0.6 * steep);
+        if (hb) Fl = -Math.sign(vl) * Math.min(grip * 0.75, Math.abs(vl) * m * 0.2 / dt);
+        Fl -= vl * m * (0.006 + md * s.mudDrag * 0.075);
+        if (alive && input.gas < 0.05 && input.brake < 0.05) Fl -= vl * m * 0.03;
+        Fl = clamp(Fl, -grip * 1.25, grip * 1.25);
+        // aangrijpingspunt iets hoger dan het wiel, minder kantelen
+        const lift = 0.62, qx = rx * 1 - cx * 0 + u[0] * lift, qy = ry + u[1] * lift, qz = rz + u[2] * lift;
+        this.impulse(qx, qy, qz, (dx * Fl + lx * Fs) * dt, (dy * Fl + ly * Fs) * dt, (dz * Fl + lz * Fs) * dt);
+        wh.slip = Math.abs(vs) + (hb ? Math.abs(vl) * 0.6 : 0) + Math.max(0, drive - 6) * 0.35 * (Math.abs(vl) < 14 ? 1 : 0.3);
+        wh.om = hb ? 0 : vl / wh.R; wh.px = ax + cx; wh.py = ay + cy; wh.pz = az + cz;
+      } else { wh.comp = Math.max(0, old - dt * 3); wh.slip = 0; wh.om += (input.gas * 12 * dt); }
+      wh.spin += wh.om * dt;
+    }
+    this.inMud = mudS / 4; this.ground = ground;
+    if (ground) { if (this.air > 0.45) { this.landed = Math.min(1, this.air / 1.6); this.events.push({ t: 'land', a: this.air }); } this.air = 0; }
+    else if (alive) {
+      this.air += dt;
+      // in de lucht zacht richting het terrein draaien, met een beetje invloed van gas en rem
+      world.normal(p[0] + v[0] * 0.35, p[2] + v[2] * 0.35, n3); const g = 2.4 * dt;
+      w[0] += (u[1] * n3[2] - u[2] * n3[1]) * g; w[1] += (u[2] * n3[0] - u[0] * n3[2]) * g * 0.2; w[2] += (u[0] * n3[1] - u[1] * n3[0]) * g;
+      const pc = (input.brake - input.gas * 0.25) * 0.9 * dt; w[0] += x[0] * pc; w[1] += x[1] * pc; w[2] += x[2] * pc;
+      w[1] -= input.steer * 0.8 * dt;
+    }
+    if (alive && ground > 1) { // stuurhulp: draaisnelheid volgt de stuurstand
+      const want = clamp(-this.steer * vf / (s.hf + s.hr) * 1.0, -1.5, 1.5) * (input.hand ? 1.35 : 1), yr = w[0] * u[0] + w[1] * u[1] + w[2] * u[2], sl = vf > 6 ? Math.asin(clamp((v[0] * x[0] + v[2] * x[2]) / (spd || 1), -1, 1)) : 0, over = input.hand ? 0 : Math.sign(sl) * Math.max(0, Math.abs(sl) - 0.36) * 9, a = (clamp(want - yr, -3, 3) * 2.2 + over) * dt * (ground / 4);
+      w[0] += u[0] * a; w[1] += u[1] * a; w[2] += u[2] * a;
+    }
+    if (alive && ground < 3 && this.air < 0.3 && u[1] < 0.88 && u[1] > -0.2) { const g = 5.5 * dt; w[0] -= u[2] * g; w[2] += u[0] * g; } // omrollen tegenwerken
+    const dmp = Math.exp(-dt * (ground ? 1.5 : this.wrecked ? 0.25 : 1.3)); w[0] *= dmp; w[1] *= dmp; w[2] *= dmp;
+    const dr = Math.exp(-dt * (0.004 + spd * 0.0006)); v[0] *= dr; v[2] *= dr;
+    if (alive && ground > 2 && !input.gas && !input.brake && spd < 1.5) { const h = Math.exp(-dt * 7); v[0] *= h; v[2] *= h; }
+    this.body(dt);
+    this.rocks();
+    const wm = Math.hypot(w[0], w[1], w[2]); if (wm > 9) { w[0] *= 9 / wm; w[1] *= 9 / wm; w[2] *= 9 / wm; }
+    p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;
+    const q = this.q, h = dt * 0.5, [a, b, cc, d] = q;
+    q[0] += h * (w[0] * d + w[1] * cc - w[2] * b); q[1] += h * (w[1] * d + w[2] * a - w[0] * cc); q[2] += h * (w[2] * d + w[0] * b - w[1] * a); q[3] += h * (-w[0] * a - w[1] * b - w[2] * cc);
+    const l = Math.hypot(...q); q[0] /= l; q[1] /= l; q[2] /= l; q[3] /= l;
+    if (u[1] < 0.25 && spd < 9) this.upside += dt; else this.upside = Math.max(0, this.upside - dt * 2);
+    this.dirt = clamp(this.dirt + dt * (this.inMud * Math.min(1, spd / 15) * 0.16 + (ground ? Math.min(1, spd / 35) * 0.0035 : 0)));
+    this.hit *= Math.exp(-dt * 6); this.landed *= Math.exp(-dt * 5);
+  }
+  body() {
+    const { p, v, w, x, u, f, world } = this;
+    for (const c of this.hull) {
+      const rx = x[0] * c[0] + u[0] * c[1] + f[0] * c[2], ry = x[1] * c[0] + u[1] * c[1] + f[1] * c[2], rz = x[2] * c[0] + u[2] * c[1] + f[2] * c[2];
+      const h = world.height(p[0] + rx, p[2] + rz), pen = h - (p[1] + ry); if (pen <= 0) continue;
+      world.normal(p[0] + rx, p[2] + rz, n3); this.contact(rx, ry, rz, n3[0], n3[1], n3[2], pen * n3[1], 0.12, 0.45, n3[1] < 0.62 ? 15 : u[1] < 0.3 ? 13 : 1e9, 'wand');
+    }
+  }
+  contact(rx, ry, rz, nx, ny, nz, pen, rest, mu, limit, why) {
+    const { p, v, w } = this;
+    const px = v[0] + w[1] * rz - w[2] * ry, py = v[1] + w[2] * rx - w[0] * rz, pz = v[2] + w[0] * ry - w[1] * rx, vn = px * nx + py * ny + pz * nz;
+    const push = Math.min(pen, 0.6) * 0.3; p[0] += nx * push; p[1] += ny * push; p[2] += nz * push;
+    if (vn >= 0) return;
+    const j = (-(1 + rest) * vn) / this.invMass(rx, ry, rz, nx, ny, nz); this.impulse(rx, ry, rz, nx * j, ny * j, nz * j);
+    let tx = px - vn * nx, ty = py - vn * ny, tz = pz - vn * nz; const tl = Math.hypot(tx, ty, tz);
+    if (tl > 0.05) { tx /= tl; ty /= tl; tz /= tl; const jt = Math.min(mu * j, tl / this.invMass(rx, ry, rz, tx, ty, tz)); this.impulse(rx, ry, rz, -tx * jt, -ty * jt, -tz * jt); }
+    if (-vn > 3) { this.hit = Math.max(this.hit, Math.min(1, -vn / 16)); this.events.push({ t: 'hit', a: -vn, x: p[0] + rx, y: p[1] + ry, z: p[2] + rz }); }
+    if (-vn > limit) this.wreck(why);
+  }
+  rocks() {
+    const { p, f, spec: s } = this;
+    for (const k of this.world.rocksNear(p[0], p[2])) for (const o of [-1, 0, 1]) {
+      const cx = p[0] + f[0] * o * s.box[2] * 0.62, cy = p[1] + 0.1 + f[1] * o * s.box[2] * 0.62, cz = p[2] + f[2] * o * s.box[2] * 0.62;
+      const dx = cx - k.x, dy = cy - k.y, dz = cz - k.z, rr = k.r * 0.9 + s.box[0] * 0.85, d2 = dx * dx + dy * dy + dz * dz; if (d2 >= rr * rr) continue;
+      const d = Math.sqrt(d2) || 1; let nx = dx / d, ny = dy / d, nz = dz / d; if (k.r < 0.7) { ny += 0.8; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l; }
+      this.contact(cx - nx * s.box[0] * 0.8 - p[0], cy - ny * 0.4 - p[1], cz - nz * s.box[0] * 0.8 - p[2], nx, ny, nz, rr - d, 0.2, 0.3, k.r < 0.7 ? 1e9 : s.mass > 3000 ? 21 : 16, 'rots');
+    }
+  }
+}
+
+export function collideCars(a, b) {
+  if (a.ghost > 0 || b.ghost > 0) return;
+  const dx = a.p[0] - b.p[0], dy = a.p[1] - b.p[1], dz = a.p[2] - b.p[2]; if (dx * dx + dy * dy + dz * dz > 60) return;
+  for (const i of [-1, 1]) for (const j of [-1, 1]) {
+    const la = i * a.spec.box[2] * 0.5, lb = j * b.spec.box[2] * 0.5, ra = a.spec.box[0] * 1.12, rb = b.spec.box[0] * 1.12;
+    const ax = a.f[0] * la, ay = a.f[1] * la, az = a.f[2] * la, bx = b.f[0] * lb, by = b.f[1] * lb, bz = b.f[2] * lb;
+    let nx = dx + ax - bx, ny = (dy + ay - by) * 0.8, nz = dz + az - bz; const d = Math.hypot(nx, ny, nz), pen = ra + rb - d; if (pen <= 0 || d < 1e-4) continue;
+    nx /= d; ny /= d; nz /= d;
+    const ma = a.spec.mass, mb = b.spec.mass, t = ma + mb, k = pen * 0.35;
+    a.p[0] += nx * k * mb / t; a.p[1] += ny * k * mb / t; a.p[2] += nz * k * mb / t; b.p[0] -= nx * k * ma / t; b.p[1] -= ny * k * ma / t; b.p[2] -= nz * k * ma / t;
+    const vn = (a.v[0] - b.v[0]) * nx + (a.v[1] - b.v[1]) * ny + (a.v[2] - b.v[2]) * nz; if (vn >= 0) continue;
+    const J = (-1.3 * vn) / (a.invMass(ax, ay, az, nx, ny, nz) + b.invMass(bx, by, bz, nx, ny, nz));
+    a.impulse(ax, ay, az, nx * J, ny * J, nz * J); b.impulse(bx, by, bz, -nx * J, -ny * J, -nz * J);
+    const mx = b.p[0] + bx + nx * rb, my = b.p[1] + by + ny * rb, mz = b.p[2] + bz + nz * rb;
+    for (const [c, o] of [[a, b], [b, a]]) {
+      const dv = J / c.spec.mass; if (-vn > 1.5) { c.hit = Math.max(c.hit, Math.min(1, dv / 9)); c.events.push({ t: 'hit', a: -vn, x: mx, y: my, z: mz, by: o }); }
+      if (dv > 9.5 || (dv > 5.5 && o.boosting)) c.wreck(o.isPlayer ? 'door jou' : 'geramd');
+    }
+  }
+}

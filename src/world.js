@@ -1,0 +1,233 @@
+// De wereld: routes, hoogtekaart, gebakken zonlicht en stenen. Geen three.js, zodat Node dit ook kan testen.
+import { fbm, vnoise, clamp, lerp, smooth, rng } from './noise.js';
+
+export const SIZE = 1024, N = 768, CELL = SIZE / N, W = N + 1, HALF = SIZE / 2;
+export const SUN = (() => { const v = [0.80, 0.56, 0.30], l = Math.hypot(...v); return v.map((x) => x / l); })();
+
+// x, z, hoogte, halve breedte, canyonheid (0 = open woestijn, 1 = hoge wanden)
+const MAIN = [
+  [0, -335, 0, 11, 0.35], [140, -335, 0, 11, 0.6], [265, -290, 3, 10, 0.9], [335, -175, 11, 9, 1],
+  [300, -55, 19, 9, 0.8], [200, 10, 15, 10, 0.3], [172, 110, 7, 10, 0.7], [250, 205, 2, 9, 1],
+  [225, 325, 5, 10, 0.8], [90, 362, 14, 10, 0.2], [-50, 300, 18, 11, 0.3], [-145, 215, 14, 9, 0.8],
+  [-265, 215, 8, 9, 1], [-372, 120, 2, 10, 0.8], [-350, -30, 1, 10, 0.5], [-245, -100, 3, 11, 0.6],
+  [-245, -200, 6, 9, 1], [-255, -290, 5, 9, 0.8], [-150, -338, 1, 11, 0.4],
+];
+const BRANCH = [
+  [-30, 215, 20, 7, 0.5], [35, 120, 25, 7, 0.4], [-30, 35, 25, 7, 0.2], [-130, 30, 18, 7, 0.6], [-205, -25, 9, 8, 0.8],
+];
+const FORK = 10, MERGE = 15; // indexen in MAIN waar de hoge route begint en eindigt
+
+function cr(p0, p1, p2, p3, t) {
+  // centripetale Catmull-Rom
+  const d = (a, b) => Math.max(1e-3, Math.pow(Math.hypot(a[0] - b[0], a[1] - b[1]), 0.5));
+  const t1 = d(p0, p1), t2 = t1 + d(p1, p2), t3 = t2 + d(p2, p3), u = t1 + (t2 - t1) * t, o = [];
+  for (let k = 0; k < p0.length; k++) {
+    const A1 = ((t1 - u) * p0[k] + u * p1[k]) / t1;
+    const A2 = ((t2 - u) * p1[k] + (u - t1) * p2[k]) / (t2 - t1);
+    const A3 = ((t3 - u) * p2[k] + (u - t2) * p3[k]) / (t3 - t2);
+    const B1 = ((t2 - u) * A1 + u * A2) / t2, B2 = ((t3 - u) * A2 + (u - t1) * A3) / (t3 - t1);
+    o.push(((t2 - u) * B1 + (u - t1) * B2) / (t2 - t1));
+  }
+  return o;
+}
+function sampleRoute(pts, closed) {
+  const raw = [], n = pts.length, segs = closed ? n : n - 3;
+  for (let s = 0; s < segs; s++) {
+    const g = (i) => (closed ? pts[(i + n) % n] : pts[i]);
+    const o = closed ? s : s + 1;
+    for (let j = 0; j < 80; j++) raw.push(cr(g(o - 1), g(o), g(o + 1), g(o + 2), j / 80));
+  }
+  raw.push(closed ? raw[0].slice() : pts[n - 2].slice());
+  const cum = [0];
+  for (let i = 1; i < raw.length; i++) cum.push(cum[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]));
+  const len = cum[cum.length - 1], cnt = Math.round(len / 2), out = [];
+  let k = 0;
+  for (let i = 0; i < cnt + (closed ? 0 : 1); i++) {
+    const d = (i / cnt) * len;
+    while (k < cum.length - 2 && cum[k + 1] < d) k++;
+    const f = (d - cum[k]) / Math.max(1e-6, cum[k + 1] - cum[k]);
+    out.push(raw[k].map((v, q) => lerp(v, raw[k + 1][q], f)));
+  }
+  const R = { n: out.length, len, step: len / cnt, closed, x: [], z: [], y: [], w: [], c: [], tx: [], tz: [], k: [], prog: [], mud: [], v: [] };
+  for (const p of out) { R.x.push(p[0]); R.z.push(p[1]); R.y.push(p[2]); R.w.push(p[3]); R.c.push(clamp(p[4])); R.mud.push(0); }
+  const at = (i) => (closed ? (i + R.n) % R.n : clamp(i, 0, R.n - 1));
+  for (let i = 0; i < R.n; i++) {
+    const a = at(i - 1), b = at(i + 1), dx = R.x[b] - R.x[a], dz = R.z[b] - R.z[a], l = Math.hypot(dx, dz) || 1;
+    R.tx.push(dx / l); R.tz.push(dz / l); R.prog.push(i / R.n);
+  }
+  for (let i = 0; i < R.n; i++) {
+    const a = at(i - 3), b = at(i + 3);
+    const cross = R.tx[a] * R.tz[b] - R.tz[a] * R.tx[b];
+    R.k.push(Math.asin(clamp(cross, -1, 1)) / (6 * R.step)); // + = bocht naar rechts (x->z)
+  }
+  R.at = at;
+  return R;
+}
+
+export function buildWorld() {
+  const main = sampleRoute(MAIN, true);
+  const near = (R, p) => { let b = 0, bd = 1e9; for (let i = 0; i < R.n; i++) { const d = (R.x[i] - p[0]) ** 2 + (R.z[i] - p[1]) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
+  const iF = near(main, MAIN[FORK]), iM = near(main, MAIN[MERGE]);
+  const branch = sampleRoute([MAIN[FORK - 1], MAIN[FORK], ...BRANCH, MAIN[MERGE], MAIN[MERGE + 1]], false);
+  for (let i = 0; i < branch.n; i++) branch.prog[i] = lerp(main.prog[iF], main.prog[iM], i / (branch.n - 1));
+  branch.from = iF; branch.to = iM;
+  const routes = [main, branch];
+
+  // Schansen: oploop, scherpe rand, daarna een lager landingsvlak.
+  const jumps = [];
+  const jump = (R, p, h, up = 26, down = 7) => {
+    const i0 = near(R, p); jumps.push({ R, i: i0, h });
+    for (let i = -Math.ceil(up / R.step); i <= Math.ceil(down / R.step); i++) {
+      const d = i * R.step, j = R.at(i0 + i);
+      R.y[j] += d <= 0 ? h * Math.pow(clamp(1 + d / up), 1.7) : h * (1 - smooth(0, down, d));
+    }
+  };
+  jump(main, [70, -337], 2.6);
+  jump(main, [322, -112], 2.4);
+  jump(main, [186, 60], 3.2);
+  jump(main, [20, 338], 3.4, 30, 8);
+  jump(main, [-330, 175], 2.6);
+  jump(main, [-246, -150], 2.2);
+  jump(branch, [35, 120], 2.2, 20, 6);
+  jump(branch, [-90, 28], 3.0, 22, 7);
+
+  const mudZone = (R, a, b) => { for (let i = near(R, a), e = near(R, b); ; i = R.at(i + 1)) { R.mud[i] = 1; if (i === e) break; } };
+  mudZone(main, [215, 160], [245, 285]);
+  mudZone(main, [-368, 95], [-330, -52]);
+  mudZone(main, [-262, -285], [-190, -325]);
+  for (const R of routes) { // zachte overgang
+    const m = R.mud.slice();
+    for (let i = 0; i < R.n; i++) { let s = 0; for (let j = -5; j <= 5; j++) s += m[R.at(i + j)]; R.mud[i] = s / 11; }
+  }
+
+  // Streefsnelheid per punt (bochten, met remafstand).
+  for (const R of routes) {
+    for (let i = 0; i < R.n; i++) R.v[i] = Math.min(60, Math.sqrt(12.5 / Math.max(0.0015, Math.abs(R.k[i]))));
+    for (let pass = 0; pass < 2; pass++) for (let i = R.n - 1; i >= 0; i--) { const j = R.at(i + 1); R.v[i] = Math.min(R.v[i], Math.sqrt(R.v[j] ** 2 + 2 * 9 * R.step)); }
+  }
+
+  // Grove basishoogte: gewogen gemiddelde van de routes, zodat het land meeloopt met de baan.
+  const G = 65, base = new Float32Array(G * G), can = new Float32Array(G * G);
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+    const x = (i / (G - 1) - 0.5) * SIZE, z = (j / (G - 1) - 0.5) * SIZE; let s = 0, y = 0, c = 0;
+    for (const R of routes) for (let q = 0; q < R.n; q += 4) {
+      const d2 = (R.x[q] - x) ** 2 + (R.z[q] - z) ** 2, w = 1 / (d2 * d2 + 9e4); s += w; y += w * R.y[q]; c += w * R.c[q];
+    }
+    base[j * G + i] = y / s; can[j * G + i] = c / s;
+  }
+  const coarse = (A, x, z) => {
+    const u = clamp(x / SIZE + 0.5, 0, 0.9999) * (G - 1), v = clamp(z / SIZE + 0.5, 0, 0.9999) * (G - 1), i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * G + i;
+    return lerp(lerp(A[o], A[o + 1], a), lerp(A[o + G], A[o + G + 1], a), b);
+  };
+
+  // Afstand en hoogte van de dichtstbijzijnde baan stempelen in het raster.
+  const M = W * W, H = new Float32Array(M), dist = new Float32Array(M).fill(99), mud = new Float32Array(M);
+  const wSum = new Float32Array(M), ySum = new Float32Array(M), edge = new Float32Array(M).fill(99);
+  for (const R of routes) {
+    const d2 = new Float32Array(M).fill(1e9), idx = new Int32Array(M).fill(-1), rad = Math.ceil(52 / CELL);
+    for (let i = 0; i < R.n; i++) {
+      const cx = Math.round((R.x[i] + HALF) / CELL), cz = Math.round((R.z[i] + HALF) / CELL);
+      for (let b = Math.max(0, cz - rad); b <= Math.min(N, cz + rad); b++) for (let a = Math.max(0, cx - rad); a <= Math.min(N, cx + rad); a++) {
+        const e = (a * CELL - HALF - R.x[i]) ** 2 + (b * CELL - HALF - R.z[i]) ** 2, o = b * W + a;
+        if (e < d2[o]) { d2[o] = e; idx[o] = i; }
+      }
+    }
+    for (let o = 0; o < M; o++) {
+      const i = idx[o]; if (i < 0) continue;
+      const x = (o % W) * CELL - HALF, z = ((o / W) | 0) * CELL - HALF;
+      const along = (x - R.x[i]) * R.tx[i] + (z - R.z[i]) * R.tz[i];
+      const lat = Math.abs((x - R.x[i]) * -R.tz[i] + (z - R.z[i]) * R.tx[i]);
+      const d = Math.max(lat, Math.sqrt(d2[o]) - R.step), f = clamp(Math.abs(along) / R.step), q = R.at(i + Math.sign(along));
+      const y = lerp(R.y[i], R.y[q], f), wd = lerp(R.w[i], R.w[q], f), e = d - wd;
+      const w = Math.pow(1 - smooth(-3, 34, e), 3) + 1e-5; wSum[o] += w; ySum[o] += w * y;
+      if (e < edge[o]) { edge[o] = e; dist[o] = d; }
+      mud[o] = Math.max(mud[o], lerp(R.mud[i], R.mud[q], f) * (1 - smooth(-2.5, 2, e + (vnoise(x * 0.2, z * 0.2) - 0.5) * 5)));
+    }
+  }
+  const terrace = (h, s) => { const t = h / s, f = Math.floor(t); return (f + smooth(0.42, 0.95, t - f) * 0.86 + (t - f) * 0.14) * s; };
+  for (let o = 0; o < M; o++) {
+    const x = (o % W) * CELL - HALF, z = ((o / W) | 0) * CELL - HALF;
+    const b = coarse(base, x, z), c = coarse(can, x, z);
+    const n1 = fbm(x * 0.0085 + 3, z * 0.0085 + 9, 4), n2 = fbm(x * 0.045 + 50, z * 0.045, 4), n3 = vnoise(x * 0.35, z * 0.35);
+    const mesa = smooth(0.62 - c * 0.42, 0.74 - c * 0.34, n1 + (n2 - 0.5) * 0.12);
+    const tall = 20 + 46 * smooth(0.3, 0.7, fbm(x * 0.006 + 40, z * 0.006 + 70, 2)) * (0.45 + 0.55 * c);
+    const dune = (n2 - 0.42) * 9 + (n3 - 0.5) * 0.7;
+    let rel = mesa * tall + dune;
+    const e = edge[o];
+    const wall = smooth(0, 15, e + (n2 - 0.5) * 9 - 1.5);
+    const y0 = wSum[o] > 0 ? ySum[o] / wSum[o] : b;
+    let h = lerp(y0 + clamp(e, 0, 9) * 0.10, b + rel, wall);
+    const up = h - y0;
+    if (up > 3) h = lerp(h, y0 + 3 + terrace(up - 3 + (n2 - 0.5) * 5, 11), smooth(3, 7, up));
+    if (wall > 0.02) h += (n3 - 0.5) * 1.1 * wall + (vnoise(x * 0.75, z * 0.75) - 0.5) * 0.8 * wall;
+    // hobbels, sporen en modderkuilen op de baan
+    const on = 1 - smooth(-1, 3, e);
+    h += on * ((vnoise(x * 0.22 + 7, z * 0.22) - 0.5) * 0.42 + (n3 - 0.5) * 0.16);
+    h -= mud[o] * (0.25 + 0.35 * smooth(0.45, 0.75, vnoise(x * 0.16 + 31, z * 0.16)));
+    const rim = smooth(HALF - 60, HALF - 12, Math.max(Math.abs(x), Math.abs(z)));
+    H[o] = lerp(h, 4, rim);
+  }
+
+  const height = (x, z) => {
+    const u = clamp((x + HALF) / CELL, 0, N - 0.001), v = clamp((z + HALF) / CELL, 0, N - 0.001), i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * W + i;
+    const p = H[o] + (H[o + 1] - H[o]) * a, q = H[o + W] + (H[o + W + 1] - H[o + W]) * a; return p + (q - p) * b;
+  };
+  const sampler = (A) => (x, z) => {
+    const u = clamp((x + HALF) / CELL, 0, N - 0.001), v = clamp((z + HALF) / CELL, 0, N - 0.001), i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * W + i;
+    return lerp(lerp(A[o], A[o + 1], a), lerp(A[o + W], A[o + W + 1], a), b);
+  };
+  const normal = (x, z, out) => {
+    const e = 0.7, dx = height(x + e, z) - height(x - e, z), dz = height(x, z + e) - height(x, z - e), l = Math.hypot(dx, 2 * e, dz);
+    out[0] = -dx / l; out[1] = (2 * e) / l; out[2] = -dz / l; return out;
+  };
+
+  // Stenen: groot langs de wanden, een paar kleinere op de baan.
+  const rocks = [], r = rng(77);
+  for (let t = 0; t < 5200 && rocks.length < 1250; t++) {
+    const x = (r() - 0.5) * (SIZE - 130), z = (r() - 0.5) * (SIZE - 130), u = clamp(Math.round((x + HALF) / CELL), 0, N), v = clamp(Math.round((z + HALF) / CELL), 0, N), e = edge[v * W + u];
+    if (e > 45 && r() > 0.25) continue;
+    const big = r(), rad = 0.35 + 2.6 * big * big * big * big + (e > 8 ? 0.8 * r() * r() : 0);
+    if (e < rad + 0.8) { if (e < -2.5 || rad > 0.6 || r() > 0.2) continue; }
+    rocks.push({ x, z, y: height(x, z) + rad * 0.1, r: rad, rot: r() * 6.28, sq: 0.6 + r() * 0.5, v: (r() * 3) | 0 });
+  }
+  // Natuurlijke boog over de baan
+  const ai = near(main, [318, -230]);
+  const arch = { x: main.x[ai], z: main.z[ai], y: main.y[ai], tx: main.tx[ai], tz: main.tz[ai], half: main.w[ai] + 7 };
+  for (const s of [-1, 1]) rocks.push({ x: arch.x - arch.tz * arch.half * s, z: arch.z + arch.tx * arch.half * s, y: arch.y + 2, r: 4.2, hidden: true });
+  const grid = new Map(), key = (x, z) => (Math.floor(x / 8) + 200) * 1000 + Math.floor(z / 8) + 200;
+  for (const k of rocks) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = key(k.x + a * 8, k.z + b * 8); (grid.get(q) || grid.set(q, []).get(q)).push(k); }
+  const rocksNear = (x, z) => grid.get(key(x, z)) || [];
+
+  return { routes, main, branch, jumps, H, dist, edge, mud, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, rocksNear, arch };
+}
+
+// Zonlicht en omgevingsschaduw vooraf berekenen. Rij voor rij, zodat de laadbalk kan bewegen.
+export function* bakeLight(world) {
+  const { H } = world, sun = new Float32Array(W * W), ao = new Float32Array(W * W);
+  const hx = SUN[0] / Math.hypot(SUN[0], SUN[2]), hz = SUN[2] / Math.hypot(SUN[0], SUN[2]), sl = (SUN[1] / Math.hypot(SUN[0], SUN[2])) * CELL;
+  for (let j = 0; j < W; j++) {
+    for (let i = 0; i < W; i++) {
+      let vis = 1; const h0 = H[j * W + i] + 0.25;
+      for (let s = 1.5; s < 130; s += s < 16 ? 1 : 2.5) {
+        const a = Math.round(i + hx * s), b = Math.round(j + hz * s); if (a < 0 || b < 0 || a > N || b > N) break;
+        const c = (h0 + sl * s - H[b * W + a]) / (s * 0.05 + 0.5) + 0.6; if (c < vis) { vis = c; if (vis <= 0) break; }
+      }
+      sun[j * W + i] = clamp(vis);
+    }
+    if (j % 48 === 0) yield j / W * 0.8;
+  }
+  // omgevingsschaduw: hoogte vergeleken met een vervaagde kopie op twee schalen
+  const blur = (src, r) => {
+    let A = src;
+    for (let p = 0; p < 2; p++) for (const [st, ln] of [[1, W], [W, 1]]) {
+      const O = new Float32Array(W * W);
+      for (let q = 0; q < W; q++) { let s = 0; const g = (i) => A[q * ln + clamp(i, 0, N) * st]; for (let i = -r; i <= r; i++) s += g(i); for (let i = 0; i < W; i++) { O[q * ln + i * st] = s / (2 * r + 1); s += g(i + r + 1) - g(i - r); } }
+      A = O;
+    }
+    return A;
+  };
+  const b1 = blur(H, 3), b2 = blur(H, 14); yield 0.95;
+  for (let o = 0; o < W * W; o++) ao[o] = clamp(1 - Math.max(0, b1[o] - H[o]) * 0.2 - Math.max(0, b2[o] - H[o]) * 0.028, 0.18, 1);
+  world.sun = sun; world.ao = ao;
+  world.sunAt = (x, z) => sun[clamp(Math.round((z + HALF) / CELL), 0, N) * W + clamp(Math.round((x + HALF) / CELL), 0, N)];
+}

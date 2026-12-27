@@ -1,0 +1,30 @@
+# Dustbreak
+
+Off-road canyonrace in de browser: acht wagens, drie ronden, schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Alles wordt in code gemaakt.
+
+## Spelen
+
+Lokaal: `npm start` en open http://localhost:8080.
+
+| Actie | Toetsen | Gamepad | Telefoon |
+| --- | --- | --- | --- |
+| Sturen | pijltjes of WASD | linkerstick | pijlen links |
+| Gas / rem | omhoog / omlaag | RT / LT | gas gaat vanzelf, knop Rem |
+| Boost | Shift | A | knop Boost |
+| Handrem | spatie | B of RB | |
+| Camera, herstart, pauze, geluid | C, R, P, M | Start | pauzeknop |
+
+Boost verhit de motor. Bij een volle balk ontploft hij. Modder en sprongen koelen af.
+
+## Opbouw
+
+- `src/world.js`: routes, hoogtekaart, schansen, modder en vooraf berekend zonlicht
+- `src/vehicle.js`: rijgedrag, vering, botsingen en de eigenschappen per voertuig (`SPECS`)
+- `src/race.js`: tegenstanders, ronden en posities
+- `src/shading.js`, `src/post.js`, `src/effects.js`: licht, materialen, nabewerking, stof en modder
+- `src/landscape.js`, `src/carmodels.js`: decor en voertuigen
+- `src/main.js`: menu, camera, HUD en spelverloop
+
+`npm test` rijdt volledige races zonder beeld en controleert of alle wagens finishen.
+
+De map `vendor/` bevat three.js 0.186 (MIT) en het lettertype Anton (OFL).
