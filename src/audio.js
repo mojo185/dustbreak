@@ -13,13 +13,13 @@ class Voice {
   constructor(S, type, near) {
     const c = S.ctx, E = ENGINES[type], t = c.currentTime + 0.01; this.type = type; this.E = E; this.f = c.createBiquadFilter(); this.f.type = 'lowpass'; this.f.frequency.value = 9000; this.g = c.createGain(); this.g.gain.value = 0; this.pan = S.panner(); this.f.connect(this.g); this.g.connect(this.pan); this.pan.connect(S.world); this.src = []; this.last = 0;
     for (const r of E.rpm) for (const l of near ? [1, 0] : [1]) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = S.buf[`${type}${r}${l}`]; s.loop = true; g.gain.value = 0; s.connect(g); g.connect(this.f); s.start(t); this.src.push({ s, g, r, l }); }
-    if (near && type === 'kolos') { const s = c.createBufferSource(); s.buffer = S.buf.turbo; s.loop = true; this.tg = c.createGain(); this.tg.gain.value = 0; s.connect(this.tg); this.tg.connect(this.g); s.start(t); this.ts = s; }
+    if (near && E.whine) { const s = c.createBufferSource(); s.buffer = S.buf.turbo; s.loop = true; this.tg = c.createGain(); this.tg.gain.value = 0; s.connect(this.tg); this.tg.connect(this.g); s.start(t); this.ts = s; }
     this.near = near;
   }
   set(e, vol, pan, dop, cut, t) {
     const R = this.E.rpm, rpm = Math.max(e.rpm, 200); let i = 0; while (i < R.length - 2 && rpm > R[i + 1]) i++; const w = clamp(Math.log(rpm / R[i]) / Math.log(R[i + 1] / R[i])), rate = rpm * dop, move = Math.abs(rate - this.last) > this.last * 0.002; if (move) this.last = rate;
     for (const o of this.src) { const a = o.r === R[i] ? 1 - w : o.r === R[i + 1] ? w : 0, b = this.near ? (o.l ? e.load : 1 - e.load) : 1; to(o.g.gain, a * b, t, 0.025); if (move) o.s.playbackRate.setTargetAtTime(rate / o.r, t, 0.02); }
-    if (this.ts) { to(this.tg.gain, 0.12 * e.spool ** 2, t); to(this.ts.playbackRate, (0.35 + 0.85 * e.spool) * dop, t); }
+    if (this.ts) { to(this.tg.gain, this.E.whine * e.spool ** 2, t); to(this.ts.playbackRate, (0.35 + 0.85 * e.spool) * dop, t); }
     to(this.g.gain, vol, t, 0.04); to(this.f.frequency, cut, t); if (this.pan.pan) to(this.pan.pan, pan, t);
   }
   stop(t) { this.g.gain.setTargetAtTime(0, t, 0.05); for (const o of this.src) o.s.stop(t + 0.4); this.ts?.stop(t + 0.4); setTimeout(() => this.pan.disconnect(), 600); }
@@ -62,10 +62,10 @@ export class Sound {
     if (echo) { const e = c.createGain(); e.gain.value = echo; g.connect(e); e.connect(this.echo); n.onended = () => { this.live--; end.disconnect(); e.disconnect(); }; } else n.onended = () => { this.live--; end.disconnect(); }; this.live++; n.start(t);
   }
   beep(f, len = 0.18, vol = 0.09) { if (!this.ok) return; const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g); g.connect(this.ui); o.start(); o.stop(t + len); }
-  land(c, air) { const v = Math.min(1, air * 0.75) * (c.isPlayer ? 0.95 : 0.6), at = [...c.p]; this.play('land' + pick(2), { v, at, rate: { motor: 1.4, buggy: 1.25, pickup: 1, kolos: 0.76 }[c.type] }); if (air > 1) this.play('tik' + pick(3), { v: v * 0.3, at, rate: 0.8 }); }
-  hit(c, e) { const at = [e.x, e.y, e.z], k = clamp(e.a / 14), r = c.type === 'kolos' ? 0.8 : c.spec.bike ? 1.2 : 1; if (e.a < 6) this.play('tik' + pick(3), { v: 0.25 + k * 0.7, at, rate: r }); else { this.play('klap' + pick(3), { v: 0.45 + k * 0.55, at, rate: r * (1.15 - k * 0.2), echo: k * 0.4 }); if (e.a > 11) this.play('glas', { v: 0.4 * k, at, wait: 0.03 }); } }
+  land(c, air) { const v = Math.min(1, air * 0.75) * (c.isPlayer ? 0.95 : 0.6), at = [...c.p]; this.play('land' + pick(2), { v, at, rate: c.spec.thud }); if (air > 1) this.play('tik' + pick(3), { v: v * 0.3, at, rate: 0.8 }); }
+  hit(c, e) { const at = [e.x, e.y, e.z], k = clamp(e.a / 14), r = c.spec.tone; if (e.a < 6) this.play('tik' + pick(3), { v: 0.25 + k * 0.7, at, rate: r }); else { this.play('klap' + pick(3), { v: 0.45 + k * 0.55, at, rate: r * (1.15 - k * 0.2), echo: k * 0.4 }); if (e.a > 11) this.play('glas', { v: 0.4 * k, at, wait: 0.03 }); } }
   // total loss: knal, glas, en daarna plaatwerk dat om je heen neerkomt (in speltijd, dus traag in slow motion)
-  wreck(c) { const at = [...c.p], big = c.type === 'kolos' ? 0.8 : 1; this.play('knal' + pick(2), { v: 1.15, at, rate: big, echo: 0.8 }); this.play('klap' + pick(3), { v: 0.8, at, rate: big }); this.play('glas', { v: 0.5, at }); for (let i = 0; i < 6; i++) this.later.push({ t: 0.35 + Math.random() * 1.7, n: 'kletter' + pick(3), o: { v: 0.25 + Math.random() * 0.45, at: [at[0] + c.v[0] * 0.6 + (Math.random() - 0.5) * 12, at[1], at[2] + c.v[2] * 0.6 + (Math.random() - 0.5) * 12], rate: 0.75 + Math.random() * 0.6 } }); if (c.isPlayer) this.play('zak', { v: 0.7, ui: true, wait: 0.05 }); }
+  wreck(c) { const at = [...c.p], big = Math.min(1, c.spec.tone); this.play('knal' + pick(2), { v: 1.15, at, rate: big, echo: 0.8 }); this.play('klap' + pick(3), { v: 0.8, at, rate: big }); this.play('glas', { v: 0.5, at }); for (let i = 0; i < 6; i++) this.later.push({ t: 0.35 + Math.random() * 1.7, n: 'kletter' + pick(3), o: { v: 0.25 + Math.random() * 0.45, at: [at[0] + c.v[0] * 0.6 + (Math.random() - 0.5) * 12, at[1], at[2] + c.v[2] * 0.6 + (Math.random() - 0.5) * 12], rate: 0.75 + Math.random() * 0.6 } }); if (c.isPlayer) this.play('zak', { v: 0.7, ui: true, wait: 0.05 }); }
   boom2(c) { this.play('knalklein', { v: 1, at: [...c.p], echo: 0.6 }); }
   count(n) { this.play(n > 0 ? 'aftel' : 'start', { v: 0.36, ui: true, echo: n > 0 ? 0.2 : 0.6 }); }
   click() { this.play('klik', { v: 0.5, ui: true }); }
@@ -78,14 +78,14 @@ export class Sound {
     if (grid) { // op de startlijn: ongeduldige gasstoten, of je eigen gas
       if (scene === 'menu') { gas = c.isPlayer && (this.revT = Math.max(0, (this.revT || 0) - dt)) > 0.2 ? 1 : 0; } else gas = c.isPlayer && c.rev > 0 && !this.touch ? c.rev : Math.sin(e.t * 2.3 + (c.id || 0) * 1.7) + Math.sin(e.t * 3.7 + (c.id || 0)) > 0.75 ? 1 : 0; e.gear = 0; want = E.idle + gas * E.red * 0.62;
     } else {
-      if (e.gear < T.length - 1 && sp > T[e.gear] * 0.97 && c.air < 0.1) { e.gear++; e.cut = c.type === 'kolos' ? 0.24 : 0.11; if (!quiet) { this.play('schakel', { v: 0.3, rate: c.type === 'kolos' ? 0.7 : 1 }); if (c.type === 'kolos') this.play('blaas', { v: 0.28 * e.spool, rate: 0.9 }); } } else if (e.gear > 0 && sp < T[e.gear - 1] * 0.72) e.gear--;
+      if (e.gear < T.length - 1 && sp > T[e.gear] * 0.97 && c.air < 0.1) { e.gear++; e.cut = E.diesel ? 0.24 : 0.11; if (!quiet) { this.play('schakel', { v: 0.3, rate: E.whine ? 0.7 : 1 }); if (E.diesel) this.play('blaas', { v: 0.28 * e.spool, rate: 0.9 }); } } else if (e.gear > 0 && sp < T[e.gear - 1] * 0.72) e.gear--;
       want = Math.max(E.idle, (sp / T[e.gear]) * E.red * 0.98); if (e.gear === 0) want = Math.max(want, E.idle + gas * E.red * 0.45); want += gas * E.red * Math.min(0.12, Math.max(...c.wheels.map((w) => w.slip)) * 0.012); if (c.boosting) want *= 1.05; if (c.air > 0.12 && gas) want = E.red * 1.04; if (c.wrecked) { want = E.idle; gas = 0; }
     }
-    if (e.cut > 0) { e.cut -= dt; gas = 0; } const k = (c.type === 'kolos' ? 5 : 9) * (want < e.rpm ? 0.8 : 1); e.rpm += (want - e.rpm) * (1 - Math.exp(-dt * k)); if (e.rpm > E.red) { e.rpm = E.red; if (Math.sin(e.t * 82) < 0) gas = 0; } // toerenbegrenzer: stotteren in de lucht
+    if (e.cut > 0) { e.cut -= dt; gas = 0; } const k = (E.diesel ? 5 : 9) * (want < e.rpm ? 0.8 : 1); e.rpm += (want - e.rpm) * (1 - Math.exp(-dt * k)); if (e.rpm > E.red) { e.rpm = E.red; if (Math.sin(e.t * 82) < 0) gas = 0; } // toerenbegrenzer: stotteren in de lucht
     if (c.damage > 0.55 && Math.sin(e.t * 31) * Math.sin(e.t * 12.7) > 0.45) gas = 0; // zwaar beschadigd: de motor slaat over
     const load = gas ? 0.35 + 0.65 * gas : 0; e.load += (load - e.load) * (1 - Math.exp(-dt * 26)); e.spool += (((gas * e.rpm) / E.red) - e.spool) * (1 - Math.exp(-dt * (gas ? 1.8 : 3.5)));
     // gas los bij hoge toeren: knalpot ploft, of de turbo blaast af
-    if (e.was > 0.7 && !gas && !(e.pop > e.t) && e.cut <= 0 && !c.wrecked && !(c.air > 0.12) && c.damage <= 0.55 && e.rpm > E.red * 0.55) { e.pop = e.t + 0.9; const at = c.isPlayer ? null : [...c.p]; if (c.type === 'kolos') { if (e.spool > 0.35) this.play('blaas', { v: 0.45 * e.spool, at }); } else for (let i = 0, n = 1 + pick(3); i < n; i++) this.later.push({ t: 0.06 + i * 0.13 + Math.random() * 0.1, n: 'plof' + pick(3), o: { v: 0.16 + Math.random() * 0.2, at, echo: 0.25, rate: 1.1 } }); } e.was = gas; return e;
+    if (e.was > 0.7 && !gas && !(e.pop > e.t) && e.cut <= 0 && !c.wrecked && !(c.air > 0.12) && c.damage <= 0.55 && e.rpm > E.red * 0.55) { e.pop = e.t + 0.9; const at = c.isPlayer ? null : [...c.p]; if (E.diesel) { if (e.spool > 0.35) this.play('blaas', { v: 0.45 * e.spool, at }); } else for (let i = 0, n = 1 + pick(3); i < n; i++) this.later.push({ t: 0.06 + i * 0.13 + Math.random() * 0.1, n: 'plof' + pick(3), o: { v: 0.16 + Math.random() * 0.2, at, echo: 0.25, rate: 1.1 } }); } e.was = gas; return e;
   }
 
   // ---- elk beeld ----
@@ -104,7 +104,7 @@ export class Sound {
     for (const c of keep) { let v = this.rivals.get(c); if (!v) this.rivals.set(c, (v = new Voice(this, c.type, false))); const q = this.spot(...c.p), m = cam.position, lv = p.wrecked ? [0, 0, 0] : p.v, vr = ((c.v[0] - lv[0]) * (c.p[0] - m.x) + (c.v[1] - lv[1]) * (c.p[1] - m.y) + (c.v[2] - lv[2]) * (c.p[2] - m.z)) / q.d, n = this.engine(c, dt, scene, race, true); v.set(n, 0.32 * q.v * (0.5 + 0.5 * n.load), q.pan, clamp(340 / (340 + vr * 1.5), 0.75, 1.35) * this.tp, Math.max(900, 9000 * Math.exp(-q.d / 38)), t); }
 
     // ondergrond, wind en water
-    const gr = p.ground / 4, slip = Math.max(...p.wheels.map((w) => w.slip)), wet = Math.min(1, p.inWater * 2), dry = clamp(1 - p.inMud * 1.3 - wet), big = p.type === 'kolos' ? 0.8 : p.spec.bike ? 1.2 : 1, k = clamp(s / 42);
+    const gr = p.ground / 4, slip = Math.max(...p.wheels.map((w) => w.slip)), wet = Math.min(1, p.inWater * 2), dry = clamp(1 - p.inMud * 1.3 - wet), big = p.spec.tone, k = clamp(s / 42);
     loop('grind', gr * dry * (0.04 * clamp(s / 3) + 0.21 * k ** 1.2) * (0.75 + 0.55 * p.kind), (0.62 + 0.5 * k) * big * (0.86 + 0.3 * p.kind)); loop('schuif', gr * dry * smooth(2.2, 9, slip) * 0.26 * clamp(s / 8), 0.75 + 0.35 * k); loop('modder', gr * smooth(0.12, 0.7, p.inMud) * 0.38 * clamp(s / 14 + slip * 0.05), (0.7 + 0.5 * k + Math.min(0.25, slip * 0.03)) * big); loop('water', gr * wet * 0.42 * clamp(s / 12), 0.8 + 0.35 * k);
     { const w = race.world, f = w.spout, q = f && this.spot(f.x, f.y + 3, f.z); loop('oerwoud', w.trees.length ? 0.34 * (1 - 0.5 * k) : 0); if (f && wet < 0.1 && q.d < 90) loop('water', 0.5 * q.v ** 0.7, 0.62, q.pan); } // sfeer van het bos, en de waterval als je in de buurt bent
     { // publiek: zachter geroezemoes, gejuich als je hard voorbij komt of springt; helikopter: de dichtstbijzijnde
