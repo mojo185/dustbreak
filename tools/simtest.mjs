@@ -36,7 +36,10 @@ const check = (name, ok) => { if (!ok) bad++; console.log(name, ok ? 'ok' : 'FOU
   check('ijs is gladder dan zand', slide(s, L.x, L.z) > 1.3 * slide(w, w.main.x[5], w.main.z[5])); check('het meer is vlak', [[-40, 0], [40, 0], [0, 30], [0, -30]].every(([a, b]) => Math.abs(s.height(L.x + a, L.z + b) - L.y) < 0.05)); check('geen stenen of bomen op het ijs', !s.rocks.some((k) => L.at(k.x, k.z) < 1) && !s.trees.some((k) => L.at(k.x, k.z) < 1));
 }
 { // water koelt sneller dan modder of lucht
-  const f = w.fords[0], cool = (i) => { const c = put('pickup', i, 0); c.heat = 0.9; for (let t = 0; t < 60; t++) c.step(1 / 120); return 0.9 - c.heat; }; check('water koelt de boost', cool(f.i) > 3 * cool(5)); }
+  const f = w.fords[0], cool = (i) => { const c = put('pickup', i, 0); c.heat = 0.9; for (let t = 0; t < 60; t++) c.step(1 / 120); return 0.9 - c.heat; }; check('water koelt de boost', cool(f.i) > 3 * cool(5));
+  // regen koelt ook, en tijdens de boost loopt de hitte trager op; een sneeuwstorm doet niets
+  const dry = cool(5), boost = () => { const c = put('pickup', 5, 25); c.input.gas = 1; c.input.boost = true; let t = 0; while (!c.wrecked && t < 10) { c.step(1 / 120); t += 1 / 120; c.damage = 0; if (c.heat > 0.4) break; } return t; }, b0 = boost(); w.rain = 1; const rainy = cool(5), b1 = boost(); w.rain = 0; check('regen koelt de boost', rainy > 1.7 * dry && rainy < cool(f.i) && b1 > 1.2 * b0 && b1 < 1.3 * b0);
+  const rain = (id, light) => { const o = worlds.find((x) => x.id === id), was = o.light; bakeLight(o, light).next(); const r = o.rain; for (const _ of bakeLight(o, was)); return r; }; check('alleen in de regen', rain('zout', 'onweer') === 1 && rain('zout', 'nacht') === 0 && rain('sneeuw', 'onweer') === 0); }
 { // modder: sporen blijven liggen, zwaar drukt dieper, een nieuwe race is weer glad, en de rand van een spoor geeft geen klap
   const R = w.main, i0 = R.mud.findIndex((m, i) => m > 0.95 && R.mud[R.at(i + 14)] > 0.95), S = w.soil, X = R.x[i0 + 6], Z = R.z[i0 + 6];
   const pass = (type, n) => { S.reset(); for (let k = 0; k < n; k++) { const c = put(type, i0, 20); c.input.gas = 1; for (let t = 0; t < 110; t++) c.step(1 / 120); } let lo = 9, hi = 0; for (let l = -2.5; l <= 2.5; l += 0.1) { const h = S.at(X - R.tz[i0 + 6] * l, Z + R.tx[i0 + 6] * l); lo = Math.min(lo, h); hi = Math.max(hi, h); } return [lo, hi]; };

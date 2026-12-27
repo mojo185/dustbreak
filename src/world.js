@@ -240,7 +240,7 @@ export function buildWorld(id = 'ravijn') {
 
 // Zonlicht en omgevingsschaduw vooraf berekenen. Rij voor rij, zodat de laadbalk kan bewegen.
 export function* bakeLight(world, light = 'dag') {
-  const SUN = sunOf(light); world.light = light;
+  const SUN = sunOf(light); world.light = light; world.rain = world.track.look.snow ? 0 : LIGHTS[light].rain; // regen koelt de motor, in een sneeuwstorm niet
   const { H } = world, sun = new Float32Array(W * W), ao = new Float32Array(W * W);
   const hx = SUN[0] / Math.hypot(SUN[0], SUN[2]), hz = SUN[2] / Math.hypot(SUN[0], SUN[2]), sl = (SUN[1] / Math.hypot(SUN[0], SUN[2])) * CELL * LIGHTS[light].lift; // schaduw van wanden iets korter dan echt, anders ligt de hele canyon in het donker
   for (let j = 0; j < W; j++) {

@@ -1,4 +1,4 @@
-// Onweer: regen om de camera heen, spatten op de grond, en bliksem met donder. Alleen beeld en geluid, de wagens merken er niets van.
+// Onweer: regen om de camera heen, spatten op de grond, en bliksem met donder. Alleen beeld en geluid; dat regen de motor koelt, staat in vehicle.js.
 import * as THREE from 'three';
 import { BAKE_UV, FIRELIGHT, HAZE, U, shine } from './shading.js';
 import { rng } from './noise.js';
