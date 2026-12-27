@@ -16,7 +16,9 @@ Lokaal: `npm start` en open http://localhost:8080.
 | Menu (verder, herstarten, hoofdmenu) | P of Esc | Start | knop Menu |
 | Camera, geluid, fps | C, M, F | | in het menu (geluid, fps) |
 
-In het kampioenschap rijd je acht races van twee ronden: twee keer Rood Ravijn, Zoutgroeve, Lianenkloof en Vorstpas. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
+In het kampioenschap rijd je acht races van twee ronden: twee keer Rood Ravijn, Zoutgroeve, Lianenkloof en Vorstpas. In zes daarvan rijdt iedereen in dezelfde soort, of in een van twee soorten: supercars, motoren, quads tegen motoren, buggy's, zware trucks tegen rallytrucks en monstertrucks. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
+
+Van elke soort zijn er twee extra modellen om vrij te spelen, veertien in totaal. Ze rijden precies hetzelfde als het gewone model en zien er alleen anders uit. Soms staat erbij wat je kunt winnen (dan moet je eerste worden), soms alleen dat er iets te winnen is, en soms staat er niets en krijg je toch iets. Bij die laatste twee is een plek bij de eerste drie genoeg. De kampioen krijgt er nog een bij.
 
 Boost verhit de motor. Bij een volle balk ontploft hij, piepjes waarschuwen vooraf. Modder en sprongen koelen af, water nog veel sneller, en een geslaagde barrelroll ook. Die ontstaat alleen door het terrein, bij een scheve afzet of een harde klap. Wie op zijn dak landt, is meteen total loss. Land je op een andere wagen, dan is de onderste meteen total loss. Een voorligger rammen kan zonder jezelf uit te schakelen, tenzij je wagen al zwaar beschadigd is (rook uit de kap) of de ander veel zwaarder is.
 
@@ -45,7 +47,8 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/link.js`: de rechtstreekse verbinding (WebRTC). Alleen het kennismaken loopt, versleuteld, via openbare Nostr-doorgeefpunten
 - `src/lobby.js`, `src/bots.js`: de schermen voor een kamer en voor de voertuigen van de bots
 - `src/race.js`: wedstrijdverloop, ronden en posities
-- `src/cup.js`: het kampioenschap: races, punten, stand en startopstelling
+- `src/cup.js`: het kampioenschap: races en hun voertuigsoorten (`RACES`), punten, stand, startopstelling en prijzen
+- `src/garage.js`: de extra modellen en welke je hebt. De vormen staan in `src/models.js`, `src/photo.js` maakt het portret bij de uitslag
 - `src/driver.js`: het brein van de tegenstanders. Per rijder staan karakter en vaardigheden in `DRIVERS`: tempo, agressie, foutgevoeligheid, routevoorkeur, verdedigen en wrok
 - `src/shading.js`, `src/post.js`, `src/effects.js`: licht, materialen, nabewerking, stof en modder. Stof, rook en vuur worden apart op halve resolutie getekend, zodat dikke wolken betaalbaar blijven
 - `src/landscape.js`, `src/carmodels.js`: decor en voertuigen

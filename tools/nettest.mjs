@@ -16,7 +16,7 @@ const worlds = [world(), world(), world()];
 
 async function race(delay, jitter, loss, secs, drop = null) {
   clock = 0; queue.length = 0; const N = network(delay, jitter, loss), skews = [0, 5000, -3200], names = ['Joris', 'Noor', 'Noor'], types = ['pickup', 'buggy', 'kolos'], games = [];
-  const rooms = names.map((name, i) => { const l = N.make(i ? `g${i}` : 'host', !i, 0); return new Room(l, { name, type: types[i] }, { start(plan) { const R = new Race(worlds[i], plan.crew.find((c) => c.me).type, plan.seed, plan.laps, null, plan.crew); R.demo = true; games[i] = this.room.play.attach(R); } }, () => clock + skews[i]); });
+  const rooms = names.map((name, i) => { const l = N.make(i ? `g${i}` : 'host', !i, 0); return new Room(l, { name, type: types[i], model: i }, { start(plan) { const R = new Race(worlds[i], plan.crew.find((c) => c.me).type, plan.seed, plan.laps, null, plan.crew); R.demo = true; games[i] = this.room.play.attach(R); } }, () => clock + skews[i]); });
   rooms.forEach((o) => (o.on.room = o)); for (const o of rooms.slice(1)) N.join(o.line);
   const run = (ms, step) => { for (let t = 0; t < ms; t += 10) { clock += 10; deliver(); for (const o of rooms) o.tick(); step?.(); } }; run(1500);
   const lobby = rooms.every((o) => o.players.map((p) => p.name).join() === 'Joris,Noor,Noor 2') && rooms.every((o) => o.synced), sync = Math.max(...rooms.map((o) => Math.abs(o.now() - clock)));
@@ -42,14 +42,15 @@ async function race(delay, jitter, loss, secs, drop = null) {
   const nan = b.slice(0); new DataView(nan).setFloat32(9, NaN, true); const who = b.slice(0); new DataView(who).setUint8(5, 12); check('rommel wordt geweigerd', [nan, who, b.slice(0, 20), new ArrayBuffer(0), 'x', new ArrayBuffer(4000)].every((x) => unpack(x) === null)); check('kamercode', /^[A-HJ-NP-Z]{8}$/.test(newCode()) && cleanCode(' ab-cd ef9ghij') === 'ABCDEFGH');
 }
 { // toelating, en alleen je eigen auto besturen
-  const N = network(5, 0, 0), h = new Room(N.make('host', true), { name: 'A', type: 'pickup' }, {}, () => clock), g = N.make('g1', false), G1 = new Room(g, { name: '<b>x</b>', type: 'tank' }, {}, () => clock); N.join(g); for (let i = 0; i < 100; i++) { clock += 10; deliver(); G1.tick(); }
-  check('naam en auto worden opgeschoond', h.players[1].name === 'bxb' && h.players[1].type === 'pickup');
+  const N = network(5, 0, 0), h = new Room(N.make('host', true), { name: 'A', type: 'pickup' }, {}, () => clock), g = N.make('g1', false), G1 = new Room(g, { name: '<b>x</b>', type: 'tank', model: 9 }, {}, () => clock); N.join(g); for (let i = 0; i < 100; i++) { clock += 10; deliver(); G1.tick(); }
+  check('naam en auto worden opgeschoond', h.players[1].name === 'bxb' && h.players[1].type === 'pickup' && h.players[1].model === 0);
   for (const junk of ['{', '[]', 'null', '{"t":"hoi"}', '{"t":"klap","car":"x"}', '{"t":"start","crew":[]}']) { h.receive('g1', junk); G1.receive('host', junk); h.receive('vreemd', junk); }
   h.start(1000, 1); const R = h.play.attach(new Race(worlds[0], 'pickup', 1, 1, null, h.plan.crew)), other = R.cars[0], mine = R.cars[7]; R.step(0.01); h.receive('g1', pack([other], R.time)); const no = h.play.inbox.length; h.receive('g1', pack([mine], R.time)); check('een gast stuurt alleen zijn eigen auto', no === 0 && h.play.inbox.length === 1);
   const late = N.make('g2', false); let msg = ''; new Room(late, { name: 'B', type: 'pickup' }, { error: (t) => (msg = t) }, () => clock); N.join(late); for (let i = 0; i < 10; i++) { clock += 10; deliver(); } check('te laat voor de race', /al begonnen/.test(msg)); h.back();
 }
 for (const [name, d, j, l] of [['goede lijn', 20, 8, 0], ['mobiel', 60, 30, 0.03], ['slecht', 130, 70, 0.1]]) {
   const o = await race(d, j, l, 45); if (!o.started) { check(name + ' start', false, JSON.stringify(o)); continue; }
+  check(name + ' modellen', o.games.every((g) => g.cars.map((c) => c.type + c.model).join() === o.games[0].cars.map((c) => c.type + c.model).join()) && ['pickup0', 'buggy1', 'kolos2'].every((k) => o.games[0].cars.some((c) => c.type + c.model === k)));
   check(name, o.lobby && o.sync < 5 + j && o.p95 < (d < 50 ? 1 : d < 100 ? 2.2 : 5) && o.lead > 0.9, `klok ${o.sync.toFixed(0)} ms, afwijking ${o.med.toFixed(2)} m, 95% onder ${o.p95.toFixed(2)} m, schok ${o.jump.toFixed(2)} m, zelfde koploper ${(o.lead * 100).toFixed(0)}%, wrak verschilt ${o.wreckGap.toFixed(1)} s, upload ${o.up.join('/')} kB/s`); for (const R of o.rooms) R.play?.detach();
 }
 { const o = await race(40, 20, 0.02, 25, { who: 1, at: 10 }), g = o.games[0], c = g.cars[8]; check('vriend valt weg, computer neemt over', !c.remote && c.speed !== 0 && c.own === 'host' && o.rooms[0].players.length === 2 && o.games[2].cars[8].own === 'host' && Math.hypot(c.p[0] - o.games[2].cars[8].p[0], c.p[2] - o.games[2].cars[8].p[2]) < 8); for (const R of o.rooms) R.play?.detach(); }

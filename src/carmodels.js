@@ -309,7 +309,7 @@ function wheelStub(R, w) { return wheel(FINE).scale(w, R, R); }
 Object.assign(shapes, forms({ tint, box, tube, cyl, loft, hull, ramp, well, flap, lamp, pipe, diff, turn, bolts, arc, slab, mesh, wheelStub, clean, mergeGeometries, get fine() { return FINE; } }));
 const formOf = (car) => modelOf(car.type, car.model).id;
 // Lak: wie zelf rijdt krijgt de kleuren van zijn model, computerrijders houden hun eigen kleuren
-const paintOf = (car) => { const m = modelOf(car.type, car.model); return m.paint && car.human ? { c: m.paint, style: m.style, key: 'm' } : { c: PAL[car.look], style: STYLE[car.look], key: car.look }; };
+const paintOf = (car) => { const m = modelOf(car.type, car.model); return m.paint && car.human ? { c: m.paint, style: m.style, key: 'm' } : { c: PAL[car.look], style: m.style === 4 ? 4 : STYLE[car.look], key: car.look }; };
 const PAL = [[0xd97a08, 0x1b1a19], [0x1f6f78, 0xe6dcc8], [0xe3d3b0, 0x9c1f12], [0x5c7a1e, 0x1b1a19], [0x24221f, 0xd97a08], [0xb8b0a4, 0x1f4d8a], [0x6d1f16, 0xd9b25a], [0xb81f0c, 0xefe6d6], [0x2f4a9c, 0xf0a21a], [0xe8e2d4, 0x2c6b4a], [0x7a3f8f, 0xe6dcc8], [0x3f8fb0, 0x24221f]];
 const STYLE = [2, 0, 1, 3, 0, 1, 2, 1, 0, 3, 2, 1], cache = {};
 const LOGO = ['Rood Ravijn', 'Zandkoorts', 'Kolos Diesel', 'Stofhart', 'Dune 9 Olie', 'Hamada Banden', 'Roestwerk', 'Dustbreak', 'Lianenkloof', 'Noordkam', 'Kiezel 4x4', 'IJswater'];

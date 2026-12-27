@@ -2,8 +2,9 @@
 import { buildWorld, bakeLight, worldHash } from '../src/world.js';
 import { PVS } from '../src/pvs.js';
 import { Race } from '../src/race.js';
-import { Cup, ROUNDS, POINTS } from '../src/cup.js';
+import { Cup, RACES, ROUNDS, POINTS } from '../src/cup.js';
 import { LIGHTS } from '../src/light.js';
+import { Garage, MODELS, PRIZES, botModels } from '../src/garage.js';
 const LIGHT_OF = (i) => { const c = new Cup(); c.log = Array(i).fill([]); return Object.hasOwn(LIGHTS, c.light) ? c.light : 'onbekend'; };
 import { readBots, botTypes } from '../src/bots.js';
 import { TRACKS } from '../src/tracks.js';
@@ -72,10 +73,31 @@ for (const o of worlds) { // leven op de baan: publiek staat veilig, spullen bre
   check(`${o.id}: genoeg plekken met steenslag`, L.zones.length >= 3); L.reset(1);
 }
 { // kampioenschap: punten, stand, startopstelling en opslag
-  const names = new Race(w, 'motor', 1).cars.map((c) => c.name), back = [...names].reverse(), cup = new Cup(); check('eerste race: gewone opstelling', cup.grid() === null); cup.record(back); cup.record(names); cup.record(back);
+  const names = new Race(w, 'motor', 1).cars.map((c) => c.name), back = [...names].reverse(), g = new Garage(), cup = new Cup(); check('eerste race: gewone opstelling', cup.grid() === null); cup.finish(back, g); cup.finish(names, g); cup.finish(back, g);
   const st = cup.standings(); check('punten tellen op', st[0].name === 'Jij' && st[0].points === 10 + 1 + 10 && st[0].won === 10 && st.reduce((a, x) => a + x.points, 0) === 3 * POINTS.reduce((a, b) => a + b)); check('de leider start achteraan', cup.grid()[7] === 'Jij');
   const r = new Race(w, 'motor', 1, 2, cup.grid()), prog = (c) => c.total; check('de opstelling klopt op de baan', [...r.cars].sort((a, b) => prog(b) - prog(a)).slice(6).some((c) => c.isPlayer) && new Set(r.cars.map((c) => c.p[0].toFixed(1) + c.p[2].toFixed(1))).size === 8);
-  check('elke race heeft zijn licht', new Set(ROUNDS.map((t, i) => t + LIGHT_OF(i))).size === ROUNDS.length); check('opslaan en laden', Cup.load(cup.save()).save() === cup.save() && Cup.load('{kapot').round === 0 && Cup.load('[["Jij"]]').round === 0 && Cup.load(null).round === 0); while (!cup.done) cup.record(names); check('klaar na alle races', cup.done && cup.round === ROUNDS.length);
+  check('elke race heeft zijn licht', new Set(ROUNDS.map((t, i) => t + LIGHT_OF(i))).size === ROUNDS.length); check('opslaan en laden', Cup.load(cup.save()).save() === cup.save() && Cup.load('{kapot').round === 0 && Cup.load('[["Jij"]]').round === 0 && Cup.load(null).round === 0); while (!cup.done) cup.finish(names, g); check('klaar na alle races', cup.done && cup.round === ROUNDS.length);
+}
+{ // de garage: gekozen model onthouden, niets kiezen wat je niet hebt, en onzin in de opslag weigeren
+  const g = new Garage(), m = MODELS.quad[2]; check('veertien modellen om vrij te spelen', PRIZES.length === 14 && new Set(PRIZES.map((p) => p.id)).size === 14 && Object.values(MODELS).every((l) => l.length === 3)); check('een model dat je niet hebt kun je niet kiezen', !g.choose('quad', 2) && g.model('quad') === 0);
+  g.add(m); check('gewonnen model is nieuw en te kiezen', g.fresh.has(m.id) && g.choose('quad', 2) && g.model('quad') === 2 && !g.fresh.has(m.id)); check('garage opslaan en laden', (({ own, fresh }, l) => l.model('quad') === 2 && [...l.own].join() === [...own].join() && l.fresh.size === fresh.size)(g, Garage.load(g.save())));
+  const q = Garage.load('{"own":["vuurmier","tank",3],"fresh":["wesp"],"pick":{"quad":2,"motor":1,"kolos":"x"}}'); check('onzin in de garage telt niet', q.own.size === 1 && !q.fresh.size && q.model('quad') === 2 && q.model('motor') === 0 && q.model('kolos') === 0 && ['{kapot', 'null', '[]', null].every((t) => Garage.load(t).own.size === 0));
+}
+{ // prijzen: soms bekend, soms een raadsel, soms zonder aankondiging
+  const names = new Cup().standings().map((x) => x.name).filter((n) => n !== 'Jij'), order = (place) => [...names.slice(0, place - 1), 'Jij', ...names.slice(place - 1)]; let ok = true, own = true, seasons = 0, kinds = true;
+  for (let seed = 1; seed <= 40; seed++) {
+    const g = new Garage(); let cup = new Cup([], seed), n = 0; const seen = new Set();
+    while (g.missing.length && n < 5) { while (!cup.done) { const p = cup.prize(g), had = g.own.size, t = cup.types; if (!n) seen.add(cup.kind(cup.round)); if (p && t && !n && !t.includes(p.item.type)) own = false; if (JSON.stringify(cup.prize(g)) !== JSON.stringify(p)) ok = false; const won = cup.finish(order(1), g); if ((p && won[0] !== p.item) || g.own.size !== had + won.length) ok = false; } n++; cup = new Cup([], seed * 100 + n); }
+    seasons = Math.max(seasons, n); if (seen.size !== 3) kinds = false;
+  }
+  check('elke prijs komt in de garage, nooit dubbel', ok); check('in een race met vaste soort win je zo\'n model', own); check('elk seizoen heeft bekende, geheime en stille prijzen', kinds); check('wie alles wint heeft na twee seizoenen alles', seasons === 2, seasons);
+  let place = true; for (let seed = 1; seed <= 40; seed++) for (const at of [1, 2, 3, 4, 8]) { const g = new Garage(), cup = new Cup([], seed); while (cup.round < RACES.length - 1) { const p = cup.prize(g), won = cup.finish(order(at), g); if (p && (won.length > 0) !== at <= (p.kind === 'bekend' ? 1 : 3)) place = false; } } check('bekende prijs alleen voor de winnaar, de rest voor de eerste drie', place);
+  const full = new Garage(PRIZES.map((p) => p.id)); check('volle garage: geen prijs meer', new Cup([], 3).prize(full) === null && new Cup([], 3).finish(order(1), full).length === 0);
+  const old = new Cup([], 1); check('een kampioenschap uit de vorige versie gaat verder', Cup.load(JSON.stringify([order(1), order(2)])).round === 2 && old.round === 0);
+}
+for (const [i, R] of RACES.entries()) if (R.types) { // races met een vaste soort: iedereen rijdt daarin, en iedereen komt rond
+  const cup = new Cup(Array(i).fill(new Cup().standings().map((x) => x.name)), 1), W = worlds.find((o) => o.id === cup.track), r = new Race(W, R.types.at(-1), i + 1, 2, cup.grid(), null, 7, cup.botTypes(), { me: 2, bots: botModels(7) }); r.demo = true; while (r.finishOrder.length < 8 && r.time < 400) { r.step(1 / 120); for (const c of r.cars) c.events.length = 0; }
+  const t = r.finishOrder.map((c) => c.finished); check(R.name, r.finishOrder.length === 8 && r.cars.every((c) => R.types.includes(c.type)) && r.player.model === 2); console.log(`  ${t[0]?.toFixed(0)} tot ${t.at(-1)?.toFixed(0)} s, ${r.finishOrder.map((c) => c.type).join(' ')}`);
 }
 { // elk soort voertuig rijdt mee, en de opstelling telt nog steeds acht wagens
 { // gekozen voertuigen voor de bots, ook als de opslag onzin bevat

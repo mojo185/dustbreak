@@ -449,7 +449,7 @@ export function carMaterial(opts, { dirt, wet, rinse, wh, liv, pose, bones, key,
       if (st < 0.5) { a = 1.0-smoothstep(-e,e,q+0.35); a = max(a, smoothstep(-e,e,q+0.18)*(1.0-smoothstep(-e,e,q-0.02))); }
       else if (st < 1.5) { float k = y0-0.42-0.16*lp.z; a = 1.0-smoothstep(-e,e,k); a = max(a, smoothstep(-e,e,k-0.05)*(1.0-smoothstep(-e,e,k-0.10))); }
       else if (st < 2.5) { float ax = abs(lp.x); a = (1.0-smoothstep(0.30-e,0.30+e,ax))*smoothstep(0.05-e,0.05+e,ax)*step(0.3,vWN.y+abs(vWN.z)); a = max(a, 1.0-smoothstep(-e,e,y0-0.22)); }
-      else { float t = abs(fract(q*0.62)-0.5); a = smoothstep(0.26-e,0.26+e,t)*step(lp.z,1.1); }
+      else if (st < 3.5) { float t = abs(fract(q*0.62)-0.5); a = smoothstep(0.26-e,0.26+e,t)*step(lp.z,1.1); }
       diffuseColor.rgb = mix(diffuseColor.rgb, uLiv.rgb, a);
     }` : ''}
     vec4 a1 = texture2D(tRock, vec2(lp.z+lp.x*0.83, lp.y+lp.x*0.37-lp.z*0.21)*${instanced ? '0.4' : '0.31'}), a2 = texture2D(tRock, vec2(lp.z+lp.y*0.25+lp.x*0.6, lp.y-lp.x*0.45+lp.z*0.1)*0.9);
