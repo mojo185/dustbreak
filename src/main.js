@@ -10,7 +10,7 @@ import { photo } from './photo.js';
 import { makeTextures, bakeTextures, bakeMix, makeSky, setLook, sunDir, flushSoil, U } from './shading.js';
 import { buildLandscape } from './landscape.js';
 import { Fleet } from './carmodels.js';
-import { Particles, Tracks, DUST, MUD, FIRE, SPARK, SMOKE, WATER, SHEET, SILT } from './effects.js';
+import { Particles, Tracks, DUST, MUD, FIRE, SPARK, SMOKE, WATER, SHEET, SILT, MIST } from './effects.js';
 import { Spectacle } from './spectacle.js';
 import { Intro, INTRO, COUNT } from './intro.js';
 import { Recorder, Replay, highlights } from './replay.js';
@@ -262,9 +262,9 @@ function spray(dt) {
       if (w.water > 0.04) { // opspattend water: vellen en druppels die opzij en naar achteren wegslaan, met een dunne nevel erachter. Van een modderige wagen komt het bruin af.
         const V = fleet.views[id], v = Math.min(1, s / 24), side = Math.sign(w.x) || (Math.random() < 0.5 ? 1 : -1), deep = Math.min(1, w.water * 5), n = dt * rate * deep * v, sz = 0.75 + 0.25 * c.spec.dust, kind = () => (Math.random() < V.silt * 0.85 ? SILT : SHEET);
         const jet = (out, up, back, size, life) => { const a = side * out; parts.add(kind(), w.px + c.x[0] * side * 0.12 + R() * 0.25, w.py + 0.10, w.pz + c.x[2] * side * 0.12 + R() * 0.25, c.v[0] * back + c.x[0] * a + R() * 1.6, up, c.v[2] * back + c.x[2] * a + R() * 1.6, life, size * 0.45 * sz, size * sz); };
-        if (Math.random() < n * 46) jet((2.2 + Math.random() * 3.6) * v, 2.0 + Math.random() * 3.6 * v, 0.62, 0.14 + Math.random() * 0.30, 0.55 + Math.random() * 0.35); if (Math.random() < n * 80) jet((1.5 + Math.random() * 5.5) * v, 2.5 + Math.random() * 5.5 * v, 0.5, 0.02 + Math.random() ** 2 * 0.07, 0.8);
+        if (Math.random() < n * 58) jet((2.2 + Math.random() * 3.6) * v, 2.0 + Math.random() * 3.6 * v, 0.62, 0.18 + Math.random() * 0.36, 0.55 + Math.random() * 0.35); if (Math.random() < n * 80) jet((1.5 + Math.random() * 5.5) * v, 2.5 + Math.random() * 5.5 * v, 0.5, 0.02 + Math.random() ** 2 * 0.07, 0.8);
         if (!(w.splashed > race.time - 0.5) && s > 5) for (let i = 0, m = 12 * rate * v; i < m; i++) jet((1 + Math.random() * 6) * v, 2.5 + Math.random() * 5 * v, 0.55 + Math.random() * 0.45, 0.16 + Math.random() * 0.42, 0.6 + Math.random() * 0.35); w.splashed = race.time; // de klap bij het inrijden
-        if (Math.random() < n * 22) { const a = side * (1.5 + Math.random() * 3) * v; parts.add(WATER, w.px, w.py + 0.2, w.pz, c.v[0] * 0.45 + c.x[0] * a + R() * 2, 1.6 + Math.random() * 3 * v, c.v[2] * 0.45 + c.x[2] * a + R() * 2, 0.55 + Math.random() * 0.35, 0.2, 0.9 + Math.random() * 0.8); } return;
+        if (Math.random() < n * 22) { const a = side * (1.5 + Math.random() * 3) * v; parts.add(MIST, w.px, w.py + 0.2, w.pz, c.v[0] * 0.45 + c.x[0] * a + R() * 2, 1.6 + Math.random() * 3 * v, c.v[2] * 0.45 + c.x[2] * a + R() * 2, 0.7 + Math.random() * 0.4, 0.3, 1.4 + Math.random() * 1.2); } return;
       }
       const k = Math.min(1, s / 26) + w.slip * 0.10; if (k < 0.12) return; const dry = 1 - smooth(0.2, 0.6, w.mud), soort = lerp(1.35, 0.3, smooth(0.2, 0.85, c.kind)); // los zand stuift, rots nauwelijks
       if (Math.random() < dt * rate * dry * soort * (world.track.land.dust ?? 1) * (wet() ? 0.05 : 1) * (1 - w.carry * 0.8) * (w.front ? 5 : 15) * Math.min(1.8, k)) { const z = 1.0 + Math.min(1, k) * 2.1; parts.add(DUST, w.px + R() * 0.4 - c.f[0] * 0.4, w.py + 0.18, w.pz + R() * 0.4 - c.f[2] * 0.4, c.v[0] * 0.34 + R() * 2.2 + Math.sign(w.x) * c.x[0] * 1.1, 0.6 + Math.random() * 1.9 * k, c.v[2] * 0.34 + R() * 2.2 + Math.sign(w.x) * c.x[2] * 1.1, 1.5 + Math.random() * 2.3, 0.4, z * c.spec.dust); }
