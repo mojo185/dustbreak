@@ -39,6 +39,8 @@ const boomSine = (len, f0, f1, t, dec) => { const o = buf(len); let ph = 0; for 
 // Per arbeidsslag een drukpuls de uitlaat in; de pijp en demper geven de klank. Elk type heeft zijn eigen ontsteking.
 // rpm = toerentallen waarop een lus is gemaakt; tussenliggende toeren ontstaan door afspeelsnelheid en overvloeien.
 export const ENGINES = {
+  // tweetakt-tweecilinder: schel, elke omwenteling een slag per cilinder
+  motor: { rpm: [2900, 5600, 9400], idle: 1700, red: 10400, tops: [11, 19.5, 29, 39, 63], fire: [0, 1, 2, 3], amp: [1, 0.62, 0.95, 0.66], bank: [0, 1, 0, 1], pipe: [0.0029, 0.0034], fb: 0.58, tau: 0.0010, body: [[260, 1.2, 5], [840, 1.6, 7], [2000, 1.8, 7], [3900, 1.4, 4]], lp: 8200, rasp: 0.6, clat: 0.14 },
   // boxer-viercilinder met ongelijke pijpen: rauw en hoog
   buggy: { rpm: [2300, 4400, 7300], idle: 1250, red: 8000, tops: [10.5, 18.5, 27.5, 38, 62], fire: [0, 1, 2, 3], amp: [1, 0.72, 0.92, 0.62], bank: [0, 1, 1, 0], pipe: [0.0043, 0.0054], fb: 0.5, tau: 0.0016, body: [[190, 1.1, 7], [620, 1.4, 6], [1500, 1.6, 7], [3100, 1.4, 4]], lp: 7200, rasp: 0.5, clat: 0.10 },
   // V8 met kruiskruk: links-rechts-rechts-links geeft de roffel
@@ -61,7 +63,7 @@ export function engineLoop(type, rpm, load, seed = 1) {
   }
   let dc = 0; for (const v of out) dc += v / n; for (let i = 0; i < n; i++) out[i] -= dc;
   filt(out, 'hp', 38, 0.7, { passes: 2 }); for (const [f, q, db] of E.body) filt(out, 'pk', f, q, { db: load ? db : db * 0.6, passes: 2 }); toRms(out, 0.3); drive(out, load ? 3.0 : 1.6, load ? 0.22 : 0.10);
-  filt(out, 'pk', type === 'kolos' ? 1500 : 2300, 0.6, { db: load ? 9 : 5, passes: 2 }); filt(out, 'pk', 900, 0.7, { db: load ? 4 : 2, passes: 2 }); // aanwezigheid, anders blijft er op een telefoonspeaker niets over
+  filt(out, 'pk', type === 'kolos' ? 1500 : type === 'motor' ? 2900 : 2300, 0.6, { db: load ? 9 : 5, passes: 2 }); filt(out, 'pk', 900, 0.7, { db: load ? 4 : 2, passes: 2 }); // aanwezigheid, anders blijft er op een telefoonspeaker niets over
   filt(clat, 'bp', type === 'kolos' ? 2300 : 4200, 0.9, { passes: 2 }); mix(out, toPeak(clat, 0.9), E.clat * (load ? 0.8 : 0.55));
   // inlaatruis hoort bij gas geven
   if (load) { const s = filt(noise(n, seed + 3), 'bp', type === 'kolos' ? 700 : 1100, 0.7, { passes: 2 }); for (let i = 0; i < n; i++) s[i] *= 0.6 + 0.4 * Math.sin((TAU * i * nc) / (per * 2)); mix(out, s, 0.16); }

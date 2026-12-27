@@ -4,7 +4,7 @@
 //  3. afstand:   kleine dingen verdwijnen eerder dan grote
 import * as THREE from 'three';
 import { N, CELL, HALF, worldHash } from './world.js';
-import { PVS_DATA, PVS_HASH, PVS_STEP } from './pvs.js';
+import { PVS, PVS_STEP } from './pvs.js';
 
 export const Q = 48, C = N / Q; // cellen per blok, blokken per zijde
 const chunkOf = (x, z) => { const i = Math.min(C - 1, Math.max(0, ((x + HALF) / (Q * CELL)) | 0)), j = Math.min(C - 1, Math.max(0, ((z + HALF) / (Q * CELL)) | 0)); return j * C + i; };
@@ -12,7 +12,7 @@ const chunkOf = (x, z) => { const i = Math.min(C - 1, Math.max(0, ((x + HALF) / 
 export class Culler {
   constructor(world) {
     this.world = world; this.row = -1; this.on = true; this.p = new Float32Array(24); this.fr = new THREE.Frustum(); this.m = new THREE.Matrix4(); this.x = this.y = this.z = 0; this.props = [];
-    if (worldHash(world) === PVS_HASH) { const s = atob(PVS_DATA); this.bits = Uint8Array.from(s, (c) => c.charCodeAt(0)); } else console.warn('Zichtbaarheidsdata hoort niet bij deze wereld. Draai tools/build-pvs.mjs.');
+    const V = PVS[world.id]; if (worldHash(world) === V?.hash) { const s = atob(V.data); this.bits = Uint8Array.from(s, (c) => c.charCodeAt(0)); } else console.warn('Zichtbaarheidsdata hoort niet bij deze wereld. Draai tools/build-pvs.mjs.');
     this.base = new Map(); let b = 0; for (const R of world.routes) { this.base.set(R, b); b += Math.ceil(R.n / PVS_STEP); }
   }
   update(camera, car) {
