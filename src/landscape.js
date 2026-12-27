@@ -77,7 +77,7 @@ function slabGeo(seed, fine) {
 
 export function buildLandscape(world, root, q) {
   const scene = new THREE.Group(); root.add(scene); // alles hierin staat stil
-  const terrain = new Terrain(world, scene, q.lod, q.lite), skin = new MudSkin(world, scene, q), culler = new Culler(world), fields = []; const d = new THREE.Object3D(), r = rng(4242);
+  const terrain = new Terrain(world, scene, q.lod, q.lite && !q.fine), skin = new MudSkin(world, scene, q), culler = new Culler(world), fields = []; const d = new THREE.Object3D(), r = rng(4242);
   // --- stenen ---
   const rm = rockMaterial(-0.6), vis = world.rocks.filter((k) => !k.hidden);
   for (let v = 0; v < 3; v++) {

@@ -2,7 +2,7 @@
 const CACHE = 'dustbreak';
 // Alles wat het spel nodig heeft. `node tools/apptest.mjs` (in npm test) meldt een vergeten bestand.
 const FILES = ['./', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',
-  ...['app', 'audio', 'audioworker', 'carmodels', 'crew', 'culling', 'cup', 'dents', 'driver', 'effects', 'foliage', 'input', 'intro', 'jungle', 'landscape', 'life', 'main', 'music', 'noise', 'post', 'pvs', 'race', 'shading', 'soil', 'spectacle', 'synth', 'tracks', 'vehicle', 'world'].map((n) => `src/${n}.js`),
+  ...['app', 'audio', 'audioworker', 'carmodels', 'crew', 'culling', 'cup', 'dents', 'driver', 'effects', 'film', 'foliage', 'input', 'intro', 'jungle', 'landscape', 'life', 'main', 'music', 'noise', 'post', 'pvs', 'race', 'shading', 'soil', 'spectacle', 'synth', 'tracks', 'vehicle', 'world'].map((n) => `src/${n}.js`),
   'vendor/BufferGeometryUtils.js', 'vendor/anton.woff2', 'vendor/three.core.js', 'vendor/three.module.js'];
 let offline = false; // wordt per keer laden bepaald, zodat oude en nieuwe bestanden niet door elkaar lopen
 

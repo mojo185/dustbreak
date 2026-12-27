@@ -25,7 +25,9 @@ const QUAL = {
   midden: { label: 'midden', mp: 0.55, msaa: 0, shadow: 1024, box: 28, parts: 1200, tex: 512, sky: 1536, lod: 0.8, view: 0.8, high: false, lite: true, rate: 0.75 },
   hoog: { label: 'hoog', mp: 2.1, msaa: 4, shadow: 2048, box: 42, parts: 2200, tex: 512, sky: 3072, lod: 1.5, view: 1.4, high: true, lite: false, rate: 1 },
 };
-const qName = QUAL[params.get('q')] ? params.get('q') : QUAL[store.get('q')] ? store.get('q') : mobile ? 'midden' : 'hoog', q = QUAL[qName];
+// film: scherper beeld, bewegingsonscherpte per wagen, diepteschaduw en zonlicht in het stof. Op een telefoon lichter dan op een computer.
+QUAL.film = { ...(mobile ? { ...QUAL.midden, mp: 1.3, shadow: 2048, lod: 1.2, fine: true } : QUAL.hoog), label: 'film', film: true };
+const qName = QUAL[params.get('q')] ? params.get('q') : QUAL[store.get('q')] ? store.get('q') : 'film', q = QUAL[qName];
 const tick = () => new Promise((r) => setTimeout(r, 0)), prog = (p, m) => { $('bar').style.width = p * 100 + '%'; if (m) $('loadmsg').textContent = m; };
 
 let renderer, scene, camera, post, world, race, fleet, parts, tracks, land, show, sun, sound = new Sound(), input = new Input();
@@ -100,7 +102,7 @@ function menuUi() {
 }
 function ui() {
   menuUi();
-  $('qual').textContent = `Beeldkwaliteit: ${q.label}`; $('qual').onclick = () => { const n = Object.keys(QUAL); store.set('q', n[(n.indexOf(qName) + 1) % 3]); location.reload(); };
+  $('qual').textContent = `Beeldkwaliteit: ${q.label}`; $('qual').onclick = () => { const n = Object.keys(QUAL); store.set('q', n[(n.indexOf(qName) + 1) % n.length]); location.reload(); };
   installButton($('inst'), (t) => { $('desc').textContent = t; });
   $('fpsb').onclick = showFps; if (store.get('fps')) showFps();
   // focus loslaten en toetsen wissen, anders drukt de spatiebalk (handrem) of Enter dezelfde knop nog eens in
@@ -228,7 +230,7 @@ function frame(dt) {
   const f = state === 'menu' ? 0 : 18, tx = film ? film.t[0] : p.p[0] + p.f[0] * f, tz = film ? film.t[2] : p.p[2] + p.f[2] * f; aimSun(tx, film ? film.t[1] - 0.6 : p.p[1], tz);
   renderer.info.reset(); const s = Math.abs(p.speed); flushSoil(renderer, world.soil, camera.position.x, camera.position.z, q.high ? 24 : 10);
   // het oog went aan licht en donker: in de schaduw van de wanden gaat de belichting langzaam omhoog
-  { const lx = camera.position.x + p.f[0] * 12, lz = camera.position.z + p.f[2] * 12, want = lerp(1.95, 0.78, (world.sunAt(lx, lz) + world.sunAt(p.p[0], p.p[2])) / 2) * world.track.look.expo; expo += (want - expo) * (state === 'menu' || film?.cut ? 1 : 1 - Math.exp(-dt * 1.6)); } post.render(scene, camera, sunDir, { time: (U.uTime.value * 7) % 10, blur: post.fx === 1 && (state === 'race' || state === 'done') ? smooth(16, 60, s) * 0.10 + (p.boosting ? 0.07 : 0) : 0, mud: state === 'race' ? lensMud : 0, flash, sat, expo, boost: p.boosting ? 1 : 0 });
+  { const lx = camera.position.x + p.f[0] * 12, lz = camera.position.z + p.f[2] * 12, want = lerp(1.95, 0.78, (world.sunAt(lx, lz) + world.sunAt(p.p[0], p.p[2])) / 2) * world.track.look.expo; post.film?.track(camera, race.cars, dt, !!film?.cut); expo += (want - expo) * (state === 'menu' || film?.cut ? 1 : 1 - Math.exp(-dt * 1.6)); } post.render(scene, camera, sunDir, { time: (U.uTime.value * 7) % 10, blur: !post.film?.on.blur && post.fx === 1 && (state === 'race' || state === 'done') ? smooth(16, 60, s) * 0.10 + (p.boosting ? 0.07 : 0) : 0, mud: state === 'race' ? lensMud : 0, flash, sat, expo, boost: p.boosting ? 1 : 0 });
 }
 let last = 0, slowN = 0, fpsT = 0, fpsN = 0, smooth_ = 1 / 60;
 function loop(t) {
