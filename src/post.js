@@ -1,4 +1,4 @@
-// Filmische nabewerking: HDR, gloed, zonnestralen, bewegingsonscherpte, kleurbewerking, modder op de lens.
+// Filmische nabewerking: HDR, gloed, zonnestralen, bewegingsonscherpte, kleurbewerking, modder en water op de lens.
 import * as THREE from 'three';
 import { U } from './shading.js';
 import { Film, FILM_PARS, filmMain } from './film.js';
@@ -22,23 +22,25 @@ export class Post {
     this.mir = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.keep = M(`uniform sampler2D t,tD; uniform highp sampler2D tZ; void main(){ vec4 d=texture2D(tD,v); gl_FragColor=vec4(min(texture2D(t,v).rgb,vec3(12.0))*(1.0-d.a)+d.rgb, 0.6000225/(4000.15-(texture2D(tZ,v).r*2.0-1.0)*3999.85)*2000.0); }`, { t: this.main.texture, tD: this.soft.texture, tZ: this.main.depthTexture });
     const RI = q.lite ? 10 : 22, RT = RI + '.0', BI = q.lite ? 4 : 8, FX = q.msaa ? 0 : 1;
     this.rays = M(`uniform sampler2D t; uniform vec2 sun; uniform float amt,seed; void main(){ vec2 d=(sun-v)/${RT}*0.92; vec2 p=v+d*fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); float w=1.0; vec3 c=vec3(0.0); for(int i=0;i<${RI};i++){ vec3 s=texture2D(t,p).rgb; /* vuur geeft geen zonnestralen */ c+=min(s,vec3(3.2))*w*smoothstep(0.10,0.22,s.b/max(s.r,1e-3)); w*=0.94; p+=d; } gl_FragColor=vec4(c*amt/${RT},1.0); }`, { t: null, sun: new THREE.Vector2(), amt: 0, seed: 0 });
-    this.out = M(/* glsl */ `uniform sampler2D t,tB,tR,tN,tD; uniform vec2 res,ctr; uniform float expo,time,blur,mud,flash,sat,boost,storm; uniform vec3 smear; uniform vec2 src; uniform float sharp; ${FILM ? FILM_PARS : ''}
+    this.out = M(/* glsl */ `uniform sampler2D t,tB,tR,tL,tD; uniform vec2 res,ctr; uniform float expo,time,blur,lens,flash,sat,boost,storm; uniform vec3 smear,uAmb; uniform vec2 src,lpx; uniform float sharp; ${FILM ? FILM_PARS : ''}
       vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
       float lu(vec3 c){ c=min(c,vec3(4.0)); float l=dot(c,vec3(0.3,0.6,0.1)); return l/(1.0+l); }
       // randverzachting in de nabewerking (naar FXAA), in plaats van dure MSAA. Is het 3D-beeld kleiner dan het scherm (sharp > 0), dan worden vlakken met dezelfde metingen meteen verscherpt
       vec3 soft(vec2 p){ vec2 px=1.0/src; vec3 m=texture2D(t,p).rgb, A=texture2D(t,p+vec2(-0.5,-0.5)*px).rgb, B=texture2D(t,p+vec2(0.5,-0.5)*px).rgb, C=texture2D(t,p+vec2(-0.5,0.5)*px).rgb, D=texture2D(t,p+vec2(0.5,0.5)*px).rgb; float a=lu(A), b=lu(B), c=lu(C), d=lu(D), k=lu(m); float lo=min(k,min(min(a,b),min(c,d))), hi=max(k,max(max(a,b),max(c,d))); if(hi-lo<max(0.03,hi*0.12)) return sharp>0.0 ? clamp(m+(m-0.25*(A+B+C+D))*sharp, m*0.7, m*1.4) : m; vec2 g=vec2(-((a+b)-(c+d)),(a+c)-(b+d)); g=clamp(g/(min(abs(g.x),abs(g.y))+0.03),-5.0,5.0)*px; return 0.5*(min(texture2D(t,p-g*0.167).rgb,vec3(20.0))+min(texture2D(t,p+g*0.167).rgb,vec3(20.0))); }
       float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233))+time)*43758.5453); }
       void main(){ vec2 uv=v; vec2 as=vec2(res.x/res.y,1.0);
-        vec4 md=vec4(0.0); if(mud>0.01){ vec2 q=uv*as*0.62; vec4 a=texture2D(tN,q*0.55+floor(mud*0.0)); float cell=texture2D(tN,q*0.23+0.31).b; float dr=smoothstep(1.02-mud*0.55,1.10-mud*0.55,a.b*0.62+cell*0.62); md=vec4(a.rg-0.5,dr,a.b); uv+=md.xy*dr*0.10; }
+        // spatten op de lens: water breekt het beeld ondersteboven, modder dekt af en vangt licht op de bovenrand
+        float mo=0.0, wa=0.0, gl=0.0, th=0.0; if(lens>0.5){ vec4 L=texture2D(tL,v); if(L.r+L.g>0.02){ vec2 e=lpx*1.2; vec2 X=texture2D(tL,v+vec2(e.x,0.0)).rg-texture2D(tL,v-vec2(e.x,0.0)).rg, Y=texture2D(tL,v+vec2(0.0,e.y)).rg-texture2D(tL,v-vec2(0.0,e.y)).rg; vec2 g=vec2(X.g,Y.g), gm=vec2(X.r,Y.r);
+          mo=smoothstep(0.06,0.52,L.r); wa=smoothstep(0.06,0.34,L.g)*(1.0-mo); th=min(L.r,1.0); gl=mo>wa?clamp(-gm.y*1.5+gm.x*0.6,-0.4,0.7):-g.y; vec2 o=g*0.34*wa; uv=clamp(uv+o*min(1.0,0.17/max(length(o),1e-4)),0.002,0.998); } }
         vec2 d=(uv-ctr); float rr=length(d*as); float bl=blur*smoothstep(0.22,1.0,rr); vec3 c=vec3(0.0); float j=h(gl_FragCoord.xy*0.7); vec2 ca=d*0.0022*(1.0+boost*2.5)*rr;
         if(bl>0.002){ for(int i=0;i<${BI};i++){ float k=(float(i)+j)/${BI}.0; vec2 p=uv-d*bl*k; c+=min(vec3(texture2D(t,p-ca).r,texture2D(t,p).g,texture2D(t,p+ca).b),vec3(9.0)); } c/=${BI}.0; } else c=${FX ? 'soft(uv)' : 'sharp>0.0 ? soft(uv) : vec3(texture2D(t,uv-ca).r,texture2D(t,uv).g,texture2D(t,uv+ca).b)'};
         ${FILM ? filmMain(q.lite ? 6 : 10) : ''}
         { vec4 dst=texture2D(tD,uv); c=min(c,vec3(40.0))*(1.0-dst.a)+dst.rgb; } { vec2 e=1.5/vec2(textureSize(tR,0)), f=vec2(e.x,-e.y); c+=texture2D(tB,uv).rgb*0.085+(texture2D(tR,uv+e).rgb+texture2D(tR,uv-e).rgb+texture2D(tR,uv+f).rgb+texture2D(tR,uv-f).rgb)*0.25; } /* stralen gladgestreken, anders korrelig */
-        c=mix(c,smear*(0.6+md.w)+texture2D(tB,uv).rgb*0.05,md.z*0.88);
+        if(mo+wa>0.0){ vec3 G=texture2D(tB,v).rgb; c*=1.0-wa*0.30*smoothstep(0.02,0.30,gl); c+=wa*smoothstep(0.10,0.42,-gl)*(uAmb*0.10+G*0.10); c=mix(c,smear*uAmb*(1.15+0.30*th+0.6*gl)+c*(1.0-th)*0.22+G*0.08,mo*0.93); }
         c*=expo*mix(vec3(1.0),vec3(1.16,0.97,0.74),storm); c*=1.0-0.36*smoothstep(0.45,1.25,length((v-0.5)*vec2(1.25,1.1))*1.5); c+=flash*vec3(1.0,0.7,0.4);
         c=aces(c); float l=dot(c,vec3(0.2126,0.7152,0.0722)); c=mix(vec3(l),c,sat);
         c=mix(c,c*vec3(0.93,0.99,1.06)+vec3(0.006,0.005,0.007),(1.0-smoothstep(0.0,0.45,l))*0.75); c=mix(c,c*vec3(1.05,1.0,0.91),smoothstep(0.4,0.95,l)); c=mix(c,c*c*(3.0-2.0*c),0.28);
-        c=mix(c*12.92,1.055*pow(max(c,vec3(0.0)),vec3(1.0/2.4))-0.055,step(0.0031308,c)); c+=(h(gl_FragCoord.xy)-0.5)*0.028; gl_FragColor=vec4(c,1.0); }`, { t: null, tB: null, tR: null, tN: null, tD: this.soft.texture, expo: 0.8, res: new THREE.Vector2(), ctr: new THREE.Vector2(0.5, 0.45), time: 0, blur: 0, mud: 0, flash: 0, sat: 1, boost: 0, storm: 0, smear: new THREE.Color(0.075, 0.042, 0.026), src: new THREE.Vector2(), sharp: 0, ...(FILM && { tA: this.film.aux.texture, tV: this.film.vol.texture, film: new THREE.Vector3() }) });
+        c=mix(c*12.92,1.055*pow(max(c,vec3(0.0)),vec3(1.0/2.4))-0.055,step(0.0031308,c)); c+=(h(gl_FragCoord.xy)-0.5)*0.028; gl_FragColor=vec4(c,1.0); }`, { t: null, tB: null, tR: null, tL: null, tD: this.soft.texture, expo: 0.8, res: new THREE.Vector2(), ctr: new THREE.Vector2(0.5, 0.45), time: 0, blur: 0, lens: 0, lpx: new THREE.Vector2(), uAmb: U.uAmb.value, flash: 0, sat: 1, boost: 0, storm: 0, smear: new THREE.Color(0.075, 0.042, 0.026), src: new THREE.Vector2(), sharp: 0, ...(FILM && { tA: this.film.aux.texture, tV: this.film.vol.texture, film: new THREE.Vector3() }) });
   }
   look({ lens = [0.075, 0.042, 0.026] }) { this.out.uniforms.smear.value.setRGB(...lens); } // kleur van de spetters op de lens
   // w en h = maat van het canvas, k = deel daarvan waarop het 3D-beeld wordt gerekend; de laatste pas schaalt op
