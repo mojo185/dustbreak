@@ -55,3 +55,8 @@ body.cine #hud::before,body.cine #hud::after{transform:none}body.cine #hud>:not(
 #menu{overflow-y:auto}
 @media(max-height:430px){#menu{padding:12px 18px 8px;gap:4px;justify-content:flex-start}#menu h1{font-size:42px;margin-bottom:6px}.pick{max-width:min(600px,72vw)}.cars button{min-height:44px;padding:6px 10px 5px}.cars button b{font-size:19px}.cars button span{font-size:12px}.go{gap:4px 16px}#menu .big{font-size:22px;padding:10px 24px;min-height:44px}#menu .vol label{min-height:40px}}
 @media(max-width:600px){.cars.where{flex-wrap:wrap}.cars button{padding:8px 7px}.cars button b{font-size:16px}.cars button span{font-size:12px}#where button b{font-size:18px}}
+
+#title{position:fixed;inset:0;z-index:3;pointer-events:none;text-shadow:0 2px 14px #000a}#title h2,#title p{position:absolute;left:clamp(20px,6vw,90px);opacity:0;transition:opacity .5s}#title.on h2,#title.on p{opacity:1}
+#title h2{bottom:calc(11vh + 52px);font:400 clamp(44px,14vmin,128px)/.95 var(--disp);text-transform:uppercase;transform:skewX(-8deg)}#title p{bottom:calc(11vh + 20px);font-size:clamp(16px,3.6vmin,24px)}
+#skip{position:absolute;right:20px;bottom:calc(5.5vh - .7em);font-size:14px;opacity:.75}body.intro .tools{visibility:hidden}
+body:not(.race) #title{visibility:hidden}

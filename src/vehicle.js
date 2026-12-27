@@ -3,7 +3,7 @@
 import { clamp, lerp, smooth } from './noise.js';
 
 export const G = 13.5;
-const LEAN = 0.12; // vanaf deze dwarshelling bij het loskomen slaat de auto om zijn as
+const LEAN = 0.19; // vanaf deze dwarshelling bij het loskomen slaat de auto om zijn as; de auto zelf moet dan ook echt scheef hangen
 export const SPECS = {
   // bike: twee wielen in beeld; de vier rekenwielen staan paarsgewijs vlak naast elkaar, zodat hij stabiel rijdt
   motor: { name: 'Horzel', kind: 'Motor', bike: true, desc: 'Razendsnel weg en past overal tussendoor. Eén flinke klap en je ligt eraf.', mass: 400, hw: 0.4, hf: 0.86, hr: 0.80, R: 0.42, Rf: 0.43, L: 0.52, sag: 0.17, tread: 0.09, acc: 15.0, power: 300, vmax: 49, grip: 1.12, steer: 0.52, box: [0.38, 0.62, 1.12], cy: 0.32, mudDrag: 1.9, stats: [5, 5, 0] },
@@ -63,7 +63,7 @@ export class Car {
   }
   wreck(why) { if (this.wrecked || this.ghost > 0) return; this.wrecked = 0.0001; this.why = why; this.boosting = false;
     // de klap: omhoog en in een rol om de lengteas, harder naarmate hij sneller ging
-    const { v, w, x, f, p } = this, sp = Math.min(50, Math.hypot(v[0], v[2])), roof = why === 'dak' || why === 'val', h = Math.abs(Math.sin(p[0] * 12.9 + p[2] * 78.2)), was = w[0] * f[0] + w[1] * f[1] + w[2] * f[2], a = (Math.abs(was) > 1 ? Math.sign(was) : h > 0.5 ? 1 : -1) * (roof ? 2.5 : 4 + sp * 0.12), b = (h - 0.35) * (roof ? 2 : 2 + sp * 0.13);
+    const { v, w, x, f, p } = this, sp = Math.min(50, Math.hypot(v[0], v[2])), roof = why === 'dak' || why === 'val' || why === 'geplet', h = Math.abs(Math.sin(p[0] * 12.9 + p[2] * 78.2)), was = w[0] * f[0] + w[1] * f[1] + w[2] * f[2], a = (Math.abs(was) > 1 ? Math.sign(was) : h > 0.5 ? 1 : -1) * (roof ? 2.5 : 4 + sp * 0.12), b = (h - 0.35) * (roof ? 2 : 2 + sp * 0.13);
     v[1] = Math.max(v[1], 0) + (roof ? 2.5 : 4 + sp * 0.09); for (let k = 0; k < 3; k++) w[k] += f[k] * a + x[k] * b;
     this.events.push({ t: 'wreck', why });
   }
@@ -159,7 +159,7 @@ export class Car {
       // in de lucht zacht richting het terrein draaien, met een beetje invloed van gas en rem
       world.normal(p[0] + v[0] * 0.35, p[2] + v[2] * 0.35, n3); const rr = w[0] * f[0] + w[1] * f[1] + w[2] * f[2]; this.roll += rr * dt; const ar = Math.abs(this.roll);
       // Een scheve afzet gooit de auto in een rol: alleen het terrein bepaalt dat, niet de knoppen. Hoe langer de sprong, hoe rustiger hij draait.
-      if (this.air <= dt * 1.5) { const T = (v[1] + Math.sqrt(Math.max(0, v[1] * v[1] + 2 * G * 0.8))) / G, s0 = this.lean; this.fling = !loose && spd > 18 && T > 0.7 && Math.abs(s0) > LEAN ? Math.sign(s0) * clamp(6.4 / T, 4, 8.5) : 0; }
+      if (this.air <= dt * 1.5) { const T = (v[1] + Math.sqrt(Math.max(0, v[1] * v[1] + 2 * G * 0.8))) / G, s0 = this.lean; this.fling = !loose && spd > 18 && T > 0.7 && Math.abs(s0) > LEAN && x[1] * Math.sign(s0) > LEAN * 0.8 ? Math.sign(s0) * clamp(6.4 / T, 4, 8.5) : 0; }
       const spin = this.fling && ar < 5.4; if (spin) { const k = clamp(this.fling - rr, -1, 1) * 26 * dt; w[0] += f[0] * k; w[1] += f[1] * k; w[2] += f[2] * k; }
       const g = (spin || loose ? 0 : ar > 2.5 ? 9 : 2.4) * dt; if (!spin && ar > 2.5 && u[1] > 0.5) { const k = rr * Math.min(1, dt * 7); w[0] -= f[0] * k; w[1] -= f[1] * k; w[2] -= f[2] * k; }
       w[0] += (u[1] * n3[2] - u[2] * n3[1]) * g; w[1] += (u[2] * n3[0] - u[0] * n3[2]) * g * 0.2; w[2] += (u[0] * n3[1] - u[1] * n3[0]) * g;
@@ -224,6 +224,7 @@ export class Car {
 export function collideCars(a, b) {
   if (a.ghost > 0 || b.ghost > 0) return;
   const dx = a.p[0] - b.p[0], dy = a.p[1] - b.p[1], dz = a.p[2] - b.p[2]; if (dx * dx + dy * dy + dz * dz > 60) return;
+  const fall = [a.v[1], b.v[1]];
   for (const i of [-1, 1]) for (const j of [-1, 1]) {
     const la = i * a.spec.box[2] * 0.5, lb = j * b.spec.box[2] * 0.5, ra = a.spec.box[0] * 1.12, rb = b.spec.box[0] * 1.12;
     const ax = a.f[0] * la, ay = a.f[1] * la, az = a.f[2] * la, bx = b.f[0] * lb, by = b.f[1] * lb, bz = b.f[2] * lb;
@@ -234,9 +235,12 @@ export function collideCars(a, b) {
     const vn = (a.v[0] - b.v[0]) * nx + (a.v[1] - b.v[1]) * ny + (a.v[2] - b.v[2]) * nz; if (vn >= 0) continue;
     const J = (-1.3 * vn) / (a.invMass(ax, ay, az, nx, ny, nz) + b.invMass(bx, by, bz, nx, ny, nz));
     a.impulse(ax, ay, az, nx * J, ny * J, nz * J); b.impulse(bx, by, bz, -nx * J, -ny * J, -nz * J);
+    // Van boven op een ander geland: de onderste is meteen total loss, de bovenste komt er heel vanaf.
+    const top = ny > 0.55 ? a : ny < -0.55 ? b : null, low = top === a ? b : a, stomp = top && !top.wrecked && vn < -1.8 && (top.p[1] - low.p[1]) > low.spec.box[1] && fall[top === a ? 0 : 1] < -1;
     const mx = b.p[0] + bx + nx * rb, my = b.p[1] + by + ny * rb, mz = b.p[2] + bz + nz * rb;
     for (const [c, o] of [[a, b], [b, a]]) {
       const dv = J / c.spec.mass; if (-vn > 1.5) { c.hit = Math.max(c.hit, Math.min(1, dv / 9)); c.events.push({ t: 'hit', a: -vn, x: mx, y: my, z: mz, by: o }); }
+      if (stomp) { if (c === low && !c.wrecked) { c.wreck('geplet'); c.by = o; } continue; }
       if (dv > 3.1 && !c.wrecked && c.ghost <= 0) { // klap in de zij: de geraakte auto kan omrollen
         const side = (c === a ? 1 : -1) * (nx * c.x[0] + ny * c.x[1] + nz * c.x[2]); if (Math.abs(side) > 0.55) { c.topple(dv * 0.13); const k = -side * Math.min(5, dv * 0.55); for (let i = 0; i < 3; i++) c.w[i] += c.f[i] * k; c.v[1] += Math.min(3, dv * 0.35); }
       }

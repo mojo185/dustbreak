@@ -20,8 +20,13 @@ const check = (name, ok) => { if (!ok) bad++; console.log(name, ok ? 'ok' : 'FOU
 { const c = put('pickup', 5, 0); c.q = [0, 0, 1, 0]; c.p[1] += 1; for (let i = 0; i < 240 && !c.wrecked; i++) c.step(1 / 120); check('op zijn dak is total loss', c.why === 'dak'); }
 { // barrelroll: alleen door een scheve afzet, nooit door remmen en sturen
   const hop = (lat, steer, brake, type = 'pickup') => { const j = w.jumps.find((q) => q.side), R = j.R, k = R.at(j.i - Math.round(24 / R.step)), s = lat * R.w[j.i] * j.side, c = new Car(type, w); let n = 0, m = 0, flew = 0; c.place(R.x[k] - R.tz[k] * s, R.z[k] + R.tx[k] * s, R.tx[k], R.tz[k]); c.v = [R.tx[k] * 32, 0, R.tz[k] * 32]; for (let t = 0; t < 420 && !c.wrecked; t++) { const up = c.air > 0.1; c.input.gas = up && brake ? 0 : 0.6; c.input.brake = up ? brake : 0; c.input.steer = up ? steer : 0; c.step(1 / 120); if (!flew && c.air > 0.4) flew = 1; else if (flew === 1 && !c.air) flew = 2; if (flew < 2) m = Math.max(m, Math.abs(c.roll)); /* alleen de sprong zelf, niet wat er na de landing gebeurt */ for (const e of c.events) if (e.t === 'roll') n++; c.events.length = 0; } return [n, m]; };
-  check('scheve schans laat de auto rollen', hop(0.7, 0, 0)[0] > 0); check('remmen en sturen in de lucht rolt niet', [-1, 1].every((s) => hop(0, s, 1)[1] < 1.2));
+  check('scheve schans laat de auto rollen', hop(0.8, 0, 0)[0] > 0); check('zonder schouder onder de wielen geen rol', [-0.4, -0.2, 0, 0.2, 0.4].every((l) => ['buggy', 'pickup', 'kolos', 'motor'].every((t) => hop(l, 0, 0, t)[1] < 1.2))); check('remmen en sturen in de lucht rolt niet', [-1, 1].every((s) => hop(0, s, 1)[1] < 1.2));
   check('ook een motor rolt niet door remmen en sturen', [-1, 0, 1].every((s) => hop(0, s, 1, 'motor')[1] < 1.2 && hop(0, s, 0, 'motor')[1] < 1.2));
+}
+{ // op een ander landen: de onderste is total loss, de bovenste rijdt door
+  const drop = (up, low, side = 0, dy = 3.6) => { const b = put(low, 5, 20), a = put(up, 5, 20); a.p[0] += w.main.tz[5] * side; a.p[2] -= w.main.tx[5] * side; a.p[1] += dy; for (let i = 0; i < 100; i++) { a.step(1 / 120); b.step(1 / 120); collideCars(a, b); } return [a.why && a.wrecked ? a.why : '', b.wrecked ? b.why : '']; };
+  for (const [u, l] of [['pickup', 'pickup'], ['buggy', 'kolos'], ['kolos', 'buggy'], ['motor', 'pickup']]) { const r = drop(u, l); check(`${u} landt op ${l}`, r[0] === '' && r[1] === 'geplet'); }
+  check('naast elkaar rijden plet niemand', drop('pickup', 'pickup', 2.1, 0).join('') === '');
 }
 { // water koelt sneller dan modder of lucht
   const f = w.fords[0], cool = (i) => { const c = put('pickup', i, 0); c.heat = 0.9; for (let t = 0; t < 60; t++) c.step(1 / 120); return 0.9 - c.heat; }; check('water koelt de boost', cool(f.i) > 3 * cool(5)); }
