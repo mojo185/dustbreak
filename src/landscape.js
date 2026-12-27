@@ -7,6 +7,7 @@ import { TILE, CELLS } from './soil.js';
 import { terrainMaterial, mudMaterial, rockMaterial, propMaterial, waterMaterial } from './shading.js';
 import { Q, C, Culler, Field } from './culling.js';
 import { buildJungle } from './foliage.js';
+import { buildWinter, iceMaterial } from './winter.js';
 
 export class Terrain {
   constructor(world, scene, scale, lite) {
@@ -99,11 +100,11 @@ export function buildLandscape(world, root, q) {
     for (let i = 0; i <= seg; i++) { const t = i / seg, [cx, cy] = c(t), [ax, ay] = c(Math.max(0, t - 0.01)), [bx, by] = c(Math.min(1, t + 0.01)); let tx = bx - ax, ty = by - ay; const l = Math.hypot(tx, ty); tx /= l; ty /= l; const rad = 3.1 + 3.4 * Math.pow(Math.abs(t - 0.5) * 2, 2.2);
       for (let j = 0; j <= ring; j++) { const a = (j / ring) * Math.PI * 2, n = 0.68 + 0.75 * fbm(Math.cos(a) * 1.3 + t * 9, Math.sin(a) * 1.3 + 4 + t * 3, 4), sq = 1 / Math.pow(Math.pow(Math.abs(Math.cos(a)), 3.2) + Math.pow(Math.abs(Math.sin(a)), 3.2), 1 / 3.2), ox = Math.cos(a) * rad * n * sq, oz = Math.sin(a) * rad * 0.95 * n * sq, lx = cx - ty * ox, ly = cy + tx * ox - 3, up = Math.floor(ly / 1.6) * 0.0; P.push(A.x - A.tz * lx + A.tx * oz, A.y + ly + up, A.z + A.tx * lx + A.tz * oz); } }
     for (let i = 0; i < seg; i++) for (let j = 0; j < ring; j++) { const a = i * (ring + 1) + j, b = a + ring + 1; I.push(a, b, a + 1, b, b + 1, a + 1); }
-    let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g = mergeVertices(g, 1e-3); g.computeVertexNormals(); const mt = rockMaterial(-0.35); const m = new THREE.Mesh(g, mt); m.receiveShadow = true; scene.add(m); culler.prop(m, 700); }
+    let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g = mergeVertices(g, 1e-3); g.computeVertexNormals(); const mt = world.track.look.snow ? iceMaterial('ijsboog') : rockMaterial(-0.35); const m = new THREE.Mesh(g, mt); m.receiveShadow = true; scene.add(m); culler.prop(m, 700); }
   // --- verre mesa's en vlakte ---
   { const gs = []; for (let k = 0; k < 26; k++) {
-      const a = (k / 26) * Math.PI * 2 + r() * 0.2, R = 680 + r() * 900, rad = 45 + r() * r() * 190, h = 60 + r() * 120, seg = 72, rows = [[1.75, 0], [1.45, 0.13], [1.16, 0.33], [1.03, 0.40], [1.0, 0.62], [0.95, 0.66], [0.92, 0.95], [0.88, 1.0], [0.3, 1.02], [0, 1.02]], P = [], I = [], cx = Math.cos(a) * R, cz = Math.sin(a) * R, el = 0.5 + r() * 0.8;
-      rows.forEach(([rr, y], j) => { for (let i = 0; i <= seg; i++) { const b = (i / seg) * Math.PI * 2, n = 0.55 + 0.85 * fbm(Math.cos(b) * 2.2 + k * 7, Math.sin(b) * 2.2 + 30, 5) + (j > 2 && j < 8 ? 0.10 * (vnoise(i * 0.9 + k * 3, 1) - 0.5) : 0); P.push(cx + Math.cos(b) * rad * rr * n, 2 + y * h, cz + Math.sin(b) * rad * rr * n * el); } });
+      const a = (k / 26) * Math.PI * 2 + r() * 0.2, R = 680 + r() * 900, rad = 45 + r() * r() * 190, h = (60 + r() * 120) * (world.track.look.snow ? 1.5 + rad / 160 : 1), seg = 72, alp = !!world.track.look.snow, rows = alp ? [[2.3, 0], [1.9, 0.12], [1.55, 0.25], [1.25, 0.37], [0.98, 0.50], [0.72, 0.64], [0.48, 0.79], [0.26, 0.93], [0.10, 1.02], [0, 1.05]] : [[1.75, 0], [1.45, 0.13], [1.16, 0.33], [1.03, 0.40], [1.0, 0.62], [0.95, 0.66], [0.92, 0.95], [0.88, 1.0], [0.3, 1.02], [0, 1.02]], P = [], I = [], far = world.track.look.snow ? Math.max(R, 700 + rad * 2.5) : R, cx = Math.cos(a) * far, cz = Math.sin(a) * far, el = 0.5 + r() * 0.8;
+      rows.forEach(([rr, y], j) => { for (let i = 0; i <= seg; i++) { const b = (i / seg) * Math.PI * 2, n = 0.55 + 0.85 * fbm(Math.cos(b) * 2.2 + k * 7, Math.sin(b) * 2.2 + 30, 5) + (alp ? 0.34 * (1 - Math.abs(2 * vnoise(Math.cos(b) * 5 + k * 5, Math.sin(b) * 5 + j * 0.35 + 9) - 1)) - 0.17 : j > 2 && j < 8 ? 0.10 * (vnoise(i * 0.9 + k * 3, 1) - 0.5) : 0); P.push(cx + Math.cos(b) * rad * rr * n, 2 + y * h, cz + Math.sin(b) * rad * rr * n * el); } });
       for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < seg; i++) { const o = j * (seg + 1) + i, p = o + seg + 1; I.push(o, p, o + 1, o + 1, p, p + 1); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); gs.push(g); }
     const pl = new THREE.RingGeometry(500, 5000, 64, 6).rotateX(-Math.PI / 2).translate(0, 3.2, 0); pl.deleteAttribute('uv'); gs.push(pl);
@@ -120,11 +121,11 @@ export function buildLandscape(world, root, q) {
       fields.push(new Field(scene, l, { geo: mk(s), mat, max: () => 135 * q.view })); } }
   // --- water in de doorwaadbare plassen ---
   const wm = waterMaterial(); for (const f of world.fords) { const g = new THREE.PlaneGeometry(f.w * 2, f.l * 2, 1, 1).rotateX(-Math.PI / 2), m = new THREE.Mesh(g, wm); m.position.set(f.x, f.y, f.z); m.rotation.y = Math.atan2(f.tx, f.tz); m.renderOrder = 3; scene.add(m); culler.prop(m, 420); }
-  buildProps(world, scene, r, culler); if (world.trees.length) fields.push(...buildJungle(world, scene, q, culler));
+  buildProps(world, scene, r, culler); if (world.trees.length) fields.push(...(world.track.land.wood === 'spar' ? buildWinter : buildJungle)(world, scene, q, culler));
   scene.updateMatrixWorld(true); scene.traverse((o) => { o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; });
   const drop = (k) => scene.traverse((o) => { if (k === 'geometry') { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); } else if (o.material) { o.material.map?.dispose(); o.material.dispose(); } });
   // opruimen in twee stappen: vormen eerst, materialen pas als de volgende baan er staat, dan hoeven de shaders niet opnieuw vertaald te worden
-  const view = q.view; return { culler, skin, detail(q) { terrain.detail(q.lod, !q.fine); culler.reach = q.view / view; }, clear() { scene.removeFromParent(); for (const c of terrain.chunks) for (const g of c.lods) g.dispose(); drop('geometry'); }, dispose() { drop('material'); terrain.near.dispose(); terrain.far.dispose(); skin.lods[0].m.material.dispose(); }, update(camera, car) { culler.update(camera, car); terrain.update(culler); skin.update(culler); for (const f of fields) f.update(culler); } };
+  const view = q.view; return { culler, skin, detail(q) { terrain.detail(q.lod, !q.fine); culler.reach = q.view / view; for (const f of fields) f.amount?.(q.flakes); }, clear() { scene.removeFromParent(); for (const c of terrain.chunks) for (const g of c.lods) g.dispose(); drop('geometry'); }, dispose() { drop('material'); terrain.near.dispose(); terrain.far.dispose(); skin.lods[0].m.material.dispose(); }, update(camera, car) { culler.update(camera, car); terrain.update(culler); skin.update(culler); for (const f of fields) f.update(culler); } };
 }
 
 function buildProps(world, scene, r, culler) {

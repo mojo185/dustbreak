@@ -16,6 +16,7 @@ export const OPTIONS = [
   { key: 'coat', name: 'Glanzende lak', later: true, pick: [['Uit', { coat: false }], ['Aan', { coat: true }]] },
   { group: 'Wereld' },
   { key: 'dust', name: 'Stof, rook en modder', pick: [['Minimaal', { rate: 0.2, parts: 400 }], ['Weinig', { rate: 0.5, parts: 650 }], ['Gewoon', { rate: 0.75, parts: 1200 }], ['Veel', { rate: 1, parts: 2200 }]] },
+  { key: 'flakes', name: 'Sneeuwvlokken', pick: [['Uit', { flakes: 0 }], ['Weinig', { flakes: 260 }], ['Gewoon', { flakes: 520 }], ['Veel', { flakes: 1400 }]] },
   { key: 'lod', name: 'Terrein', pick: [['Grof', { lod: 0.5, fine: false }], ['Gewoon', { lod: 0.8, fine: false }], ['Fijn', { lod: 1.2, fine: true }], ['Heel fijn', { lod: 1.5, fine: true }]] },
   { key: 'view', name: 'Zicht op stenen en planten', pick: [['Dichtbij', { view: 0.6 }], ['Gewoon', { view: 0.8 }], ['Ver', { view: 1.4 }]] },
   { key: 'storm', name: 'Zandstorm', hint: 'Trekt soms tijdens een race over de baan', pick: [['Uit', { storm: false }], ['Aan', { storm: true }]] },

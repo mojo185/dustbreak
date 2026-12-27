@@ -12,7 +12,7 @@ function run(p, { cost, fixed = 2, hz = 60, goal = 0, secs = 60, t = 0 }) { let 
 { const p = new Pace(), r = run(p, { cost: 11, hz: 120, goal: 120 }); check('doel 120 op een scherm van 120', r.i > 0 && r.i < 4, `niveau ${r.i}`); }
 { const p = new Pace(), r = run(p, { cost: 20, goal: 30 }); check('doel 30', r.i === 0 && r.changes === 0); }
 { const p = new Pace(), r = run(p, { cost: 20, secs: 900 }); check('niet blijven wisselen', r.changes < 24, `${r.changes} wissels in 15 minuten`); }
-const base = complete({ mp: 0.55, msaa: 0, shadow: 1024, box: 28, parts: 1200, lod: 0.8, view: 0.8, high: false, lite: true, rate: 0.75 });
+const base = complete({ mp: 0.55, msaa: 0, shadow: 1024, box: 28, parts: 1200, flakes: 520, lod: 0.8, view: 0.8, high: false, lite: true, rate: 0.75 });
 for (const o of OPTIONS) if (o.key) { check(`instelling ${o.key} heeft een beginstand`, chosen(o, base) >= 0); for (const [i, [n]] of o.pick.entries()) if (chosen(o, withOwn(base, { [o.key]: n })) !== i) check(`instelling ${o.key} ${n}`, false); }
 check('kapotte opslag', Object.keys(readOwn('{x')).length === 0 && Object.keys(readOwn('[1]')).length === 0 && withOwn(base, { weg: 'x', mp: 'bestaat niet' }).mp === 0.55);
 process.exit(bad ? 1 : 0);

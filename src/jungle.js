@@ -1,4 +1,4 @@
-// Het oerwoud als gegevens: waar bomen staan en welke schaduw hun kruinen geven. Geen three.js, zodat Node dit ook kan testen.
+// Oerwoud en sparrenbos als gegevens: waar bomen staan en welke schaduw hun kruinen geven. Geen three.js, zodat Node dit ook kan testen.
 import { rng, vnoise, lerp, smooth } from './noise.js';
 
 // Per soort: hoogte van het midden van de kruin, straal van de kruin en dikte van de stam, bij schaal 1
@@ -6,6 +6,8 @@ export const TREES = [
   { name: 'woudreus', top: 15.5, crown: 7.4, trunk: 0.66, room: 6.2 },
   { name: 'loofboom', top: 8.2, crown: 4.8, trunk: 0.32, room: 3.6 },
   { name: 'palm', top: 8.0, crown: 3.4, trunk: 0.24, room: 2.8 },
+  { name: 'spar', top: 7.4, crown: 3.0, trunk: 0.34, room: 4.0 },
+  { name: 'jonge spar', top: 3.6, crown: 1.9, trunk: 0.2, room: 2.7 },
 ];
 
 // Plek voor een waterval: de hoogste, steilste oever naast een van de plassen
@@ -16,12 +18,12 @@ export function findFalls(fords, height) {
 // Ligt een plek in de strook van de waterval? half = halve breedte
 export function inFalls(q, x, z, half) { if (!q) return false; const dx = x - q.x, dz = z - q.z, u = (dz * q.f.tx - dx * q.f.tz) * q.s; return u > 0 && u < q.far + 5 && Math.abs(dx * q.f.tx + dz * q.f.tz) < half; }
 
-export function plantTrees({ routes, edgeAt, height, normal, rocks, spots, fords, falls }, max) {
+export function plantTrees({ routes, edgeAt, height, normal, rocks, spots, fords, falls, lake, wood }, max) {
   const r = rng(909), out = [], grid = new Map(), nn = [0, 1, 0], key = (a, b) => a * 4096 + b, cell = 8;
   const near = (x, z, d) => { const a = Math.floor(x / cell), b = Math.floor(z / cell); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of grid.get(key(a + i, b + j)) || []) if (Math.hypot(o.x - x, o.z - z) < (o.room + d) * 0.5) return true; return false; };
   for (let t = 0; t < max * 14 && out.length < max; t++) {
     const R = routes[r() < 0.86 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + 3 + Math.pow(r(), 1.8) * 62), x = R.x[i] - R.tz[i] * side + (r() - 0.5) * 3, z = R.z[i] + R.tx[i] * side + (r() - 0.5) * 3, e = edgeAt(x, z);
-    if (e < 3.2 || Math.abs(x) > 480 || Math.abs(z) > 480) continue; const q = r(), k = q < (e < 6 ? 0.10 : 0.34) ? 0 : q < 0.72 ? 1 : 2, T = TREES[k], s = (0.72 + r() * 0.55) * (e < 6 ? 0.9 : 1);
+    if (e < 3.2 || Math.abs(x) > 480 || Math.abs(z) > 480) continue; if (lake && lake.at(x, z) < 1.12) continue; const q = r(), k = wood === 'spar' ? (q < (e < 6 ? 0.3 : 0.68) ? 3 : 4) : q < (e < 6 ? 0.10 : 0.34) ? 0 : q < 0.72 ? 1 : 2, T = TREES[k], s = (0.72 + r() * 0.55) * (e < 6 ? 0.9 : 1);
     if (e < 3.2 + T.trunk * 2 || normal(x, z, nn)[1] < (k === 2 ? 0.8 : 0.66)) continue; // niet tegen een steile wand
     if (near(x, z, T.room * s) || inFalls(falls, x, z, 9) || spots.some((o) => Math.hypot(o.x - x, o.z - z) < o.half + 5) || fords.some((f) => Math.hypot(f.x - x, f.z - z) < f.w - 6) || rocks.some((o) => o.r > 1 && Math.hypot(o.x - x, o.z - z) < o.r + 1)) continue;
     const o = { x, z, y: height(x, z), k, s, rot: r() * 6.283, tilt: r() * 0.09, trunk: T.trunk * s, room: T.room * s }, g = key(Math.floor(x / cell), Math.floor(z / cell)); out.push(o); (grid.get(g) || grid.set(g, []).get(g)).push(o);
