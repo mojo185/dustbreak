@@ -20,7 +20,7 @@ export const SPECS = {
 const n3 = [0, 1, 0];
 export class Car {
   constructor(type, world) {
-    this.type = type; this.spec = SPECS[type]; this.world = world;
+    this.type = type; this.model = 0; /* koets, zie garage.js; alleen beeld */ this.spec = SPECS[type]; this.world = world;
     this.p = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.v = [0, 0, 0]; this.w = [0, 0, 0];
     this.x = [1, 0, 0]; this.u = [0, 1, 0]; this.f = [0, 0, 1];
     const s = this.spec, b = s.box, m = s.mass / 3;

@@ -24,6 +24,6 @@ export class BotPanel {
   draw() {
     const list = this.api.list(), n = this.api.count(), top = this.root.scrollTop, cars = Object.entries(SPECS).map(([k, s]) => [k, `${s.name}, ${s.kind.toLowerCase()}`]), same = list.slice(0, n).every((k) => k === list[0]);
     const all = this.pick('Alle bots', 'Zet iedereen in een keer', same ? list[0] : 'eigen', [['', 'Eigen voertuig'], [RANDOM, 'Elke race anders'], ...cars, ...(same ? [] : [['eigen', 'Gemengd']])], (k) => { if (k !== 'eigen') this.api.set(DRIVERS.map(() => k)); });
-    this.body.replaceChildren(...(n ? [all, ...DRIVERS.slice(0, n).map((d, i) => this.pick(d.name, d.aard, list[i], [['', `Eigen: ${SPECS[d.type].name}, ${SPECS[d.type].kind.toLowerCase()}`], [RANDOM, 'Elke race anders'], ...cars], (k) => this.api.set(list.map((o, j) => (j === i ? k : o)))))] : [el('p', 'uitleg', 'Je hebt nu geen bots gekozen.')]), el('p', 'uitleg', 'In het kampioenschap rijdt iedereen in zijn eigen voertuig.')); this.root.scrollTop = top;
+    this.body.replaceChildren(...(n ? [all, ...DRIVERS.slice(0, n).map((d, i) => this.pick(d.name, d.aard, list[i], [['', `Eigen: ${SPECS[d.type].name}, ${SPECS[d.type].kind.toLowerCase()}`], [RANDOM, 'Elke race anders'], ...cars], (k) => this.api.set(list.map((o, j) => (j === i ? k : o)))))] : [el('p', 'uitleg', 'Je hebt nu geen bots gekozen.')]), el('p', 'uitleg', 'In het kampioenschap bepaalt de race waarin iedereen rijdt.')); this.root.scrollTop = top;
   }
 }

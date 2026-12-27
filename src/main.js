@@ -5,6 +5,8 @@ import { Race } from './race.js';
 import { TRACKS } from './tracks.js';
 import { MAX_RACERS, CUP_BOTS } from './driver.js';
 import { Cup, ROUNDS, CUP_LAPS } from './cup.js';
+import { Garage, MODELS, modelOf, botModels } from './garage.js';
+import { photo } from './photo.js';
 import { makeTextures, bakeTextures, bakeMix, makeSky, setLook, sunDir, flushSoil, U } from './shading.js';
 import { buildLandscape } from './landscape.js';
 import { Fleet } from './carmodels.js';
@@ -51,6 +53,9 @@ let renderer, scene, camera, post, world, race, weather, fleet, parts, tracks, l
 let mode = store.get('mode') === 'cup' || TRACKS[store.get('mode')] ? store.get('mode') : 'ravijn', cup = Cup.load(store.get('cup')), sky, building = false, bots = clamp(parseInt(store.get('bots') ?? CUP_BOTS, 10) || 0, 0, MAX_RACERS - 1), botCars = readBots(store.get('botcars')), botPanel = null; // mode = een baan of 'cup'
 let rec = null, replay = null; // rec = opname van deze race, replay = de herhaling die nu speelt
 let online = null, lobby = null, ranks = 0; // online = de kamer waar we in zitten, zie net.js
+// garage = vrijgespeelde modellen. other = waarin je rijdt als de race van het kampioenschap jouw eigen keuze niet toelaat. botLook = modellen van de bots, vast zolang het spel open is.
+const garage = Garage.load(store.get('garage')), stash = () => store.set('garage', garage.save()), botLook = botModels(MAX_RACERS); let other = '';
+const rules = () => (mode === 'cup' && !online ? cup.types : null), ride = () => { const t = rules(); return !t || t.includes(type) ? type : t.includes(other) ? other : t[0]; }, mine = () => garage.model(ride());
 const live = () => !!(race?.net && online && !online.closed); // een race met vrienden kan niet stilstaan
 const trackId = () => (online ? online.track : mode === 'cup' ? cup.track : mode);
 let ownLight = cleanLight(store.get('licht')), lamps, rain, thunder; // eigen keuze voor licht en weer; in een kamer kiest de host, in het kampioenschap ligt het vast
@@ -88,10 +93,11 @@ function fail(m) { $('loadmsg').textContent = m; document.querySelector('.bar').
 
 // Oude materialen gaan pas weg als de nieuwe wagens er staan, anders gooit three.js de shaders weg en moet hij ze meteen opnieuw vertalen
 const worn = [], toss = () => { const live = new Set(); carGroup.traverse((o) => live.add(o.material)); for (const m of worn.splice(0)) if (!live.has(m)) m.dispose(); };
-function clearCars() { scene.remove(carGroup); carGroup.traverse((o) => { if (o.isMesh) worn.push(o.material); if (o.isInstancedMesh) o.dispose(); }); for (const o of fleet.w) o.geometry.dispose(); tracks.g.dispose(); carGroup = null; }
+function scrap(group, f) { group.traverse((o) => { if (o.isMesh) worn.push(o.material); if (o.isInstancedMesh) o.dispose(); }); for (const o of f.w) o.geometry.dispose(); }
+function clearCars() { scene.remove(carGroup); scrap(carGroup, fleet); tracks.g.dispose(); carGroup = null; }
 function newRace() {
   if (replay) endReplay(false); document.body.classList.remove('cine'); shot = null; stopIntro(); if (carGroup) clearCars();
-  carGroup = new THREE.Group(); scene.add(carGroup); const plan = online?.plan; race = plan ? new Race(world, type, plan.seed, plan.laps, null, plan.crew) : new Race(world, type, (Math.random() * 1e6) | 0, mode === 'cup' ? CUP_LAPS : world.track.laps, mode === 'cup' ? cup.grid() : null, null, mode === 'cup' ? CUP_BOTS : bots, mode === 'cup' ? [] : botTypes(botCars)); $('field').textContent = `van ${race.cars.length}`; weather = new Weather(race); rec = new Recorder(race); blast.clear(); fleet = new Fleet(carGroup, race.cars, q); tracks = new Tracks(carGroup, race.cars, q.high ? 300 : 110);
+  carGroup = new THREE.Group(); scene.add(carGroup); const plan = online?.plan; race = plan ? new Race(world, type, plan.seed, plan.laps, null, plan.crew) : new Race(world, ride(), (Math.random() * 1e6) | 0, mode === 'cup' ? CUP_LAPS : world.track.laps, mode === 'cup' ? cup.grid() : null, null, mode === 'cup' ? CUP_BOTS : bots, mode === 'cup' ? cup.botTypes() : botTypes(botCars), { me: mine(), bots: botLook }); $('field').textContent = `van ${race.cars.length}`; weather = new Weather(race); rec = new Recorder(race); blast.clear(); fleet = new Fleet(carGroup, race.cars, q); tracks = new Tracks(carGroup, race.cars, q.high ? 300 : 110);
   for (let i = 0; i < 90; i++) for (const c of race.cars) c.step(1 / 120); for (const c of race.cars) c.events.length = 0; slow = 1; crashT = 0; lens.clear(); count = 9; lapStart = 0; lastLap = -1; sat = 1; cam.yaw = Math.atan2(race.player.f[0], race.player.f[2]); cam.snap = true; if (plan) online.play.attach(race); drawTags(true); if (state !== 'load') { warm(renderer, post.main, scene, camera, sun, [carGroup], fleet.spare()); toss(); }
 }
 // Alles wat deze baan kan laten zien alvast naar de grafische chip, zodat er onderweg niets meer geladen wordt
@@ -102,10 +108,11 @@ function setState(s) {
 }
 // Filmische start. Overslaan kan met een tik of een toets, en wie minder beweging wil, krijgt meteen het aftellen.
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-function startIntro() { intro = new Intro(race); race.time = -INTRO; fleet.cine = true; $('ttrack').textContent = world.track.name; $('tinfo').textContent = (world.light === 'dag' ? '' : lightName(world.light, world.track) + ', ') + (mode === 'cup' && !online ? `Kampioenschap, race ${cup.round + 1} van ${ROUNDS.length}` : `${race.cars.length > 1 ? `${race.cars.length} rijders` : 'Vrij rijden'}, ${race.laps} ronden`); $('skip').textContent = mobile || input.touch ? 'Tik om over te slaan' : 'Spatie: overslaan'; $('title').hidden = false; $('title').className = ''; document.body.classList.add('cine', 'intro'); }
+function startIntro() { intro = new Intro(race); race.time = -INTRO; fleet.cine = true; $('ttrack').textContent = world.track.name; $('tinfo').textContent = (world.light === 'dag' ? '' : lightName(world.light, world.track) + ', ') + (mode === 'cup' && !online ? `Race ${cup.round + 1} van ${ROUNDS.length}: ${low(cup.race.name)}` : `${race.cars.length > 1 ? `${race.cars.length} rijders` : 'Vrij rijden'}, ${race.laps} ronden`); $('skip').textContent = mobile || input.touch ? 'Tik om over te slaan' : 'Spatie: overslaan'; $('title').hidden = false; $('title').className = ''; document.body.classList.add('cine', 'intro'); }
 function stopIntro(cut = false) { if (!intro) return; intro = film = null; fleet.cine = false; const me = fleet.views[race.player.id]; me.crew.look = null; $('title').hidden = true; document.body.classList.remove('cine', 'intro'); if (cut && !live()) race.time = -COUNT; cam.snap = true; input.pressed.clear(); }
-function start(long = !TEST) { sound.unlock(); if (race.time > -4 || race.player.type !== type) newRace(); race.time = -COUNT; menuT = 0; cam.snap = true; if (long === true && !calm) startIntro(); setState('race'); goFull(); }
+function start(long = !TEST) { sound.unlock(); if (race.time > -4 || race.player.type !== ride() || race.player.model !== mine()) newRace(); race.time = -COUNT; menuT = 0; cam.snap = true; if (long === true && !calm) startIntro(); setState('race'); goFull(); }
 function goFull() { if (mobile && !TEST && !matchMedia('(display-mode:fullscreen)').matches) { const d = document.documentElement; d.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } }
+const low = (t) => t[0].toLowerCase() + t.slice(1);
 const canReset = () => race.time > 0 && !(race.player.wrecked && crashT > CRASH - 0.5) && !race.player.finished;
 function reset() { if (canReset()) { race.respawn(race.player); say('Terug op de baan', 0.9); } }
 function pause() { if (state === 'race') { setState('pause'); $('ptitle').textContent = 'Pauze'; $('plist').replaceChildren(); $('preset').disabled = !canReset(); $('pnote').textContent = live() ? 'De race gaat door terwijl dit menu open is.' : ''; $('pgo').textContent = 'Verder'; } else if (state === 'pause') { sound.unlock(); setState('race'); } }
@@ -113,12 +120,18 @@ const fmt = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60); return `$
 function rows(list) { $('plist').replaceChildren(...list.map(([me, ...t]) => { const li = document.createElement('li'); li.className = me ? 'me' : ''; t.forEach((x, i) => { const e = document.createElement(i ? 'span' : 'i'); e.textContent = x; li.append(e); }); return li; })); }
 const rankRows = () => { rows(race.order.map((c, i) => [c.isPlayer, i + 1, `${c.name}, ${c.spec.kind.toLowerCase()}`, c.finished ? fmt(c.finished) : 'onderweg'])); if (race.net) canReplay(); if (race.net) $('pgo').textContent = !live() ? 'Hoofdmenu' : online.host && race.cars.some((c) => c.human && !c.finished) ? 'Stop voor iedereen' : 'Naar de kamer'; };
 function results() {
-  clips = highlights(rec); setState('done'); const p = race.player, best = bestLap ? `Snelste ronde: ${fmt(bestLap)}` : ''; $('ptitle').textContent = p.pos === 1 ? 'Gewonnen' : `Plaats ${p.pos}`;
+  $('prize').hidden = true; clips = highlights(rec); setState('done'); const p = race.player, best = bestLap ? `Snelste ronde: ${fmt(bestLap)}` : ''; $('ptitle').textContent = p.pos === 1 ? 'Gewonnen' : `Plaats ${p.pos}`;
   if (mode !== 'cup' || race.net) { rankRows(); if (race.net) { ranks = 1; $('pnote').textContent = best; return; } $('pnote').textContent = best; $('pgo').textContent = 'Nog een race'; return; }
   // kampioenschap: punten van deze race en de nieuwe stand
-  cup.record(race.order.map((c) => c.name)); store.set('cup', cup.save()); const st = cup.standings(), me = st.findIndex((x) => x.name === 'Jij') + 1; rows(st.map((x, i) => [x.name === 'Jij', i + 1, x.name, `+${x.won}`, `${x.points} ${x.points === 1 ? 'punt' : 'punten'}`]));
+  const goal = cup.prize(garage), won = cup.finish(race.order.map((c) => c.name), garage); store.set('cup', cup.save()); if (won.length) { stash(); reveal(won); } const st = cup.standings(), me = st.findIndex((x) => x.name === 'Jij') + 1; rows(st.map((x, i) => [x.name === 'Jij', i + 1, x.name, `+${x.won}`, `${x.points} ${x.points === 1 ? 'punt' : 'punten'}`]));
   if (cup.done) { $('ptitle').textContent = me === 1 ? 'Kampioen!' : `Plaats ${me} in de eindstand`; $('pnote').textContent = me === 1 ? `Je wint het kampioenschap met ${st[0].points} punten.` : `${st[0].name} wint het kampioenschap. Jij werd ${p.pos}e in de laatste race.`; $('pgo').textContent = 'Nieuw kampioenschap'; }
-  else { $('pnote').textContent = `Race ${cup.round} van ${ROUNDS.length} gereden. Volgende baan: ${TRACKS[cup.track].name}, ${lightName(cup.light, TRACKS[cup.track]).toLowerCase()}.`; $('pgo').textContent = 'Volgende race'; }
+  else { $('pnote').textContent = `Race ${cup.round} van ${ROUNDS.length} gereden. Hierna: ${low(cup.race.name)}, ${TRACKS[cup.track].name}.`; $('pgo').textContent = 'Volgende race'; }
+  if (goal && !won.length && goal.kind !== 'stil') $('pnote').textContent += goal.kind === 'bekend' ? ` De ${goal.item.name} blijft nog op slot.` : ' De verrassing is blijven liggen.';
+}
+// Nieuw in de garage: de uitslag staat er meteen, het portret komt een tel later
+function reveal(won) {
+  const box = $('prize'), pics = $('prizepic'); pics.replaceChildren(); $('prizename').textContent = won.map((m) => m.name).join(' en '); $('prizeinfo').textContent = won.length > 1 ? 'Twee nieuwe modellen in je garage' : `Nieuw model in je garage: ${low(SPECS[won[0].type].kind)}`; box.hidden = false;
+  setTimeout(() => { for (const m of won) try { pics.append(photo(renderer, scene, world, q, m, (g, f) => scrap(g, f))); } catch (e) { console.error(e); } toss(); }, TEST ? 0 : 60);
 }
 // ---------- herhaling ----------
 // Na een race met vrienden pas als iedereen binnen is, want zolang rekent dit toestel nog mee
@@ -145,7 +158,7 @@ function runReplay(dt) {
   const out = replay.skip || replay.done; fade = clamp(fade + (out ? dt / 0.22 : -dt / 0.35)); if (out && fade >= 1) { replay.skip = false; nextClip(replay.i + 1); if (!replay) return 0; } $('fade').style.opacity = fade.toFixed(3);
   slow = replay.speed(); const sd = replay.done ? 0 : dt * slow; U.uTime.value += sd; if (sd) replay.step(sd); film = replay.view(camera.aspect); weather.r = replay.storm; spray(sd); blast.update(sd, parts, camera.position, q.blast ? q.rate * post.fx : 0, (x, y, z) => land.culler.inView(x, y, z, 14)); weather.gusts(sd, parts, camera.position, race.player, q.rate); shake = Math.min(0.6, Math.max(shake, show.effects(sd, race, { parts, sound, fleet, say }))); tracks.update(world); return sd;
 }
-function newCup() { cup = new Cup(); store.set('cup', ''); }
+function newCup() { cup = Cup.fresh(); store.set('cup', cup.save()); }
 // Keuzes in het hoofdmenu: waar je rijdt (een baan of het kampioenschap) en waarmee
 function setBots(n) { if (building) return; bots = clamp(n, 0, MAX_RACERS - 1); store.set('bots', bots); sound.click(); newRace(); menuUi(); }
 // ---------- samen racen ----------
@@ -157,8 +170,8 @@ function toLobby() { newRace(); setState('menu'); lobby.show(); syncTrack(); }
 function leaveOnline() { const r = online; online = null; r?.play?.detach(); if (r && !r.closed) r.leave(); lobby.room = null; lobby.hide(); toTrack(); }
 function makeLobby() {
   lobby = new Lobby($('lobby'), {
-    name: () => cleanName(store.get('naam') || 'Racer'), setName: (t) => store.set('naam', t), type: () => type, setType: (k) => { type = k; store.set('car', k); newRace(); menuUi(); sound.rev(); }, bots: () => bots, botCars: () => botPanel.show(), track: () => (mode === 'cup' ? world.id : mode), light: () => ownLight, lead: (INTRO + 1) * 1000,
-    tap: () => { sound.unlock(); goFull(); }, opened: (r) => { online = r; r.types = () => botTypes(botCars); }, left: () => { if (!online) return; online = null; toTrack(); },
+    name: () => cleanName(store.get('naam') || 'Racer'), setName: (t) => store.set('naam', t), type: () => type, model: () => garage.model(type), models: () => Object.values(MODELS).flat().filter((m) => garage.has(m)), setType: (k, m) => { type = k; garage.choose(k, m); stash(); store.set('car', k); newRace(); menuUi(); sound.rev(); }, bots: () => bots, botCars: () => botPanel.show(), track: () => (mode === 'cup' ? world.id : mode), light: () => ownLight, lead: (INTRO + 1) * 1000,
+    tap: () => { sound.unlock(); goFull(); }, opened: (r) => { online = r; r.types = () => botTypes(botCars); r.models = () => botLook; }, left: () => { if (!online) return; online = null; toTrack(); },
     events: { change: () => { if (!online) return; if (!online.play && ['race', 'pause', 'done', 'replay'].includes(state)) toLobby(); else syncTrack(); }, start: () => startOnline(), left: (n) => { if (state === 'race') say(`${n} is weg`, 1.6); }, gone: () => { if (['race', 'pause', 'done'].includes(state)) { say('Host is weg', 2); if (state === 'done') rankRows(); } else lobby.fail('De host heeft de kamer gesloten.'); } },
   });
   let turned = false; botPanel = new BotPanel($('botpanel'), { list: () => botCars, count: () => (online ? online.seats : bots), set: (l) => { botCars = l; turned = true; store.set('botcars', JSON.stringify(l)); }, close: () => { input.pressed.clear(); if (turned && state === 'menu' && !online) newRace(); turned = false; } }); $('botcars').onclick = () => botPanel.show();
@@ -174,16 +187,18 @@ function drawTags(fresh = false) {
 }
 function menuUi() {
   $('bots').hidden = mode === 'cup'; $('botn').textContent = bots; $('botmin').disabled = bots <= 0; $('botplus').disabled = bots >= MAX_RACERS - 1;
-  const pick = (box, list, cur, on) => $(box).replaceChildren(...list.map(([k, name, sub]) => { const b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'); n.textContent = name; t.textContent = sub; b.append(n, t); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === cur); b.onclick = () => { if (k !== cur && !building) { on(k); menuUi(); $(box).querySelector('[aria-checked=true]').focus(); } }; return b; }));
+  const pick = (box, list, cur, on, shut = () => false) => $(box).replaceChildren(...list.map(([k, name, sub]) => { const b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'); n.textContent = name; t.textContent = sub; b.append(n, t); b.disabled = shut(k); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === cur); b.onclick = () => { if (k !== cur && !building) { on(k); menuUi(); $(box).querySelector('[aria-checked=true]').focus(); } }; return b; }));
   pick('where', [...Object.entries(TRACKS).map(([k, t]) => [k, t.name, `${t.laps} ronden`]), ['cup', 'Kampioenschap', cup.round && !cup.done ? `Race ${cup.round + 1} van ${ROUNDS.length}` : `${ROUNDS.length} races`]], mode, (k) => { mode = k; if (k === 'cup' && cup.done) newCup(); store.set('mode', k); sound.click(); toTrack(); });
-  pick('cars', Object.entries(SPECS).map(([k, s]) => [k, s.name, s.kind]), type, (k) => { type = k; store.set('car', k); newRace(); sound.rev(); });
+  pick('cars', Object.entries(SPECS).map(([k, s]) => [k, s.name, s.kind]), ride(), (k) => { if (rules() && !rules().includes(type)) other = k; else { type = k; store.set('car', k); } newRace(); sound.rev(); }, (k) => !!rules() && !rules().includes(k));
+  pick('models', MODELS[ride()].map((m) => (garage.has(m) ? [m.model, m.name, garage.fresh.has(m.id) ? 'Nieuw' : m.model ? 'Vrijgespeeld' : 'Standaard'] : [m.model, '?', 'Op slot'])), mine(), (n) => { garage.choose(ride(), n); stash(); newRace(); sound.rev(); }, (n) => !garage.has(modelOf(ride(), n)));
   $('light').replaceChildren(...Object.keys(LIGHTS).map((k) => new Option(lightName(k, TRACKS[mode]), k, false, k === ownLight)));
-  const on = mode === 'cup', st = cup.standings(), me = st.findIndex((x) => x.name === 'Jij'); $('desc').textContent = SPECS[type].desc;
-  $('wdesc').textContent = !on ? TRACKS[mode].desc : cup.round ? `Nu ${TRACKS[cup.track].name}, ${lightName(cup.light, TRACKS[cup.track]).toLowerCase()}. Je staat ${me + 1}e met ${st[me].points} punten.` : `Acht races op vier banen, bij dag, nacht en onweer. Punten per plaats, de leider start achteraan.`;
+  const on = mode === 'cup', st = cup.standings(), me = st.findIndex((x) => x.name === 'Jij'); $('desc').textContent = modelOf(ride(), mine()).desc;
+  const goal = on && cup.prize(garage), hint = !goal || goal.kind === 'stil' ? '' : goal.kind === 'bekend' ? ` Win en de ${goal.item.name} is van jou.` : ' Er is iets te winnen. Eindig bij de eerste drie.';
+  $('wdesc').textContent = !on ? TRACKS[mode].desc : `${cup.race.name}, ${TRACKS[cup.track].name}, ${lightName(cup.light, TRACKS[cup.track]).toLowerCase()}.${cup.round ? ` Je staat ${me + 1}e met ${st[me].points} punten.` : ''}${hint}`;
   $('start').textContent = on ? `Start race ${cup.round + 1}` : 'Start race'; $('cupnew').hidden = !on || !cup.round;
 }
 function ui() {
-  menuUi(); makeLobby();
+  store.set('cup', cup.save()); menuUi(); makeLobby(); // opslaan, zodat de prijzen niet wisselen bij herladen
   panel = new SettingsPanel($('opts'), { presets: Object.fromEntries(Object.entries(QUAL).map(([k, v]) => [k, v.label[0].toUpperCase() + v.label.slice(1)])), get: () => ({ q, own, preset }), onPreset: (k) => { preset = k; own = kept(own); store.set('q', k); stale = k !== qName; choose(); }, onPick: (k, n) => { own = { ...own, [k]: n }; choose(); }, onClose: () => { input.pressed.clear(); if (stale && state === 'menu' && !online) location.reload(); } });
   for (const b of document.querySelectorAll('.beeld')) b.onclick = () => panel.show(); qualLabel();
   installButton($('inst'), (t) => { $('desc').textContent = t; });
@@ -363,5 +378,5 @@ function loop(t) {
   const even = q.even && !q.fps; if (even) rhythm.step(raw, t, !q.auto || pace.stuck(t), pace.i > 0); if (q.auto && pace.step(raw, t, q.fps || (even ? rhythm.goal : 0))) resize();
 }
 addEventListener('error', (e) => { if (state === 'load') fail('Laden mislukt: ' + e.message); });
-if (TEST) window.game = { get online() { return online; }, get lobby() { return lobby; }, frame, update, sound, get slow() { return slow; }, sim(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { lastSd = update(dt); moveCamera(dt); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); land.culler.update(camera, film || race.player); fleet.update(lastSd, race, land.culler, state === 'menu'); } }, get race() { return race; }, get rec() { return rec; }, get replay() { return replay; }, get clips() { return clips; }, startReplay, endReplay, get renderer() { return renderer; }, get camera() { return camera; }, start, setState, setType(t) { type = t; newRace(); }, async setMode(m, l = ownLight) { mode = m; ownLight = l; await toTrack(); }, get lamps() { return lamps; }, thunder: () => thunder, get cup() { return cup; }, get scene() { return scene; }, get world() { return world; }, results, cam, get state() { return state; }, get warns() { return warns; }, get land() { return land; }, get show() { return show; }, get fleet() { return fleet; }, get post() { return post; }, get lens() { return lens; }, get weather() { return weather; }, get pace() { return pace; }, get panel() { return panel; }, q, choose, input, set mode(m) { camMode = m; }, set crash(v) { crashT = v; }, parts: () => parts, U };
+if (TEST) window.game = { get online() { return online; }, get lobby() { return lobby; }, frame, update, sound, get slow() { return slow; }, sim(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { lastSd = update(dt); moveCamera(dt); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); land.culler.update(camera, film || race.player); fleet.update(lastSd, race, land.culler, state === 'menu'); } }, get race() { return race; }, get rec() { return rec; }, get replay() { return replay; }, get clips() { return clips; }, startReplay, endReplay, get renderer() { return renderer; }, get camera() { return camera; }, start, setState, setType(t) { type = t; newRace(); }, async setMode(m, l = ownLight) { mode = m; ownLight = l; await toTrack(); }, get lamps() { return lamps; }, thunder: () => thunder, get cup() { return cup; }, set cup(c) { cup = c; }, garage, photo: (m) => photo(renderer, scene, world, q, m, scrap), menuUi, newRace, get scene() { return scene; }, get world() { return world; }, results, cam, get state() { return state; }, get warns() { return warns; }, get land() { return land; }, get show() { return show; }, get fleet() { return fleet; }, get post() { return post; }, get lens() { return lens; }, get weather() { return weather; }, get pace() { return pace; }, get panel() { return panel; }, q, choose, input, set mode(m) { camMode = m; }, set crash(v) { crashT = v; }, parts: () => parts, U };
 boot().catch((e) => { console.error(e); fail('Laden mislukt: ' + e.message); });

@@ -9,6 +9,7 @@ import { Car, SPECS, G } from './vehicle.js';
 import { Driver, DRIVERS, MAX_RACERS } from './driver.js';
 import { TRACKS } from './tracks.js';
 import { cleanLight } from './light.js';
+import { cleanModel } from './garage.js';
 import { clamp } from './noise.js';
 
 export const PROTO = 3, MAX = MAX_RACERS, RATE = 20; // PROTO ophogen zodra berichten of rijgedrag veranderen: oud en nieuw kunnen niet samen rijden
@@ -49,15 +50,15 @@ export function unpack(b) {
 export class Room {
   constructor(line, me, on = {}, clock = () => performance.now()) {
     this.line = line; this.host = line.host; this.on = on; this.clock = clock; this.play = null; this.closed = false; this.plan = null;
-    this.offset = 0; this.pings = []; this.nextPing = -Infinity; this.hostId = null; this.track = Object.keys(TRACKS)[0]; this.laps = 2; this.light = 'dag'; this.ready = null; this.bots = 7; this.types = () => []; /* host: voertuigen van de bots */
-    this.me = { id: this.host ? 'host' : null, name: cleanName(me.name), type: cleanType(me.type), track: null, light: null }; this.players = this.host ? [this.me] : [];
+    this.offset = 0; this.pings = []; this.nextPing = -Infinity; this.hostId = null; this.track = Object.keys(TRACKS)[0]; this.laps = 2; this.light = 'dag'; this.ready = null; this.bots = 7; this.types = this.models = () => []; /* host: voertuigen van de bots */
+    this.me = { id: this.host ? 'host' : null, name: cleanName(me.name), type: cleanType(me.type), model: cleanModel(me.model), track: null, light: null }; this.players = this.host ? [this.me] : [];
     line.open = (id) => this.opened(id); line.shut = (id) => this.lost(id); line.data = (id, d) => this.receive(id, d);
   }
   now() { return this.clock() + this.offset; } // de klok van de host, in milliseconden
   get synced() { return this.host || this.pings.length >= 3; }
   tell(id, m) { this.line.send(id, JSON.stringify(m), false); }
   all(m, not = null) { for (const p of this.players) if (p.id !== 'host' && p.id !== not) this.tell(p.id, m); }
-  opened(id) { if (this.host || this.hostId !== null) return; this.hostId = id; this.tell(id, { t: 'hoi', v: PROTO, name: this.me.name, type: this.me.type }); if (this.ready) this.loaded(...this.ready); this.tick(); }
+  opened(id) { if (this.host || this.hostId !== null) return; this.hostId = id; this.tell(id, { t: 'hoi', v: PROTO, name: this.me.name, type: this.me.type, model: this.me.model }); if (this.ready) this.loaded(...this.ready); this.tick(); }
   lost(id) {
     if (this.closed) return;
     if (!this.host) { if (id !== this.hostId) return; this.closed = true; this.play?.alone(); this.on.gone?.(); return; }
@@ -74,14 +75,14 @@ export class Room {
   loaded(track, light) { this.ready = [track, light]; this.me.track = track; this.me.light = light; if (this.host) this.share(); else if (this.hostId !== null) this.tell(this.hostId, { t: 'klaar', track, light }); }
   isReady(p) { return p.track === this.track && p.light === this.light; }
   get allReady() { return this.players.every((p) => this.isReady(p)); }
-  setType(type) { this.me.type = cleanType(type); if (this.host) this.share(); else if (this.hostId !== null) this.tell(this.hostId, { t: 'auto', type: this.me.type }); }
+  setType(type, model = 0) { this.me.type = cleanType(type); this.me.model = cleanModel(model); if (this.host) this.share(); else if (this.hostId !== null) this.tell(this.hostId, { t: 'auto', type: this.me.type, model: this.me.model }); }
   leave() { if (this.closed) return; this.closed = true; this.play = null; this.line.close(); }
 
   // Host: verdeel de startplekken en noem een tijdstip dat voor iedereen gelijk is. lead = milliseconden tot groen licht.
   start(lead = 6000, seed = (Math.random() * 1e6) | 0) {
     if (!this.host || this.play) return;
-    const looks = [7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6], people = this.players.map((p, k) => ({ name: p.name, type: p.type, own: p.id, human: true, look: looks[k] })), free = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11].filter((l) => !people.some((p) => p.look === l));
-    const types = this.types(), crew = [...DRIVERS.slice(0, this.seats).map((d, k) => ({ name: d.name, type: cleanType(types[k] || d.type), own: 'host', human: false, look: free[k] })), ...people.reverse()]; // bots vooraan, de host als laatste
+    const looks = [7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6], people = this.players.map((p, k) => ({ name: p.name, type: p.type, model: p.model, own: p.id, human: true, look: looks[k] })), free = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11].filter((l) => !people.some((p) => p.look === l));
+    const types = this.types(), models = this.models(), crew = [...DRIVERS.slice(0, this.seats).map((d, k) => ({ name: d.name, type: cleanType(types[k] || d.type), model: cleanModel(models[k]), own: 'host', human: false, look: free[k] })), ...people.reverse()]; // bots vooraan, de host als laatste
     const plan = { t: 'start', seed, track: this.track, laps: this.laps, light: this.light, at: this.now() + lead, crew }; this.all(plan); this.begin(plan); this.share();
   }
   begin(m) { this.plan = { seed: m.seed, track: m.track, laps: m.laps, light: cleanLight(m.light), at: m.at, crew: m.crew.map((c) => ({ ...c, me: c.human && c.own === this.me.id })) }; this.play = new Play(this, this.plan); this.on.start?.(this.plan); }
@@ -96,18 +97,18 @@ export class Room {
   }
   fromGuest(id, m) {
     const p = this.players.find((q) => q.id === id);
-    if (m.t === 'hoi') { if (p) return; const no = m.v !== PROTO ? 'versie' : this.players.length >= MAX ? 'vol' : this.play ? 'bezig' : ''; if (no) { this.tell(id, { t: 'nee', why: no }); return; } this.players.push({ id, name: this.unique(cleanName(m.name)), type: cleanType(m.type), track: null, light: null }); this.share(); return; }
+    if (m.t === 'hoi') { if (p) return; const no = m.v !== PROTO ? 'versie' : this.players.length >= MAX ? 'vol' : this.play ? 'bezig' : ''; if (no) { this.tell(id, { t: 'nee', why: no }); return; } this.players.push({ id, name: this.unique(cleanName(m.name)), type: cleanType(m.type), model: cleanModel(m.model), track: null, light: null }); this.share(); return; }
     if (!p) return;
     if (m.t === 'ping' && Number.isFinite(m.a)) this.tell(id, { t: 'pong', a: m.a, b: this.clock() });
-    else if (m.t === 'auto') { p.type = cleanType(m.type); this.share(); }
+    else if (m.t === 'auto') { p.type = cleanType(m.type); p.model = cleanModel(m.model); this.share(); }
     else if (m.t === 'klaar') { p.track = Object.hasOwn(TRACKS, m.track) ? m.track : null; p.light = cleanLight(m.light); this.share(); }
     else if (m.t === 'klap' || m.t === 'rots') this.play?.message(id, m);
   }
   unique(name) { let n = name, k = 2; while (this.players.some((p) => p.name === n) || DRIVERS.some((d) => d.name === n)) n = `${name.slice(0, 10)} ${k++}`; return n; }
   fromHost(m) {
     if (m.t === 'pong') { if (!Number.isFinite(m.a) || !Number.isFinite(m.b)) return; const t = this.clock(), rtt = t - m.a; if (rtt < 0) return; this.pings.push({ rtt, off: m.b + rtt / 2 - t }); if (this.pings.length > 12) this.pings.shift(); const best = this.pings.reduce((a, b) => (b.rtt < a.rtt ? b : a)); this.offset = best.off; this.rtt = best.rtt; }
-    else if (m.t === 'kamer') { if (!Array.isArray(m.players) || m.players.length > MAX || !Object.hasOwn(TRACKS, m.track)) return; this.me.id = String(m.you); this.players = m.players.map((p) => ({ id: String(p.id), name: cleanName(p.name), type: cleanType(p.type), track: String(p.track), light: String(p.light) })); this.track = m.track; this.laps = clamp(m.laps | 0, 1, 9); this.light = cleanLight(m.light); this.bots = clamp(m.bots | 0, 0, MAX - 1); this.busy = !!m.busy; this.on.change?.(); }
-    else if (m.t === 'start') { if (this.play || !Array.isArray(m.crew) || m.crew.length < 2 || m.crew.length > MAX || !Object.hasOwn(TRACKS, m.track) || !Number.isFinite(m.at) || !Number.isFinite(m.seed)) return; const crew = m.crew.map((c) => ({ name: cleanName(c?.name), type: cleanType(c?.type), own: String(c?.own), human: !!c?.human, look: clamp(c?.look | 0, 0, 11) })); if (crew.filter((c) => c.human && c.own === this.me.id).length !== 1) return; this.begin({ seed: m.seed, track: m.track, laps: clamp(m.laps | 0, 1, 9), light: m.light, at: m.at, crew }); }
+    else if (m.t === 'kamer') { if (!Array.isArray(m.players) || m.players.length > MAX || !Object.hasOwn(TRACKS, m.track)) return; this.me.id = String(m.you); this.players = m.players.map((p) => ({ id: String(p.id), name: cleanName(p.name), type: cleanType(p.type), model: cleanModel(p.model), track: String(p.track), light: String(p.light) })); this.track = m.track; this.laps = clamp(m.laps | 0, 1, 9); this.light = cleanLight(m.light); this.bots = clamp(m.bots | 0, 0, MAX - 1); this.busy = !!m.busy; this.on.change?.(); }
+    else if (m.t === 'start') { if (this.play || !Array.isArray(m.crew) || m.crew.length < 2 || m.crew.length > MAX || !Object.hasOwn(TRACKS, m.track) || !Number.isFinite(m.at) || !Number.isFinite(m.seed)) return; const crew = m.crew.map((c) => ({ name: cleanName(c?.name), type: cleanType(c?.type), model: cleanModel(c?.model), own: String(c?.own), human: !!c?.human, look: clamp(c?.look | 0, 0, 11) })); if (crew.filter((c) => c.human && c.own === this.me.id).length !== 1) return; this.begin({ seed: m.seed, track: m.track, laps: clamp(m.laps | 0, 1, 9), light: m.light, at: m.at, crew }); }
     else if (m.t === 'nee') { this.closed = true; this.line.close(); this.on.error?.({ versie: 'Jullie hebben niet dezelfde versie van het spel. Herlaad allebei de pagina.', vol: 'Deze kamer is vol.', bezig: 'De race is al begonnen. Probeer het zo nog eens.' }[m.why] || 'Meedoen lukt niet.'); }
     else if (m.t === 'terug') { if (this.play) this.back(); }
     else this.play?.message(this.hostId, m);

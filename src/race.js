@@ -4,7 +4,7 @@ import { Driver, DRIVERS, CUP_BOTS } from './driver.js';
 import { lerp, rng } from './noise.js';
 
 export class Race {
-  constructor(world, playerType = 'pickup', seed = 5, laps = world.track.laps, grid = null, crew = null, bots = CUP_BOTS, types = []) { // grid = namen van voor naar achter, crew = online: wie op welke plek start, zie net.js; bots = aantal computerrijders, types = waar ze in rijden
+  constructor(world, playerType = 'pickup', seed = 5, laps = world.track.laps, grid = null, crew = null, bots = CUP_BOTS, types = [], models = {}) { // grid = namen van voor naar achter, crew = online: wie op welke plek start, zie net.js; bots = aantal computerrijders, types = waar ze in rijden, models = { me, bots: [] }: in welk model, zie garage.js
     this.seed = seed;
     this.world = world; this.laps = laps; this.time = -4; this.r = rng(seed); this.cars = []; this.finishOrder = []; this.demo = false;
     this.hunter = null; this.truce = 0; this.news = null; this.rams = 0; this.errs = {}; // hunter = wie de speler nu wil rammen, truce = tot wanneer de speler rust heeft
@@ -12,7 +12,7 @@ export class Race {
     const N = crew ? crew.length : bots + 1; for (let i = 0; i < N; i++) {
       const m = crew?.[i], pl = m ? !!m.me : i === N - 1, c = new Car(m?.type || (pl ? playerType : types[i] || DRIVERS[i].type), world), slot = grid ? grid.indexOf(pl ? 'Jij' : DRIVERS[i].name) : i, back = 8 + Math.floor(slot / 2) * 9, j = R.at(-Math.round(back / R.step)), side = slot % 2 ? -3.2 : 3.2;
       c.place(R.x[j] + R.tz[j] * side, R.z[j] - R.tx[j] * side, R.tx[j], R.tz[j]);
-      c.isPlayer = pl; c.human = pl || !!m?.human; c.id = i; c.look = m?.look ?? (pl ? 7 : i < 7 ? i : i + 1); /* lak en nummer, 7 = de speler */ c.name = pl ? 'Jij' : m?.name || DRIVERS[i].name; c.route = R; c.idx = j; c.lap = -1; c.prog = R.prog[j]; c.total = c.prog - 1;
+      c.model = m ? m.model || 0 : (pl ? models.me : models.bots?.[i]) || 0; c.isPlayer = pl; c.human = pl || !!m?.human; c.id = i; c.look = m?.look ?? (pl ? 7 : i < 7 ? i : i + 1); /* lak en nummer, 7 = de speler */ c.name = pl ? 'Jij' : m?.name || DRIVERS[i].name; c.route = R; c.idx = j; c.lap = -1; c.prog = R.prog[j]; c.total = c.prog - 1;
       c.lat = side; c.ai = new Driver(c, c.human ? null : DRIVERS[i], this);
       c.wreckTime = 2.6; c.off = 0; c.respawns = 0; c.finished = 0; this.cars.push(c);
     }

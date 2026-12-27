@@ -136,7 +136,7 @@ export class Director {
 export class Replay {
   constructor(rec, clips) {
     const real = (this.real = rec.race), w = real.world; this.rec = rec; this.clips = clips; this.t = 0; this.clip = null; this.i = -1; this.shot = -1;
-    this.cars = real.cars.map((c) => { const g = new Car(c.type, w); Object.assign(g, { id: c.id, look: c.look, name: c.name, isPlayer: false, human: c.human, route: w.main, idx: 0, prog: 0, lap: 0, total: 0, lat: 0, dist: 0, finished: 0, second: false, focus: false }); g.at = rec.at(c.id, 0); return g; });
+    this.cars = real.cars.map((c) => { const g = new Car(c.type, w); Object.assign(g, { id: c.id, look: c.look, model: c.model, name: c.name, isPlayer: false, human: c.human, route: w.main, idx: 0, prog: 0, lap: 0, total: 0, lat: 0, dist: 0, finished: 0, second: false, focus: false }); g.at = rec.at(c.id, 0); return g; });
     // staat overal op de plek van de echte race: alles wat tekent of klinkt, kijkt alleen naar deze velden
     this.race = { world: w, cars: this.cars, player: this.cars[real.player.id], order: [], time: 0, laps: real.laps, seed: real.seed, net: null, finishOrder: [], news: null, replay: true, track: Race.prototype.track };
     this.L = w.life; if (this.L) { this.old = { boulders: this.L.boulders, active: this.L.active, broken: this.L.things.map((o) => o.broken) }; this.stones = [...rec.stones.values()].map((r) => ({ ...r, b: { ...r.s, p: [...r.s.p], q: [...r.s.q], v: [0, 0, 0] } })); if (this.stones.length) this.L.boulders = this.stones.map((r) => r.b); this.L.events.length = 0; }

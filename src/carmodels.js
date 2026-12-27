@@ -7,6 +7,8 @@ import { Rig, crewParts, BAR } from './crew.js';
 import { Dents, dentable, refine, slice, force } from './dents.js';
 import { HALF } from './world.js';
 import { TILE, CELLS } from './soil.js';
+import { modelOf } from './garage.js';
+import { forms, ZONES } from './models.js';
 import { depthFor } from './warm.js';
 import { clamp, lerp, smooth } from './noise.js';
 let FINE = true; // false = zelfde vorm met veel minder driehoeken, voor afstand en schaduw
@@ -303,6 +305,11 @@ const shapes = {
 };
 function wheelStub(R, w) { return wheel(FINE).scale(w, R, R); }
 
+// Extra modellen: eigen vormen, zie models.js. Motor, quad en buggy delen hun losse onderdelen met het gewone model.
+Object.assign(shapes, forms({ tint, box, tube, cyl, loft, hull, ramp, well, flap, lamp, pipe, diff, turn, bolts, arc, slab, mesh, wheelStub, clean, mergeGeometries, get fine() { return FINE; } }));
+const formOf = (car) => modelOf(car.type, car.model).id;
+// Lak: wie zelf rijdt krijgt de kleuren van zijn model, computerrijders houden hun eigen kleuren
+const paintOf = (car) => { const m = modelOf(car.type, car.model); return m.paint && car.human ? { c: m.paint, style: m.style, key: 'm' } : { c: PAL[car.look], style: STYLE[car.look], key: car.look }; };
 const PAL = [[0xd97a08, 0x1b1a19], [0x1f6f78, 0xe6dcc8], [0xe3d3b0, 0x9c1f12], [0x5c7a1e, 0x1b1a19], [0x24221f, 0xd97a08], [0xb8b0a4, 0x1f4d8a], [0x6d1f16, 0xd9b25a], [0xb81f0c, 0xefe6d6], [0x2f4a9c, 0xf0a21a], [0xe8e2d4, 0x2c6b4a], [0x7a3f8f, 0xe6dcc8], [0x3f8fb0, 0x24221f]];
 const STYLE = [2, 0, 1, 3, 0, 1, 2, 1, 0, 3, 2, 1], cache = {};
 const LOGO = ['Rood Ravijn', 'Zandkoorts', 'Kolos Diesel', 'Stofhart', 'Dune 9 Olie', 'Hamada Banden', 'Roestwerk', 'Dustbreak', 'Lianenkloof', 'Noordkam', 'Kiezel 4x4', 'IJswater'];
@@ -323,9 +330,10 @@ const PART = {
 };
 // Snijlijnen in het plaatwerk, op dezelfde maten als hierboven: [as, plek]
 const CUTS = { motor: [[2, 0.66], [2, -0.6], [2, 0.1]], quad: [[2, 0.98], [2, 0], [2, 0.36], [2, -0.86], [0, 0.4], [0, -0.4]], buggy: [[2, 1], [2, 0.52], [2, -1], [0, 0.6], [0, -0.6], [1, 0.6]], pickup: [[2, 2.47], [2, -2.36], [2, 0.86], [2, 0.8], [2, -0.86], [0, 0.86], [0, -0.86]], super: [[2, 2.2], [2, -2.12], [2, 0.98], [2, 0.86], [2, -0.72], [0, 0.82], [0, -0.82]], monster: [[2, 2.28], [2, -2.28], [2, 0.82], [2, -0.86], [0, 0.8], [0, -0.8]], kolos: [[2, 2.69], [2, -2.66], [2, 0.95], [2, -0.8], [1, 0.5], [1, 1.35]] };
-function markParts(type, k, g) {
+for (const [id, z] of Object.entries(ZONES)) { PART[id] = z.part; CUTS[id] = z.cuts; }
+function markParts(type, form, k, g) {
   if (k === 'C') return void g.setAttribute('aPart', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1));
-  const p = g.attributes.position, n = g.attributes.normal, a = new Float32Array(p.count), f = PART[type]; for (let i = 0; i < p.count; i += 3) { const c = [0, 0, 0], m = [0, 0, 0]; for (let j = 0; j < 3; j++) { c[0] += p.getX(i + j) / 3; c[1] += p.getY(i + j) / 3; c[2] += p.getZ(i + j) / 3; m[0] += n.getX(i + j) / 3; m[1] += n.getY(i + j) / 3; } a.fill(f(k, ...c, m[0], m[1]), i, i + 3); } g.setAttribute('aPart', new THREE.BufferAttribute(a, 1));
+  const p = g.attributes.position, n = g.attributes.normal, a = new Float32Array(p.count), f = PART[form] || PART[type]; for (let i = 0; i < p.count; i += 3) { const c = [0, 0, 0], m = [0, 0, 0]; for (let j = 0; j < 3; j++) { c[0] += p.getX(i + j) / 3; c[1] += p.getY(i + j) / 3; c[2] += p.getZ(i + j) / 3; m[0] += n.getX(i + j) / 3; m[1] += n.getY(i + j) / 3; } a.fill(f(k, ...c, m[0], m[1]), i, i + 3); } g.setAttribute('aPart', new THREE.BufferAttribute(a, 1));
 }
 // Een onderdeel als eigen vorm, voor als het eraf vliegt. c = midden, r = maat.
 function partGeo(geo, id) {
@@ -349,12 +357,12 @@ function occlude(geo, g) {
     const lo = R[v * 2] ? 0.4 : 0.12; R[v * 2 + 1] = lo + (1 - lo) * Math.min(1, (sum / (tot || 1)) * 1.12); // de bestuurder blijft herkenbaar in een donkere cabine
   }
 }
-const rigs = {}; // vorm in rust, een per type
-function bodyGeo(type, id, fine) {
-  FINE = fine; const [c1, c2] = PAL[id], S = shapes[type](c1, c2), out = [], put = (g, k, mat, bone) => { if (k === 'P' && fine) for (const [as, at] of CUTS[type]) g = slice(g, as, at); const n = g.attributes.position.count, m = new Float32Array(n * 4), b = new Float32Array(n * 2); for (let i = 0; i < n; i++) { m.set(mat, i * 4); b[i * 2] = bone; b[i * 2 + 1] = 1; } g.setAttribute('aMat', new THREE.BufferAttribute(m, 4)); g.setAttribute('aRig', new THREE.BufferAttribute(b, 2)); markParts(type, k, g); out.push(k === 'C' || k === 'R' ? g : refine(g, !fine ? 0.9 : k === 'P' ? 0.27 : 0.7)); };
+const rigs = {}; // vorm in rust, een per model
+function bodyGeo(type, form, [c1, c2], fine) {
+  FINE = fine; const S = shapes[form](c1, c2), out = [], put = (g, k, mat, bone) => { if (k === 'P' && fine) for (const [as, at] of CUTS[form] || CUTS[type]) g = slice(g, as, at); const n = g.attributes.position.count, m = new Float32Array(n * 4), b = new Float32Array(n * 2); for (let i = 0; i < n; i++) { m.set(mat, i * 4); b[i * 2] = bone; b[i * 2 + 1] = 1; } g.setAttribute('aMat', new THREE.BufferAttribute(m, 4)); g.setAttribute('aRig', new THREE.BufferAttribute(b, 2)); markParts(type, form, k, g); out.push(k === 'C' || k === 'R' ? g : refine(g, !fine ? 0.9 : k === 'P' ? 0.27 : 0.7)); };
   for (const k of ['P', 'D', 'M', 'K', 'L', 'A', ...(fine ? [] : ['G'])]) for (let g of S[k] || []) { const bone = g.bone || 0; g = clean(g); if (!g.attributes.color) g = tint(g, k === 'L' ? 0xfff1d8 : k === 'G' ? 0x0a0c0d : 0x660a04); put(g, k, MAT[k], bone); }
-  for (const [g, col, mat, bone] of crewParts((rigs[type] ??= new Rig(S.crew)), S.crew, fine)) put(tint(g, col), S.crew.bike && bone ? 'R' : 'C', mat, bone);
-  FINE = true; const geo = mergeVertices(mergeGeometries(out), 1e-4); occlude(geo, (cache['v' + type] ??= voxels(geo))); return { S, geo: dentable(geo) };
+  for (const [g, col, mat, bone] of crewParts((rigs[form] ??= new Rig(S.crew)), S.crew, fine)) put(tint(g, col), S.crew.bike && bone ? 'R' : 'C', mat, bone);
+  FINE = true; const geo = mergeVertices(mergeGeometries(out), 1e-4); occlude(geo, (cache['v' + form] ??= voxels(geo))); return { S, geo: dentable(geo) };
 }
 const M4 = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), P1 = new THREE.Vector3(), S1 = new THREE.Vector3(), X = V(1, 0, 0), Z = V(0, 0, 1), X1 = V(0, 0, 0), Z1 = V(0, 0, 0), shadowMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), shadowMats = shadowMat.clone(); // de tweede voor alle wielen samen: een gedeeld materiaal wisselt elk beeld van shader
 // Alleen in de schaduwkaart tekenen: buiten die ronde staat het aantal driehoeken op nul.
@@ -378,7 +386,7 @@ export class Fleet {
       void main(){ u=position.xz*2.0; vec4 w=instanceMatrix*vec4(position,1.0); k=vec2(instanceMatrix[3].w,instanceMatrix[0].w); w.w=1.0; float h=texture2D(tGround,bakeUv(w.xz)).r+0.035; vec2 tp=(w.xz+${HALF.toFixed(1)})/${TILE.toFixed(1)}; vec4 ix=texelFetch(tSoilIx,ivec2(tp),0); if(ix.b>0.5) h+=max(0.0,soilH(soilPx(floor(ix.rg*255.0+0.5),fract(tp)*${CELLS.toFixed(1)}))); w.y=h; gl_Position=projectionMatrix*viewMatrix*w; }`,
       fragmentShader: 'varying vec2 u; varying vec2 k; void main(){ vec2 a=abs(u); float d=length(max(a-vec2(0.22,0.42),0.0)/vec2(0.72,0.56)), b=1.0-smoothstep(0.0,1.0,d); vec2 q=(vec2(abs(a.x-k.y),a.y-0.62))/vec2(k.y>0.1?0.23:0.6,0.17); float t=exp(-dot(q,q)*1.6)*(1.0-smoothstep(0.85,1.0,max(a.x,a.y))); gl_FragColor=vec4(0.012,0.007,0.005,max(b*0.70,t*0.85)*k.x); }' });
     this.blob = mk(cache.blob ??= new THREE.PlaneGeometry(1, 1, 6, 10).rotateX(-Math.PI / 2), N, bm, false); this.blob.renderOrder = 2;
-    this.views = cars.map((c) => new CarView(c, scene, q, this)); this.scene = scene;
+    this.views = cars.map((c) => new CarView(c, scene, q, this)); prune(); this.scene = scene;
   }
   spare() { return this.views.flatMap((v) => v.parts.filter(Boolean).map((p) => [p.geo, v.partMat])); } // onderdelen die er nog aan zitten, zie warm.js
   wheel(lo, m, v, burnt) { const o = this.w[lo]; if (o.count >= o.instanceMatrix.count) return; o.setMatrixAt(o.count, m); o.dirt.setXYZW(o.count, v.mud * (1 - 0.8 * v.soak), v.wet.value, burnt, v.dust); o.count++; }
@@ -389,14 +397,18 @@ export class Fleet {
     for (const o of [...this.w, this.arms, this.pan, this.blob, this.ws, this.coils]) { o.visible = o.count > 0; for (const a of [o.instanceMatrix, o.dirt, o.instanceColor]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, o.count * a.itemSize); a.needsUpdate = true; } }
   }
 }
+// Vormen van eerdere races blijven even bewaard, zodat terugwisselen snel gaat. De oudste gaan weg, anders loopt een kampioenschap met steeds andere voertuigen het geheugen vol.
+const HELD = 20, held = [];
+function keep(k) { const i = held.indexOf(k); if (i >= 0) held.splice(i, 1); held.push(k); return k; }
+function prune() { while (held.length > HELD) { const k = held.shift(); for (const g of [cache['h' + k]?.geo, cache['l' + k]?.geo, cache['g' + k], cache['p' + k], ...(cache['q' + k] || []).map((p) => p?.geo)]) g?.dispose(); for (const n of 'hlgpq') delete cache[n + k]; } }
 export class CarView {
   constructor(car, scene, q, fleet) {
-    this.car = car; this.fleet = fleet; this.scene = scene; this.q = q; const s = car.spec, k = car.type + car.look, hi = (cache['h' + k] ??= bodyGeo(car.type, car.look, true)), lo = (cache['l' + k] ??= bodyGeo(car.type, car.look, false)), S = hi.S; this.dirt = { value: new THREE.Vector4() }; this.root = new THREE.Group(); scene.add(this.root); this.wd = S.w; this.exhaust = S.exhaust; this.shape = S;
-    this.wet = { value: 0 }; this.gone = new Array(8).fill(0); this.pose = { value: this.gone.map(() => new THREE.Matrix4()) }; this.strain = this.gone.slice(); this.swing = this.gone.map(() => ({ a: 0, v: 0, s: 1 })); this.bend = [0, 0, 0, 0]; this.lastHit = [-9, 0]; this.mud = 0; this.drip = 0; this.soak = 0; this.rinse = { value: new THREE.Vector4() }; this.dust = 0.12 + car.look * 0.02; this.n = [0, 1, 0]; const wh = { value: new THREE.Vector4(s.hf, s.hr, ...s.paint) }, lc = new THREE.Color(PAL[car.look][1]), liv = { value: new THREE.Vector4(lc.r, lc.g, lc.b, STYLE[car.look]) }; this.crew = new Rig(S.crew); const bones = { value: this.crew.bones }, o = { dirt: this.dirt, wet: this.wet, rinse: this.rinse, wh, liv, pose: this.pose, bones, vertexMat: true }, mk = (g, m) => { const e = new THREE.Mesh(g, m); e.renderOrder = m.transparent ? 0 : FIRST; this.root.add(e); return e; };
+    this.car = car; this.fleet = fleet; this.scene = scene; this.q = q; const s = car.spec, form = formOf(car), skin = paintOf(car), k = keep(form + skin.key), hi = (cache['h' + k] ??= bodyGeo(car.type, form, skin.c, true)), lo = (cache['l' + k] ??= bodyGeo(car.type, form, skin.c, false)), S = hi.S; this.dirt = { value: new THREE.Vector4() }; this.root = new THREE.Group(); scene.add(this.root); this.wd = S.w; this.exhaust = S.exhaust; this.shape = S; this.paint = skin.c;
+    this.wet = { value: 0 }; this.gone = new Array(8).fill(0); this.pose = { value: this.gone.map(() => new THREE.Matrix4()) }; this.strain = this.gone.slice(); this.swing = this.gone.map(() => ({ a: 0, v: 0, s: 1 })); this.bend = [0, 0, 0, 0]; this.lastHit = [-9, 0]; this.mud = 0; this.drip = 0; this.soak = 0; this.rinse = { value: new THREE.Vector4() }; this.dust = 0.12 + car.look * 0.02; this.n = [0, 1, 0]; const wh = { value: new THREE.Vector4(s.hf, s.hr, ...s.paint) }, lc = new THREE.Color(skin.c[1]), liv = { value: new THREE.Vector4(lc.r, lc.g, lc.b, skin.style) }; this.crew = new Rig(S.crew); const bones = { value: this.crew.bones }, o = { dirt: this.dirt, wet: this.wet, rinse: this.rinse, wh, liv, pose: this.pose, bones, vertexMat: true }, mk = (g, m) => { const e = new THREE.Mesh(g, m); e.renderOrder = m.transparent ? 0 : FIRST; this.root.add(e); return e; };
     this.hi = mk(hi.geo, carMaterial({ vertexColors: true, ...(q.coat && { clearcoat: 1, clearcoatRoughness: 0.12 }) }, { ...o, key: 'body', coat: q.coat, bump: true })); this.hi.receiveShadow = true; this.lo = mk(lo.geo, carMaterial({ vertexColors: true }, { ...o, key: 'body' }));
-    this.shadow = caster(mk(lo.geo, shadowMat), q.high ? hi.geo : lo.geo); this.shadow.customDepthMaterial = carDepth(this.pose, bones); this.glass = S.G ? mk(cache['g' + k] ??= dentable(refine(mergeGeometries(S.G.map(clean)), 0.25)), glassMaterial()) : null;
+    this.shadow = caster(mk(lo.geo, shadowMat), q.high ? hi.geo : lo.geo); this.shadow.customDepthMaterial = carDepth(this.pose, bones); this.glass = S.G?.length ? mk(cache['g' + k] ??= dentable(refine(mergeGeometries(S.G.map(clean)), 0.25)), glassMaterial()) : null;
     const nr = [7, 23, 88, 41, 15, 66, 9, 1, 54, 32, 77, 11][car.look], pg = (cache['p' + k] ??= (() => { const l = [], uv = (g, v0, v1) => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setY(i, v0 + (v1 - v0) * a.getY(i)); return g; }; for (const [L, v0, v1] of [[S.plate, 0.375, 1], [S.decal || [], 0.19, 0.345]]) for (const [x, y, z, w, h] of L) for (const sd of [-1, 1]) l.push(uv(new THREE.PlaneGeometry(w, h), v0, v1).rotateY((sd * Math.PI) / 2).translate(sd * (x + 0.012), y, z)); if (S.roof) l.push(uv(new THREE.PlaneGeometry(S.roof[3], S.roof[4]), 0.375, 1).rotateZ(Math.PI).rotateX(-Math.PI / 2).translate(S.roof[0], S.roof[1], S.roof[2])); const set = (l) => refine(mergeGeometries(l.map((g) => g.toNonIndexed())), 0.2), a = set(l), n = a.attributes.position.count, b = (S.back || []).map(([x, y, z, w, h, kind, rx = 0]) => uv(new THREE.PlaneGeometry(w, h), ...(kind === 'n' ? [0.375, 1] : [0.19, 0.345])).rotateY(Math.PI).rotateX(rx).translate(x, y, z)), g = dentable(b.length ? mergeGeometries([a, set(b)]) : a); g.userData.sides = n; return g; })());
-    this.plate = mk(pg, carMaterial({ map: (cache['t' + car.look] ??= plateTex(nr, '#' + new THREE.Color(PAL[car.look][0]).getHexString(), car.look)), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }, { dirt: this.dirt, wet: this.wet, rinse: this.rinse, wh, key: 'plate', dent: true })); this.debris = []; this.visible = true;
+    this.plate = mk(pg, carMaterial({ map: (cache['t' + car.look + skin.key] ??= plateTex(nr, '#' + new THREE.Color(skin.c[0]).getHexString(), car.look)), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }, { dirt: this.dirt, wet: this.wet, rinse: this.rinse, wh, key: 'plate', dent: true })); this.debris = []; this.visible = true;
     // losse onderdelen: vorm uit de carrosserie gesneden, zelfde lak en modder, aan twee kanten zichtbaar
     this.parts = (cache['q' + k] ??= [1, 2, 3, 4, 5, 6].map((id) => partGeo(hi.geo, id))); this.dents = new Dents([hi.geo, lo.geo, this.glass?.geometry, pg], s.open ? 0.2 : 0.12 + s.box[0] * 0.24); this.partMat = carMaterial({ vertexColors: true, side: THREE.DoubleSide }, { ...o, pose: { value: this.gone.map(() => new THREE.Matrix4()) }, bones: { value: new Rig(S.crew).bones }, key: 'body' }); const warm = new THREE.Mesh((this.parts.find(Boolean) || hi).geo, this.partMat); warm.visible = false; warm.receiveShadow = true; scene.add(warm); // alvast vertalen, zodat de eerste crash niet hapert
   }
@@ -456,7 +468,7 @@ export class CarView {
     const mesh = new THREE.Mesh(geo, this.partMat); mesh.receiveShadow = true; mesh.castShadow = false; depthFor(mesh); this.scene.add(mesh);
     const out = P1.copy(g.c).applyMatrix4(at).applyQuaternion(this.root.quaternion).clone(), o = this.add(out.clone().add(this.root.position), g.r + 0.03, { part: g, mesh, hot: push > 0.8 && Math.random() < 0.6 }, push); if (!o) { mesh.removeFromParent(); return true; } out.normalize(); for (const [k, q] of [[0, out.x], [1, Math.max(0.2, out.y)], [2, out.z]]) o.v[k] += q * 5 * push; return true;
   }
-  shards(n, x, y, z, rock) { const R = Math.random; for (let i = 0; i < n; i++) { const s = rock ? 0.06 + R() * R() * 0.32 : 0.05 + R() * 0.22; this.add(V(x + (R() - 0.5), y + R() * 0.4, z + (R() - 0.5)), s * 0.4, { panel: true, s: rock ? V(s, s * 0.7, s * 0.9) : V(s * 1.6, 0.025, s), col: new THREE.Color(rock ? (R() < 0.5 ? 0x7a4426 : 0x9b6a45) : R() < 0.55 ? PAL[this.car.look][i & 1] : 0x1a1816), life: 3 + R() * 4 }, rock ? 0.8 : 1.15); } }
+  shards(n, x, y, z, rock) { const R = Math.random; for (let i = 0; i < n; i++) { const s = rock ? 0.06 + R() * R() * 0.32 : 0.05 + R() * 0.22; this.add(V(x + (R() - 0.5), y + R() * 0.4, z + (R() - 0.5)), s * 0.4, { panel: true, s: rock ? V(s, s * 0.7, s * 0.9) : V(s * 1.6, 0.025, s), col: new THREE.Color(rock ? (R() < 0.5 ? 0x7a4426 : 0x9b6a45) : R() < 0.55 ? this.paint[i & 1] : 0x1a1816), life: 3 + R() * 4 }, rock ? 0.8 : 1.15); } }
   // Elke klap deukt het plaatwerk in. Het dichtstbijzijnde onderdeel raakt eerst los en gaat dan klapperen, nog een klap en het vliegt eraf. Wielen raken krom.
   dent(e) {
     const c = this.car, open = c.spec.open; if (c.ghost > 0 && !c.wrecked) return; if (this.clock - this.lastHit[0] < 0.14 && e.a < this.lastHit[1] * 1.25) return; this.lastHit = [this.clock, e.a];

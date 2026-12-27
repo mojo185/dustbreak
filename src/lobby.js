@@ -4,12 +4,13 @@ import { openLine } from './link.js';
 import { TRACKS } from './tracks.js';
 import { LIGHTS, lightName } from './light.js';
 import { SPECS } from './vehicle.js';
+import { modelOf } from './garage.js';
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const WAIT = 40000; // zo lang zoeken we naar de kamer
 
 export class Lobby {
-  // api: { name, type, bots, botCars(), track, setName(t), setType(k), events (voor Room), lead (ms), opened(room), left(), tap() }
+  // api: { name, type, model, models(), bots, botCars(), track, setName(t), setType(k, model), events (voor Room), lead (ms), opened(room), left(), tap() }
   constructor(root, api, connect = openLine) {
     this.root = root; this.api = api; this.connect = connect; this.room = null; this.code = ''; this.note = ''; this.busy = false; this.try = 0; this.body = root.querySelector('.rows');
     root.querySelector('.dicht').onclick = () => this.leave();
@@ -28,7 +29,7 @@ export class Lobby {
     if (navigator.onLine === false) return this.fail('Je hebt geen internetverbinding.');
     try { line = await this.connect(code, host, (why) => { if (me !== this.try || why !== 'peer-connect-failed') return; const t = 'Jullie netwerken laten geen rechtstreekse verbinding toe. Probeer een ander netwerk, bijvoorbeeld wifi in plaats van mobiel internet.'; if (host) { this.note = `Een vriend probeerde mee te doen. ${t}`; this.draw(); } else if (this.room?.hostId === null) this.fail(t); }); } catch (e) { console.error(e); if (me === this.try) this.fail('Verbinden lukt niet. Controleer je internet en probeer het opnieuw.'); return; }
     if (me !== this.try) { line.close(); return; }
-    const ev = this.api.events; this.room = new Room(line, { name: this.api.name(), type: this.api.type() }, { ...ev, change: () => { if (this.room && this.busy && (host || this.room.me.id)) { this.busy = false; this.note = ''; clearTimeout(this.timer); this.api.opened(this.room); } ev.change?.(); if (this.open) this.draw(); }, error: (t) => this.fail(t) });
+    const ev = this.api.events; this.room = new Room(line, { name: this.api.name(), type: this.api.type(), model: this.api.model() }, { ...ev, change: () => { if (this.room && this.busy && (host || this.room.me.id)) { this.busy = false; this.note = ''; clearTimeout(this.timer); this.api.opened(this.room); } ev.change?.(); if (this.open) this.draw(); }, error: (t) => this.fail(t) });
     if (host) { this.room.bots = this.api.bots(); this.room.light = this.api.light(); this.room.setTrack(this.api.track()); } else this.timer = setTimeout(() => this.fail('Geen kamer gevonden. Klopt de code, en heeft je vriend de kamer nog open?'), WAIT);
   }
   async share() {
@@ -53,8 +54,8 @@ export class Lobby {
   inside() {
     const r = this.room, host = r.host, code = el('output', 'code', this.code), wait = r.players.filter((p) => !r.isReady(p)).length, alone = r.players.length < 2; code.setAttribute('aria-label', 'Code van de kamer');
     const l = [this.row('Code', 'Deel hem alleen met vrienden', code, this.button(navigator.share ? 'Delen' : 'Kopieer link', () => this.share()))], who = el('ul', 'spelers');
-    for (const p of r.players) { const i = el('li', p.id === r.me.id ? 'me' : ''); i.append(el('b', '', p.name), el('span', '', SPECS[p.type].kind), el('span', '', r.isReady(p) ? 'klaar' : 'laadt de baan')); who.append(i); } l.push(who);
-    const mine = this.pick('Je voertuig', Object.entries(SPECS).map(([k, s]) => [k, `${s.name}, ${s.kind.toLowerCase()}`]), r.me.type, (k) => { this.api.setType(k); r.setType(k); }); mine.dataset.k = 'auto'; l.push(this.row('Je voertuig', '', mine));
+    for (const p of r.players) { const i = el('li', p.id === r.me.id ? 'me' : ''); i.append(el('b', '', p.name), el('span', '', p.model ? modelOf(p.type, p.model).name : SPECS[p.type].kind), el('span', '', r.isReady(p) ? 'klaar' : 'laadt de baan')); who.append(i); } l.push(who);
+    const mine = this.pick('Je voertuig', this.api.models().map((m) => [`${m.type} ${m.model}`, `${m.name}, ${SPECS[m.type].kind.toLowerCase()}`]), `${r.me.type} ${r.me.model}`, (v) => { const [k, n] = v.split(' '); this.api.setType(k, +n); r.setType(k, +n); }); mine.dataset.k = 'auto'; l.push(this.row('Je voertuig', '', mine));
     const track = this.pick('Baan', Object.entries(TRACKS).map(([k, t]) => [k, t.name]), r.track, (k) => r.setTrack(k), !host); track.dataset.k = 'baan';
     const laps = this.pick('Ronden', [1, 2, 3, 4, 5].map((n) => [n, `${n}`]), r.laps, (n) => r.setTrack(r.track, +n), !host); laps.dataset.k = 'ronden';
     const light = this.pick('Licht en weer', Object.keys(LIGHTS).map((k) => [k, lightName(k, TRACKS[r.track])]), r.light, (k) => r.setLight(k), !host); light.dataset.k = 'licht';
