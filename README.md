@@ -1,6 +1,6 @@
 # Dustbreak
 
-Off-road canyonrace in de browser: acht wagens, drie ronden, schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Alles wordt in code gemaakt.
+Off-road race in de browser: acht rijders, vier soorten voertuigen (ook motoren), twee banen, een klein kampioenschap, schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Alles wordt in code gemaakt.
 
 ## Spelen
 
@@ -16,19 +16,23 @@ Lokaal: `npm start` en open http://localhost:8080.
 | Menu (verder, herstarten, hoofdmenu) | P of Esc | Start | knop Menu |
 | Camera, geluid, fps | C, M, F | | in het menu (geluid, fps) |
 
+In het kampioenschap rijd je vier races van twee ronden, om en om op Rood Ravijn en Zoutgroeve. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
+
 Boost verhit de motor. Bij een volle balk ontploft hij, piepjes waarschuwen vooraf. Modder en sprongen koelen af, water nog veel sneller, en een geslaagde barrelroll ook. Die ontstaat alleen door het terrein, bij een scheve afzet of een harde klap. Wie op zijn dak landt, is meteen total loss. Een voorligger rammen kan zonder jezelf uit te schakelen, tenzij je wagen al zwaar beschadigd is (rook uit de kap) of de ander veel zwaarder is.
 
 ## Opbouw
 
-- `src/world.js`: routes, hoogtekaart, schansen, modder en vooraf berekend zonlicht
+- `src/tracks.js`: de gegevens per baan: route, schansen, modder, water, landschap en kleuren
+- `src/world.js`: maakt van die gegevens een wereld: routes, hoogtekaart, schansen, modder en vooraf berekend zonlicht
 - `src/vehicle.js`: rijgedrag, vering, botsingen en de eigenschappen per voertuig (`SPECS`)
 - `src/soil.js`: de modderlaag. Een raster van 25 cm boven op de hoogtekaart waar banden geulen in drukken die de hele race blijven liggen. Zware wagens drukken dieper, verse modder zuigt meer dan een vastgereden spoor
 - `src/world.js` legt ook de doorwaadbare plassen vast (`fords`)
 - `src/race.js`: wedstrijdverloop, ronden en posities
+- `src/cup.js`: het kampioenschap: races, punten, stand en startopstelling
 - `src/driver.js`: het brein van de tegenstanders. Per rijder staan karakter en vaardigheden in `DRIVERS`: tempo, agressie, foutgevoeligheid, routevoorkeur, verdedigen en wrok
 - `src/shading.js`, `src/post.js`, `src/effects.js`: licht, materialen, nabewerking, stof en modder. Stof, rook en vuur worden apart op halve resolutie getekend, zodat dikke wolken betaalbaar blijven
 - `src/landscape.js`, `src/carmodels.js`: decor en voertuigen
-- `src/culling.js`, `src/pvs.js`: overslaan wat achter wanden, buiten beeld of te ver weg is. Draai `node tools/build-pvs.mjs` na elke wijziging aan `src/world.js`
+- `src/culling.js`, `src/pvs.js`: overslaan wat achter wanden, buiten beeld of te ver weg is. Draai `node tools/build-pvs.mjs` na elke wijziging aan `src/world.js` of `src/tracks.js`
 - `src/synth.js`, `src/music.js`: alle klanken en de muziek, in code uitgerekend door `src/audioworker.js`
 - `src/audio.js`: afspelen, plaatsen en mengen, plus de versnellingen die je hoort
 - `src/main.js`: menu, camera, HUD en spelverloop

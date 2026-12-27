@@ -1,8 +1,11 @@
 // Occlusion culling vooraf: per stuk baan bepalen welke terreinblokken vanaf daar zichtbaar kunnen zijn (PVS).
 // Draai opnieuw na elke wijziging aan world.js: node tools/build-pvs.mjs
 import fs from 'fs';
+import { TRACKS } from '../src/tracks.js';
 import { buildWorld, worldHash, W, N, CELL, HALF } from '../src/world.js';
-const Q = 48, C = N / Q, STEP = 8, w = buildWorld(), H = w.H, S = 6, B = N / S;
+const Q = 48, C = N / Q, STEP = 8, S = 6, B = N / S, made = {};
+for (const id of Object.keys(TRACKS)) {
+const w = buildWorld(id), H = w.H;
 // hoogste punt per deelvak van 6x6 cellen: dat moet achter een rand verborgen zijn
 const top = new Float32Array(B * B), tx = new Float32Array(B * B), tz = new Float32Array(B * B);
 for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { let m = -1e9; for (let b = 0; b <= S; b++) for (let a = 0; a <= S; a++) { const h = H[(j * S + b) * W + i * S + a]; if (h > m) { m = h; tx[j * B + i] = (i * S + a) * CELL - HALF; tz[j * B + i] = (j * S + b) * CELL - HALF; } } top[j * B + i] = m; }
@@ -18,5 +21,7 @@ const raw = cells.map(([R, i0]) => {
 // ruim nemen: ook wat vanuit de buurvakken zichtbaar is
 let sum = 0; const out = new Uint8Array(cells.length * C * C / 8);
 let base = 0; for (const R of w.routes) { const n = Math.ceil(R.n / STEP); for (let c = 0; c < n; c++) for (let o = 0; o < C * C; o++) { let v = 0; for (const d of [-1, 0, 1]) { const q = R.closed ? (c + d + n) % n : Math.min(n - 1, Math.max(0, c + d)); v |= raw[base + q][o]; } if (v) { sum++; out[(base + c) * C * C / 8 + (o >> 3)] |= 1 << (o & 7); } } base += n; }
-fs.writeFileSync(new URL('../src/pvs.js', import.meta.url), `// Gemaakt door tools/build-pvs.mjs. Niet met de hand wijzigen.\nexport const PVS_STEP = ${STEP}, PVS_HASH = '${worldHash(w)}';\nexport const PVS_DATA = '${Buffer.from(out).toString('base64')}';\n`);
-console.log('vakken', cells.length, 'gemiddeld zichtbaar', (sum / cells.length).toFixed(1), 'van', C * C, 'bytes', out.length);
+made[id] = { hash: worldHash(w), data: Buffer.from(out).toString('base64') };
+console.log(id, 'vakken', cells.length, 'gemiddeld zichtbaar', (sum / cells.length).toFixed(1), 'van', C * C, 'bytes', out.length);
+}
+fs.writeFileSync(new URL('../src/pvs.js', import.meta.url), `// Gemaakt door tools/build-pvs.mjs. Niet met de hand wijzigen.\nexport const PVS_STEP = ${STEP};\nexport const PVS = {\n${Object.entries(made).map(([k, v]) => `  ${k}: { hash: '${v.hash}', data: '${v.data}' },\n`).join('')}};\n`);

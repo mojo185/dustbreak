@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Dustbreak</title>
-<meta name="claude:search" content="Dustbreak is een 3D off-road racespel in de browser: acht wagens racen drie ronden door een rode woestijncanyon met schansen, modder, stof en crashes. Kies een buggy, rallytruck of zware truck en speel met toetsenbord, gamepad of aanraakknoppen. Filmisch tegenlicht en stofwolken.">
+<meta name="claude:search" content="Dustbreak is een 3D off-road racespel in de browser: acht rijders racen door een rode canyon en een witte zoutgroeve met schansen, modder, stof en crashes. Kies een motor, buggy, rallytruck of zware truck, rijd een losse race of een kampioenschap en speel met toetsenbord, gamepad of aanraakknoppen. Filmisch tegenlicht en stofwolken.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#1a0d07">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23b3200d'/><path d='M3 24l8-14 5 7 4-5 9 12z' fill='%23f2e4c8'/></svg>">
@@ -12,14 +12,16 @@
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="load"><h1>Dustbreak</h1><div class="bar"><i id="bar"></i></div><p id="loadmsg">Canyon uithakken</p></div>
+<div id="load"><h1>Dustbreak</h1><div class="bar"><i id="bar"></i></div><p id="loadmsg">Baan uithakken</p></div>
 
 <main id="menu" hidden>
   <h1>Dustbreak</h1>
   <div class="pick">
+    <div class="cars where" id="where" role="radiogroup" aria-label="Baan of kampioenschap"></div>
+    <p id="wdesc" class="desc"></p>
     <div class="cars" id="cars" role="radiogroup" aria-label="Voertuig"></div>
-    <p id="desc"></p>
-    <div class="go"><button id="start" class="big">Start race</button><button id="qual" class="plain"></button><button class="plain snd"></button><button id="fpsb" class="plain">Toon fps</button></div>
+    <p id="desc" class="desc"></p>
+    <div class="go"><button id="start" class="big">Start race</button><button id="cupnew" class="plain" hidden>Opnieuw beginnen</button><button id="qual" class="plain"></button><button class="plain snd"></button><button id="fpsb" class="plain">Toon fps</button></div>
     <div class="vol"><label>Muziek<input type="range" min="0" max="100" step="5" data-vol="muziek"></label><label>Effecten<input type="range" min="0" max="100" step="5" data-vol="effecten"></label></div>
   </div>
   <p class="keys" id="keys">Sturen <b>pijltjes</b> of <b>WASD</b>, boost <b>Shift</b>, handrem <b>spatie</b>, camera <b>C</b>, terug op de baan <b>R</b>, menu <b>P</b>, fps <b>F</b></p>

@@ -5,14 +5,20 @@ import { rng, clamp, smooth } from './noise.js';
 import { TILE, S, CELLS, LO, SPAN, THICK, SOIL_SLOPE } from './soil.js';
 
 export const sunDir = new THREE.Vector3(...SUN);
-export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, uSun: { value: sunDir } };
+export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) } };
+// Sfeer van een baan: kleurtoon van de grond, kleur van de nevel en van het stof. De nevelkleur loopt via scene.fog, dan krijgt elk materiaal hem vanzelf.
+export function setLook(look, scene) { U.uTone.value.set(...look.tone); U.uDust.value.set(...look.dust); U.fogColor.value.setRGB(...look.haze); scene.fog.color.copy(U.fogColor.value); }
 
 // ---------- nevel met gloed richting de zon ----------
 export const HAZE = /* glsl */ `
+#ifndef HAZE_TINT
+#define HAZE_TINT
+uniform vec3 fogColor;
+#endif
 vec3 hazeColor(vec3 d){
   float s = max(dot(d, normalize(vec3(${SUN.map((v) => v.toFixed(5)).join(',')}))), 0.0);
   vec3 c = mix(vec3(0.74,0.55,0.41), vec3(0.50,0.50,0.54), clamp(-dot(d.xz, normalize(vec2(${SUN[0].toFixed(5)},${SUN[2].toFixed(5)})))*0.6+0.35,0.0,1.0));
-  return c + vec3(1.0,0.60,0.28)*(pow(s,4.0)*0.72) + vec3(1.0,0.78,0.5)*pow(s,32.0)*1.1;
+  return c*fogColor + vec3(1.0,0.60,0.28)*(pow(s,4.0)*0.72) + vec3(1.0,0.78,0.5)*pow(s,32.0)*1.1;
 }
 float hazeAmount(vec3 v, float camY){
   float d = length(v); float dy = v.y;
@@ -76,6 +82,7 @@ export function bakeTextures(world) {
   for (let o = 0; o < W * W; o++) {
     d[o * 4] = world.sun[o] * 255; d[o * 4 + 1] = world.ao[o] * 255; d[o * 4 + 2] = world.mud[o] * 255; d[o * 4 + 3] = clamp((world.edge[o] + 16) / 40) * 255; hgt[o * 2] = THREE.DataUtils.toHalfFloat(world.H[o]); hgt[o * 2 + 1] = THREE.DataUtils.toHalfFloat(world.kind[o]);
   }
+  U.tBake.value?.dispose(); U.tGround.value?.dispose();
   const mk = (a, f, ty) => { const t = new THREE.DataTexture(a, W, W, f, ty); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
   for (const k of ['tBake', 'tGround', 'tSoil', 'tSoilIx']) U[k].value?.dispose();
   U.tBake.value = mk(d, THREE.RGBAFormat, THREE.UnsignedByteType); U.tGround.value = mk(hgt, THREE.RGFormat, THREE.HalfFloatType);
@@ -94,10 +101,11 @@ export function flushSoil(renderer, soil, x, z, max) {
   st.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); st.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); st.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
 }
 // Lage frequenties een keer voormengen op de grafische chip: scheelt vier textuurstappen per pixel.
+let mixRt = null;
 export function bakeMix(renderer) {
   const rt = new THREE.WebGLRenderTarget(W, W, { depthBuffer: false }), sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, uniforms: U, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.0,1.0); }', fragmentShader: `varying vec2 v; uniform sampler2D tRock,tSand,tGround; void main(){ vec2 p=(v*${W.toFixed(1)}-0.5)*${CELL.toFixed(6)}-${HALF.toFixed(1)}; float y=texture2D(tGround,v).r; float a=textureLod(tRock,p*0.011,0.0).b, b=textureLod(tSand,p*0.031,1.0).b, c=textureLod(tSand,p*0.021+0.11,1.0).b, d=smoothstep(0.52,0.72,textureLod(tRock,vec2(p.x+p.y,y*0.12)*0.028,1.0).b); gl_FragColor=vec4(a,b,c,d); }` })); q.frustumCulled = false; sc.add(q);
-  renderer.setRenderTarget(rt); renderer.render(sc, cam); renderer.setRenderTarget(null); q.geometry.dispose(); q.material.dispose(); U.tMix.value = rt.texture;
+  renderer.setRenderTarget(rt); renderer.render(sc, cam); renderer.setRenderTarget(null); q.geometry.dispose(); q.material.dispose(); mixRt?.dispose(); mixRt = rt; U.tMix.value = rt.texture;
 }
 export const BAKE_UV = `vec2 bakeUv(vec2 p){ return ((p+${HALF.toFixed(1)})/${CELL.toFixed(6)}+0.5)/${W.toFixed(1)}; }`;
 
@@ -113,7 +121,7 @@ export function patch(mat, { pars = '', color = '', rough = '', normal = '', vpa
           wq = instanceMatrix*wq; wn = mat3(instanceMatrix)*wn;
         #endif
         vWP = (modelMatrix*wq).xyz; vWN = mat3(modelMatrix)*wn;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tGround; uniform vec3 uSun; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${pars}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tGround; uniform vec3 uSun,uDust; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${pars}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); float newR = roughness; float wetness = 0.0;\n${color}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = newR;\n${rough}`)
       .replace('#include <normal_fragment_maps>', normal ? `#include <normal_fragment_maps>\n${normal}` : '#include <normal_fragment_maps>')
@@ -130,7 +138,7 @@ export function patch(mat, { pars = '', color = '', rough = '', normal = '', vpa
 const AMBIENT = /* glsl */ `
 vec3 skyLight(vec3 n){ return max(vec3(1.018,0.862,0.865) + vec3(0.217,0.151,0.087)*n.x + vec3(0.077,0.243,0.414)*n.y + vec3(0.102,0.071,0.037)*n.z, 0.0); }`;
 // Goedkoop materiaal voor alles wat geen lak is: diffuus zonlicht x gebakken zon, plus omgevingslicht.
-export function patchFast(mat, { pars = '', color = '', vpars = '', vert = '', vary = '', uniforms = {}, key = '', normal = true } = {}) {
+export function patchFast(mat, { tone = false, pars = '', color = '', vpars = '', vert = '', vary = '', uniforms = {}, key = '', normal = true } = {}) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, uniforms); vpars += vary; pars = vary + pars; vary = '';
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${vpars}`)
@@ -141,11 +149,11 @@ export function patchFast(mat, { pars = '', color = '', vpars = '', vert = '', v
           wq = instanceMatrix*wq; wn = mat3(instanceMatrix)*wn;
         #endif
         vWP = (modelMatrix*wq).xyz; vWN = mat3(modelMatrix)*wn;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tCliff,tGround,tMix,tSky; uniform sampler2D tSoil,tSoilIx; uniform vec3 uSun; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${pars}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); vec3 extra = vec3(0.0);\n${color}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tCliff,tGround,tMix,tSky,tSoil,tSoilIx; uniform vec3 uSun,uDust; uniform vec4 uTone; vec3 groundTone(vec3 c, float mud){ float l=dot(c,vec3(0.35,0.5,0.15)); return mix(c,uTone.rgb*(l/(l+0.2))*mix(vec3(1.0),vec3(0.40,0.36,0.33),mud),uTone.a); } varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${pars}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); vec3 extra = vec3(0.0);\n${color}\n${tone ? 'diffuseColor.rgb = groundTone(diffuseColor.rgb, smoothstep(0.25,0.7,bake.b));' : ''}`)
       .replace('#include <normal_fragment_maps>', normal ? 'normal = normalize((viewMatrix*vec4(newN,0.0)).xyz);' : 'newN = normalize((vec4(normal,0.0)*viewMatrix).xyz);')
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= bake.r;')
-      .replace('#include <lights_fragment_maps>', '').replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*0.35 + vec3(0.26,0.145,0.075)*(1.0-bake.r))*bake.g; totalEmissiveRadiance += extra;`);
+      .replace('#include <lights_fragment_maps>', '').replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*0.35 + vec3(0.26,0.145,0.075)*uDust*(1.0-bake.r))*bake.g; totalEmissiveRadiance += extra;`);
   };
   mat.customProgramCacheKey = () => 'f' + key; return mat;
 }
@@ -206,7 +214,7 @@ void mudLook(vec4 so, float k, vec3 N0, vec4 s1, vec4 dt, float mb, vec4 bake, i
 
 export function terrainMaterial(far, lite = false) {
   return patchFast(new THREE.MeshLambertMaterial(), {
-    key: 'terrain' + far + lite, pars: earth(far) + MUD, color: /* glsl */ `
+    tone: true, key: 'terrain' + far + lite, pars: earth(far) + MUD, color: /* glsl */ `
     float rk; vec4 m = texture2D(tMix, bakeUv(vWP.xz)); vec4 s1;
     earth(vWP, normalize(vWN), 0.0, m, diffuseColor.rgb, newN, rk, s1);
     float edge = bake.a*40.0-16.0;
@@ -237,7 +245,7 @@ export function terrainMaterial(far, lite = false) {
 // De modderhuid dicht bij de camera: een fijn net dat de hoogte van de sporen volgt en aan de randen onder het zand verdwijnt.
 export function mudMaterial(fade) {
   return patchFast(new THREE.MeshLambertMaterial(), {
-    key: 'mud', uniforms: { uFade: { value: fade } }, vpars: `attribute vec4 iT; uniform vec2 uFade; uniform sampler2D tGround,tSoil; ${BAKE_UV} ${SOIL}`, vert: /* glsl */ `
+    tone: true, key: 'mud', uniforms: { uFade: { value: fade } }, vpars: `attribute vec4 iT; uniform vec2 uFade; uniform sampler2D tGround,tSoil; ${BAKE_UV} ${SOIL}`, vert: /* glsl */ `
     vec2 mg = position.xz, mp = iT.xy+mg*${(TILE / CELLS).toFixed(4)}; float e0 = ${CELL.toFixed(6)};
     float g0 = texture2D(tGround,bakeUv(mp)).r;
     objectNormal = normalize(vec3(g0-texture2D(tGround,bakeUv(mp+vec2(e0,0.0))).r, e0, g0-texture2D(tGround,bakeUv(mp+vec2(0.0,e0))).r));
@@ -248,7 +256,7 @@ export function mudMaterial(fade) {
 }
 export function rockMaterial(bias = 0, far = false) {
   return patchFast(new THREE.MeshLambertMaterial(), {
-    key: 'rock' + bias + far, pars: earth(far), color: `
+    tone: true, key: 'rock' + bias + far, pars: earth(far), color: `
     float rk; vec4 s1; vec4 m = texture2D(tMix, bakeUv(vWP.xz)); earth(vWP, normalize(vWN), ${bias.toFixed(2)}, m, diffuseColor.rgb, newN, rk, s1);
     ${bias > -0.5 ? '' : 'float gy = texture2D(tGround, bakeUv(vWP.xz)).r; float g = 1.0-smoothstep(0.0,0.7,vWP.y-gy); diffuseColor.rgb*=1.0-0.35*g; bake.g*=1.0-0.4*g;'}`,
   });
@@ -280,8 +288,8 @@ export function carMaterial(opts, { dirt, wet, wh, liv, gone, key, vertexMat = f
     float dm = smoothstep(0.0,0.09,thick)*(1.0-lampK*0.75), wetK = uWet*(0.55+0.45*a1.b);
     float film = clamp(uDirt.w*(0.22+0.42*max(vWN.y,0.0)+0.55*base)*(0.45+0.9*a1.b),0.0,0.85)*(1.0-lampK*0.8);
     ${vertexMat ? 'totalEmissiveRadiance += (vMat.z > 1.5 ? vec3(1.0,0.028,0.008)*uDirt.y : vMat.z > 0.5 ? vec3(1.0,0.72,0.39)*5.0*(1.0-uDirt.z) : vec3(0.0))*(1.0-dm*0.7);' : ''}
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45,0.295,0.19), film);
-    vec3 mudC = mix(vec3(0.30,0.18,0.11), vec3(0.125,0.068,0.040), wetK)*(0.62+0.75*a2.b);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45,0.295,0.19)*uDust, film);
+    vec3 mudC = mix(vec3(0.30,0.18,0.11), vec3(0.125,0.068,0.040), wetK)*mix(vec3(1.0),uDust,0.7)*(0.62+0.75*a2.b);
     diffuseColor.rgb = mix(diffuseColor.rgb, mudC, dm);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), uDirt.z*0.85);
     float dcl = max(max(film,dm),uDirt.z); newR = mix(mix(newR, 0.85, max(film,uDirt.z)), mix(0.92,0.46,wetK), dm); newM *= 1.0-dcl; wetness = 1.0;`,
@@ -326,16 +334,16 @@ vec3 sky(vec3 d, float disc){
 }`;
 export function makeSky(renderer, size) {
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sc = new THREE.Scene();
-  const mat = (disc) => new THREE.ShaderMaterial({ depthTest: false, uniforms: { uSun: U.uSun }, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.0,1.0); }', fragmentShader: `varying vec2 v; uniform vec3 uSun; ${HAZE} ${SKY}\nvoid main(){ float a=(v.x-0.5)*6.2831853, b=(v.y-0.5)*3.14159265; vec3 d=vec3(cos(b)*cos(a), sin(b), cos(b)*sin(a)); gl_FragColor=vec4(d.y<-0.02 && ${disc}.0<0.5 ? mix(hazeColor(d),vec3(0.42,0.22,0.12),0.7) : sky(d,${disc}.0),1.0); }` });
+  const mat = (disc) => new THREE.ShaderMaterial({ depthTest: false, uniforms: { uSun: U.uSun, fogColor: U.fogColor }, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.0,1.0); }', fragmentShader: `varying vec2 v; uniform vec3 uSun; ${HAZE} ${SKY}\nvoid main(){ float a=(v.x-0.5)*6.2831853, b=(v.y-0.5)*3.14159265; vec3 d=vec3(cos(b)*cos(a), sin(b), cos(b)*sin(a)); gl_FragColor=vec4(d.y<-0.02 && ${disc}.0<0.5 ? mix(hazeColor(d),vec3(0.42,0.22,0.12),0.7) : sky(d,${disc}.0),1.0); }` });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat(0)); quad.frustumCulled = false; sc.add(quad);
   const rt = (w) => new THREE.WebGLRenderTarget(w, w / 2, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping });
   const big = rt(size); renderer.setRenderTarget(big); renderer.render(sc, cam);
   const small = rt(256); renderer.setRenderTarget(small); renderer.render(sc, cam); renderer.setRenderTarget(null);
   small.texture.mapping = THREE.EquirectangularReflectionMapping;
-  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromEquirectangular(small.texture).texture; small.dispose(); U.tSky.value = big.texture;
+  const pm = new THREE.PMREMGenerator(renderer), envRt = pm.fromEquirectangular(small.texture), env = envRt.texture; small.dispose(); pm.dispose(); quad.geometry.dispose(); quad.material.dispose(); U.tSky.value = big.texture;
   // koepel: uit de gebakken textuur, met een scherpe zonneschijf in de shader
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(3000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: big.texture }, uSun: U.uSun }, vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0); gl_Position=p.xyww; }',
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(3000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: big.texture }, uSun: U.uSun, fogColor: U.fogColor }, vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0); gl_Position=p.xyww; }',
     fragmentShader: `varying vec3 d; uniform sampler2D t; uniform vec3 uSun; ${HAZE} void main(){ vec3 n=normalize(d); vec2 uv=vec2(atan(n.z,n.x)/6.2831853+0.5, asin(clamp(n.y,-1.0,1.0))/3.14159265+0.5); vec3 c=textureLod(t,uv,0.0).rgb; if(n.y<0.004) c=hazeColor(n); float s=dot(n,uSun); c+=vec3(1.0,0.86,0.62)*50.0*smoothstep(0.99955,0.9998,s); gl_FragColor=vec4(c,1.0); }` }));
   dome.frustumCulled = false; dome.renderOrder = 5;
-  return { env, dome };
+  return { env, dome, dispose() { dome.removeFromParent(); dome.geometry.dispose(); dome.material.dispose(); big.dispose(); envRt.dispose(); } };
 }
