@@ -1,7 +1,9 @@
 // Deeltjes (stof, modder, vuur, vonken) en bandensporen.
 import * as THREE from 'three';
-import { U, HAZE, BAKE_UV } from './shading.js';
-import { rng, clamp } from './noise.js';
+import { U, HAZE, BAKE_UV, SOIL } from './shading.js';
+import { HALF } from './world.js';
+import { TILE, CELLS } from './soil.js';
+import { rng, clamp, lerp, smooth } from './noise.js';
 
 function smokeTex() {
   const n = 256, h = n / 2, d = new Uint8Array(n * n * 4), r = rng(3); // 2x2 atlas van rookpluimen: r = dichtheid, gb = helling
@@ -57,17 +59,18 @@ export class Particles {
 
 export class Tracks {
   constructor(scene, cars, len) { // alle sporen in een geometrie: een tekenopdracht, en per frame alleen de nieuwe stukjes uploaden
-    this.n = len; const L = cars.flatMap((c) => c.wheels.filter((w) => !w.front).map((w) => ({ c, w, k: 0, d: 0, lx: 1e9, lz: 0, on: 0, full: false }))); this.list = L; const g = (this.g = new THREE.BufferGeometry()), I = [], tot = L.length * len;
+    this.n = len; const L = cars.flatMap((c) => c.wheels.filter((w) => !w.front && !w.twin).map((w) => ({ c, w, k: 0, d: 0, lx: 1e9, lz: 0, on: 0, full: false }))); this.list = L; const g = (this.g = new THREE.BufferGeometry()), I = [], tot = L.length * len;
     // elk stukje heeft eigen hoekpunten, zodat de ring zonder verschuiven kan doorlopen
-    for (let i = 0; i < tot; i++) I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2); this.P = new THREE.BufferAttribute(new Float32Array(tot * 12), 3).setUsage(THREE.DynamicDrawUsage); this.Q = new THREE.BufferAttribute(new Float32Array(tot * 12), 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.P); g.setAttribute('iq', this.Q); g.setIndex(I);
-    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: U, vertexShader: `attribute vec3 iq; varying vec3 vq; varying vec3 vC; uniform sampler2D tBake; ${BAKE_UV} ${HAZE} void main(){ vq=iq; vec3 v=position-cameraPosition; vec4 b=texture2D(tBake,bakeUv(position.xz)); vC=mix(vec3(0.17,0.085,0.045),vec3(0.05,0.026,0.015),smoothstep(0.3,0.7,b.b))*(0.35+1.5*b.r); vq.z*=0.62*(1.0-hazeAmount(v,cameraPosition.y))*(1.0-smoothstep(60.0,130.0,length(v))); gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }`, fragmentShader: `varying vec3 vq,vC; void main(){ float e=1.0-smoothstep(0.55,1.0,abs(vq.x)); float tread=0.72+0.28*step(0.42,fract(vq.y*4.5+abs(vq.x)*0.6)); gl_FragColor=vec4(vC,e*tread*vq.z*0.72); }` });
+    for (let i = 0; i < tot; i++) I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2); this.P = new THREE.BufferAttribute(new Float32Array(tot * 12), 3).setUsage(THREE.DynamicDrawUsage); this.Q = new THREE.BufferAttribute(new Float32Array(tot * 16), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.P); g.setAttribute('iq', this.Q); g.setIndex(I);
+    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: U, vertexShader: `attribute vec4 iq; varying vec3 vq; varying vec3 vC; uniform sampler2D tBake,tGround,tSoil,tSoilIx; ${BAKE_UV} ${SOIL} ${HAZE} void main(){ vq=iq.xyz; vec3 wp=position; vec3 v=position-cameraPosition; vec4 b=texture2D(tBake,bakeUv(position.xz)); vC=mix(vec3(0.17,0.085,0.045),vec3(0.05,0.026,0.015),max(smoothstep(0.3,0.7,b.b),iq.w))*(0.35+1.5*b.r); vq.z*=0.62*(1.0-hazeAmount(v,cameraPosition.y))*(1.0-smoothstep(60.0,130.0,length(v))); vec2 tp=(wp.xz+${HALF.toFixed(1)})/${TILE.toFixed(1)}; vec4 ix=texelFetch(tSoilIx,ivec2(tp),0); /* in de modder zakt het profiel mee met de bodem van het spoor */ if(ix.b>0.5){ float sh=soilH(soilPx(floor(ix.rg*255.0+0.5),fract(tp)*${CELLS.toFixed(1)})); if(sh>0.0) wp.y=texture2D(tGround,bakeUv(wp.xz)).r+sh+0.03; }
+      gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.0); }`, fragmentShader: `varying vec3 vq,vC; void main(){ float e=1.0-smoothstep(0.55,1.0,abs(vq.x)); float tread=0.72+0.28*step(0.42,fract(vq.y*4.5+abs(vq.x)*0.6)); gl_FragColor=vec4(vC,e*tread*vq.z*0.72); }` });
     const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 1; scene.add(m);
   }
   update(world) {
     const P = this.P.array, Q = this.Q.array;
-    this.list.forEach((t, li) => { const { c, w } = t, dx = w.px - t.lx, dz = w.pz - t.lz, l = Math.hypot(dx, dz); if (l < 0.8) return; const jump = l > 6; t.lx = w.px; t.lz = w.pz; const d0 = t.d; t.d += Math.min(l, 2); const a = w.ground && !jump && !c.wrecked ? Math.min(1, 0.55 + w.slip * 0.12 + w.mud * 0.4) : 0, was = t.on, old = t.e; t.on = a;
-      const hw = c.type === 'kolos' ? 0.27 : 0.18, nx = (dz / l) * hw, nz = (-dx / l) * hw, e = (t.e = []); for (const s of [-1, 1]) { const x = w.px + nx * s, z = w.pz + nz * s; e.push(x, world.height(x, z) + 0.035, z); }
-      if (jump || !old || (a === 0 && was === 0)) return; const o = (li * this.n + t.k) * 12; for (let q = 0; q < 6; q++) { P[o + q] = old[q]; P[o + 6 + q] = e[q]; } for (const [q, s, d, v] of [[0, -1, d0, was], [3, 1, d0, was], [6, -1, t.d, a], [9, 1, t.d, a]]) { Q[o + q] = s; Q[o + q + 1] = d; Q[o + q + 2] = v; }
-      t.k = (t.k + 1) % this.n; for (const b of [this.P, this.Q]) { b.addUpdateRange(o, 12); b.needsUpdate = true; } });
+    this.list.forEach((t, li) => { const { c, w } = t, dx = w.px - t.lx, dz = w.pz - t.lz, l = Math.hypot(dx, dz); if (l < 0.8) return; const jump = l > 6; t.lx = w.px; t.lz = w.pz; const d0 = t.d; t.d += Math.min(l, 2); const a = w.ground && !jump && !c.wrecked ? Math.min(1, 0.55 + w.slip * 0.12 + w.mud * 0.4 + w.carry * 0.4) * lerp(1, 0.4, smooth(0.6, 0.85, world.kindAt(w.px, w.pz)) * (1 - Math.max(w.mud, w.carry))) : 0, was = t.on, old = t.e; t.on = a;
+      const hw = c.spec.tread ?? 0.18, nx = (dz / l) * hw, nz = (-dx / l) * hw, e = (t.e = []); for (const s of [-1, 1]) { const x = w.px + nx * s, z = w.pz + nz * s; e.push(x, world.top(x, z) + 0.035, z); } const cw = t.c0 ?? 0, c1 = (t.c0 = smooth(0.05, 0.6, w.carry));
+      if (jump || !old || (a === 0 && was === 0)) return; const o = (li * this.n + t.k) * 12, O = o / 3 * 4; for (let q = 0; q < 6; q++) { P[o + q] = old[q]; P[o + 6 + q] = e[q]; } for (const [q, s, d, v, m] of [[0, -1, d0, was, cw], [4, 1, d0, was, cw], [8, -1, t.d, a, c1], [12, 1, t.d, a, c1]]) { Q[O + q] = s; Q[O + q + 1] = d; Q[O + q + 2] = v; Q[O + q + 3] = m; }
+      t.k = (t.k + 1) % this.n; this.P.addUpdateRange(o, 12); this.Q.addUpdateRange(O, 16); this.P.needsUpdate = this.Q.needsUpdate = true; });
   }
 }

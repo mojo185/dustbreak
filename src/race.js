@@ -8,7 +8,7 @@ export class Race {
   constructor(world, playerType = 'pickup', seed = 5, laps = LAPS) {
     this.world = world; this.laps = laps; this.time = -4; this.r = rng(seed); this.cars = []; this.finishOrder = []; this.demo = false;
     this.hunter = null; this.truce = 0; this.news = null; this.rams = 0; this.errs = {}; // hunter = wie de speler nu wil rammen, truce = tot wanneer de speler rust heeft
-    const R = world.main;
+    const R = world.main; world.soil?.reset(); // nieuwe race, verse modder
     for (let i = 0; i < 8; i++) {
       const pl = i === 7, c = new Car(pl ? playerType : DRIVERS[i].type, world), back = 8 + Math.floor(i / 2) * 9, j = R.at(-Math.round(back / R.step)), side = i % 2 ? -3.2 : 3.2;
       c.place(R.x[j] + R.tz[j] * side, R.z[j] - R.tx[j] * side, R.tx[j], R.tz[j]);

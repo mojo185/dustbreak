@@ -3,12 +3,13 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices, toCreasedNormals } from '../vendor/BufferGeometryUtils.js';
 import { N, W, CELL, HALF } from './world.js';
 import { fbm, vnoise, rng, smooth, clamp, lerp } from './noise.js';
-import { terrainMaterial, rockMaterial, propMaterial, waterMaterial } from './shading.js';
+import { TILE, CELLS } from './soil.js';
+import { terrainMaterial, mudMaterial, rockMaterial, propMaterial, waterMaterial } from './shading.js';
 import { Q, C, Culler, Field } from './culling.js';
 
 export class Terrain {
-  constructor(world, scene, scale) {
-    this.scale = scale; this.group = new THREE.Group(); scene.add(this.group); this.near = terrainMaterial(false); this.far = terrainMaterial(true); const H = world.H; this.chunks = [];
+  constructor(world, scene, scale, lite) {
+    this.scale = scale; this.group = new THREE.Group(); scene.add(this.group); this.near = terrainMaterial(false, lite); this.far = terrainMaterial(true); const H = world.H; this.chunks = [];
     const g = (i, j) => H[clamp(j, 0, N) * W + clamp(i, 0, N)];
     const idx = [1, 2, 4, 8].map((s) => {
       const n = Q / s, r = n + 1, a = [];
@@ -39,6 +40,25 @@ export class Terrain {
   }
 }
 
+// Modderhuid: per tegel van 8 m een net, dichtbij fijn en verderop grover. Alles in hooguit drie tekenopdrachten.
+class MudSkin {
+  constructor(world, scene, q) {
+    this.soil = world.soil; this.reach = q.high ? 78 : 26 + 40 * q.lod; this.near = q.high ? 34 : 8 + 9 * q.lod; const n = this.soil.tiles.length, mat = mudMaterial(new THREE.Vector2(this.reach - 16, this.reach - 5));
+    this.y = this.soil.tiles.map((t) => world.height(t.x + TILE / 2, t.z + TILE / 2));
+    this.lods = [1, 2, 4].map((s) => {
+      const c = CELLS / s, r = c + 1, P = new Float32Array(r * r * 3), Nn = new Float32Array(r * r * 3), I = []; for (let j = 0; j < r; j++) for (let i = 0; i < r; i++) { P[(j * r + i) * 3] = i * s; P[(j * r + i) * 3 + 2] = j * s; Nn[(j * r + i) * 3 + 1] = 1; }
+      for (let j = 0; j < c; j++) for (let i = 0; i < c; i++) { const o = j * r + i; if ((i + j) & 1) I.push(o, o + r, o + 1, o + 1, o + r, o + r + 1); else I.push(o, o + r + 1, o + 1, o, o + r, o + r + 1); }
+      const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); g.setIndex(I); const a = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('iT', a);
+      const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = -1; m.visible = false; scene.add(m); return { m, g, a, n: 0 }; // eerst tekenen: dekt het terrein eronder af
+    });
+  }
+  update(cu) {
+    for (const l of this.lods) l.n = 0;
+    this.soil.tiles.forEach((t, k) => { const x = t.x + TILE / 2, z = t.z + TILE / 2, d = Math.sqrt(cu.dist2(x, z)) - TILE * 0.7; if (d > this.reach || !cu.seesAt(x, z) || !cu.inView(x, this.y[k], z, 6.5)) return; const l = this.lods[d < this.near ? 0 : d < this.near * 2 ? 1 : 2], [X, Y] = this.soil.slot(k); l.a.setXYZW(l.n++, t.x, t.z, X / (CELLS + 1), Y / (CELLS + 1)); });
+    for (const l of this.lods) { l.m.visible = l.n > 0; l.g.instanceCount = l.n; if (l.n) { l.a.clearUpdateRanges(); l.a.addUpdateRange(0, l.n * 4); l.a.needsUpdate = true; } }
+  }
+}
+
 function rockGeo(seed, detail, flat = 1) {
   let g = mergeVertices(new THREE.IcosahedronGeometry(1, detail).deleteAttribute('uv').deleteAttribute('normal'), 1e-3); const p = g.attributes.position, r = rng(seed), pl = [];
   for (let i = 0; i < 11; i++) { const v = new THREE.Vector3(r() - 0.5, (r() - 0.5) * flat, r() - 0.5).normalize(); pl.push([v, 0.62 + r() * 0.3]); }
@@ -56,7 +76,7 @@ function slabGeo(seed, fine) {
 
 export function buildLandscape(world, root, q) {
   const scene = new THREE.Group(); root.add(scene); // alles hierin staat stil
-  const terrain = new Terrain(world, scene, q.lod), culler = new Culler(world), fields = []; const d = new THREE.Object3D(), r = rng(4242);
+  const terrain = new Terrain(world, scene, q.lod, q.lite), skin = new MudSkin(world, scene, q), culler = new Culler(world), fields = []; const d = new THREE.Object3D(), r = rng(4242);
   // --- stenen ---
   const rm = rockMaterial(-0.6), vis = world.rocks.filter((k) => !k.hidden);
   for (let v = 0; v < 3; v++) {
@@ -100,7 +120,7 @@ export function buildLandscape(world, root, q) {
   const wm = waterMaterial(); for (const f of world.fords) { const g = new THREE.PlaneGeometry(f.w * 2, f.l * 2, 1, 1).rotateX(-Math.PI / 2), m = new THREE.Mesh(g, wm); m.position.set(f.x, f.y, f.z); m.rotation.y = Math.atan2(f.tx, f.tz); m.renderOrder = 3; scene.add(m); culler.prop(m, 420); }
   buildProps(world, scene, r, culler);
   scene.updateMatrixWorld(true); scene.traverse((o) => { o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; });
-  return { culler, update(camera, car) { culler.update(camera, car); terrain.update(culler); for (const f of fields) f.update(culler); } };
+  return { culler, skin, update(camera, car) { culler.update(camera, car); terrain.update(culler); skin.update(culler); for (const f of fields) f.update(culler); } };
 }
 
 function buildProps(world, scene, r, culler) {
