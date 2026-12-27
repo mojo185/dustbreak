@@ -47,3 +47,6 @@ body.touch .speed{bottom:auto;top:clamp(108px,27vmin,178px);right:20px}body.touc
 @media(max-height:430px){h1{font-size:58px}#desc{min-height:0;margin-bottom:6px}.cars{margin-bottom:6px}.keys{display:none}#plist li{padding:0 10px;font-size:14px}#panel h2{margin-bottom:4px}#pnote{margin:4px 0 6px}}
 @media(prefers-reduced-motion:reduce){.heat.hot,#turn{animation:none!important}}
 #fps{position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:5;font:12px/1.3 ui-monospace,monospace;background:#000a;padding:2px 8px;pointer-events:none;white-space:nowrap}
+
+#hud::before,#hud::after{content:"";position:fixed;left:0;right:0;height:11vh;background:#000;transition:transform .25s}#hud::before{top:0;transform:translateY(-100%)}#hud::after{bottom:0;transform:translateY(100%)}
+body.cine #hud::before,body.cine #hud::after{transform:none}body.cine #hud>:not(#msg):not(.tools),body.cine #touch{opacity:0;transition:opacity .15s}body.cine #msg{top:auto;bottom:15vh}body.cine .tools{z-index:1}body.cine #pause{visibility:hidden}
