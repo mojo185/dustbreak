@@ -91,14 +91,14 @@ function leafMaterial(map, low) {
     diffuseColor.rgb *= mix(vec3(0.70,0.72,0.72), vec3(1.25,1.02,0.90), vH)*1.12; diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb,vec3(0.3,0.6,0.1))), diffuseColor.rgb, 0.80);
     ${low ? '' : 'float up = smoothstep(2.5,9.0,vLP.y); bake.r = mix(bake.r, 0.95, up); bake.g = mix(bake.g, 1.0, up);'}
     bake.g *= vColor.r; bake.r *= 0.55+0.45*vColor.r; vec3 vd = normalize(vWP-cameraPosition); // zon door het blad heen
-    extra = diffuseColor.rgb*vec3(1.25,1.15,0.35)*pow(max(dot(vd,uSun),0.0),2.0)*2.1*bake.r*vColor.r;` });
+    extra = diffuseColor.rgb*vec3(1.25,1.15,0.35)*uSunC*pow(max(dot(vd,uSun),0.0),2.0)*2.1*bake.r*vColor.r;` });
 }
 
 function fallsMaterial() {
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: U, vertexShader: 'varying vec3 w; varying vec2 v; void main(){ v=uv; vec4 p=modelMatrix*vec4(position,1.0); w=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }',
-    fragmentShader: /* glsl */ `varying vec3 w; varying vec2 v; uniform sampler2D tBake,tRock,tSand; uniform float uTime; uniform vec3 uSun; ${BAKE_UV} ${HAZE}
+    fragmentShader: /* glsl */ `varying vec3 w; varying vec2 v; uniform sampler2D tBake,tRock,tSand; uniform float uTime; uniform vec3 uSun,uSunC,uAmb; ${BAKE_UV} ${HAZE}
     void main(){ float s=v.y; vec2 q=vec2(v.x*1.1,s*0.10); float a=texture2D(tRock,q*vec2(1.0,0.55)-vec2(0.0,uTime*0.21)).b, b=texture2D(tSand,q*vec2(2.3,0.8)-vec2(0.3,uTime*0.34)).b; float n=a*0.6+b*0.55, ed=1.0-smoothstep(0.55,1.0,abs(v.x*2.0-1.0)+(a-0.5)*0.5);
-      float al=smoothstep(0.30,0.62,n+ed*0.22)*ed*0.92; vec4 bk=texture2D(tBake,bakeUv(w.xz)); vec3 V=w-cameraPosition; vec3 c=mix(vec3(0.20,0.26,0.25),vec3(0.86,0.92,0.90),smoothstep(0.35,0.75,n))*(vec3(0.50,0.56,0.58)+vec3(1.5,1.15,0.8)*bk.r*(0.6+1.4*pow(max(dot(normalize(V),uSun),0.0),3.0)));
+      float al=smoothstep(0.30,0.62,n+ed*0.22)*ed*0.92; vec4 bk=texture2D(tBake,bakeUv(w.xz)); vec3 V=w-cameraPosition; vec3 c=mix(vec3(0.20,0.26,0.25),vec3(0.86,0.92,0.90),smoothstep(0.35,0.75,n))*(vec3(0.50,0.56,0.58)*uAmb+vec3(1.5,1.15,0.8)*uSunC*bk.r*(0.6+1.4*pow(max(dot(normalize(V),uSun),0.0),3.0)));
       c=mix(c,hazeColor(normalize(V)),hazeAmount(V,cameraPosition.y)); gl_FragColor=vec4(c,al); }` });
 }
 

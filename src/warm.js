@@ -15,7 +15,7 @@ export function warm(renderer, target, scene, camera, sun, roots, spare = []) {
   const undo = [], extra = new THREE.Group(), v = target.viewport.clone(), quiet = [];
   for (const [g, m] of spare) extra.add(new THREE.Mesh(g, m));
   for (const root of [...roots, extra]) root.traverse((o) => {
-    if (o.isLight) return; if (o.castShadow) depthFor(o); undo.push([o, o.visible, o.frustumCulled, o.count]); o.visible = true; o.frustumCulled = false; if (o.isInstancedMesh && !o.count) o.count = 1;
+    if (o.isLight) return; if (o.castShadow) depthFor(o); const g = o.geometry?.isInstancedBufferGeometry && !o.geometry.instanceCount && o.geometry; undo.push([o, o.visible, o.frustumCulled, o.count, g]); if (g) g.instanceCount = 1; o.visible = true; o.frustumCulled = false; if (o.isInstancedMesh && !o.count) o.count = 1;
   });
   // wat al warm is hoeft niet nog eens mee
   if (!roots.includes(scene)) for (const o of scene.children) if (!roots.includes(o) && !o.isLight && o.visible) { quiet.push(o); o.visible = false; }
@@ -23,6 +23,6 @@ export function warm(renderer, target, scene, camera, sun, roots, spare = []) {
   try { renderer.setRenderTarget(target); renderer.render(scene, camera); } finally {
     [S.left, S.right, S.top, S.bottom] = box; S.updateProjectionMatrix();
     target.viewport.copy(v); renderer.setRenderTarget(null); extra.removeFromParent(); for (const o of quiet) o.visible = true;
-    for (const [o, see, cull, n] of undo) { o.visible = see; o.frustumCulled = cull; if (o.isInstancedMesh) o.count = n; }
+    for (const [o, see, cull, n, g] of undo) { if (g) g.instanceCount = 0; o.visible = see; o.frustumCulled = cull; if (o.isInstancedMesh) o.count = n; }
   }
 }

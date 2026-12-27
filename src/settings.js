@@ -9,7 +9,10 @@ export const OPTIONS = [
   { group: 'Weer' },
   { key: 'storm', name: 'Zandstorm', keep: true, hint: 'Trekt soms tijdens een race over de baan', pick: [['Uit', { storm: false }], ['Aan', { storm: true }]] },
   { key: 'flakes', name: 'Sneeuwval', keep: true, hint: 'Op de sneeuwbaan', pick: [['Uit', { flakes: 0 }], ['Weinig', { flakes: 260 }], ['Gewoon', { flakes: 520 }], ['Veel', { flakes: 1400 }]] },
+  { key: 'rain', name: 'Regen', keep: true, hint: 'Bij onweer. De natte baan blijft', pick: [['Uit', { rain: 0 }], ['Weinig', { rain: 700 }], ['Gewoon', { rain: 1600 }], ['Veel', { rain: 3500 }]] },
+  { key: 'bolt', name: 'Bliksem', keep: true, hint: 'Zacht: rustig oplichten zonder felle flitsen', pick: [['Uit', { bolt: 0 }], ['Zacht', { bolt: 1 }], ['Vol', { bolt: 2 }]] },
   { group: 'Licht en camera' },
+  { key: 'lamps', name: 'Koplampen', hint: 'Hoeveel wagens in het donker echt de weg verlichten', pick: [['3 wagens', { lamps: 3, beams: false }], ['5 wagens', { lamps: 5, beams: true }], ['8 wagens', { lamps: 8, beams: true }]] },
   { key: 'shadow', name: 'Schaduwen', hint: 'Van wagens en decor in de buurt', pick: [['Uit', { shadow: 0, box: 22 }], ['Grof', { shadow: 512, box: 22 }], ['Gewoon', { shadow: 1024, box: 28 }], ['Scherp', { shadow: 2048, box: 28 }], ['Ver', { shadow: 2048, box: 42 }]] },
   { key: 'ao', name: 'Diepteschaduw', hint: 'Donkere hoeken en randen onder wagens', pick: [['Uit', { ao: false }], ['Aan', { ao: true }]] },
   { key: 'light', name: 'Zonlicht in het stof', pick: [['Uit', { light: false }], ['Aan', { light: true }]] },
@@ -27,8 +30,9 @@ export const OPTIONS = [
 ];
 const REAL = OPTIONS.filter((o) => o.key), byKey = Object.fromEntries(REAL.map((o) => [o.key, o]));
 export const FIELDS = [...new Set(REAL.flatMap((o) => o.pick.flatMap(([, set]) => Object.keys(set))))];
+const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches; // wie minder beweging wil, krijgt geen felle flitsen
 // Vult een kwaliteitsstand aan met de velden die hij niet zelf noemt
-export const complete = (b) => ({ fps: 0, even: true, auto: true, up: 1, glow: true, folk: true, storm: true, blur: b.film ? 2 : 1, ao: !!b.film, light: !!b.film, coat: b.high, mirror: b.film ? 2 : b.label === 'laag' ? 0 : 1, blast: b.label !== 'laag', ...b, fine: b.fine ?? !b.lite });
+export const complete = (b) => ({ fps: 0, even: true, auto: true, up: 1, glow: true, folk: true, storm: true, rain: b.high ? 3500 : b.label === 'laag' ? 700 : 1600, bolt: calm ? 1 : 2, lamps: b.high ? 8 : b.label === 'laag' ? 3 : 5, beams: b.label !== 'laag', blur: b.film ? 2 : 1, ao: !!b.film, light: !!b.film, coat: b.high, mirror: b.film ? 2 : b.label === 'laag' ? 0 : 1, blast: b.label !== 'laag', ...b, fine: b.fine ?? !b.lite });
 export const chosen = (o, q) => o.pick.findIndex(([, set]) => Object.entries(set).every(([k, v]) => q[k] === v));
 // own = eigen keuzes, bewaard als { sleutel: naam van de keuze }. Onbekende of verouderde keuzes tellen niet mee.
 export function withOwn(base, own) { const q = { ...base }; for (const [k, n] of Object.entries(own)) { const p = byKey[k]?.pick.find((x) => x[0] === n); if (p) Object.assign(q, p[1]); } return q; }

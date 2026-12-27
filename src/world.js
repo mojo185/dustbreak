@@ -1,4 +1,5 @@
 // De wereld: routes, hoogtekaart, gebakken zonlicht en stenen. Geen three.js, zodat Node dit ook kan testen.
+import { LIGHTS, sunOf } from './light.js';
 import { fbm, vnoise, clamp, lerp, smooth, rng } from './noise.js';
 import { TRACKS } from './tracks.js';
 import { Soil } from './soil.js';
@@ -6,7 +7,7 @@ import { plantTrees, canopyShade, findFalls } from './jungle.js';
 import { Life } from './life.js';
 
 export const SIZE = 1024, N = 768, CELL = SIZE / N, W = N + 1, HALF = SIZE / 2;
-export const SUN = (() => { const v = [0.80, 0.37, 0.30], l = Math.hypot(...v); return v.map((x) => x / l); })();
+export const SUN = sunOf('dag');
 
 function cr(p0, p1, p2, p3, t) {
   // centripetale Catmull-Rom
@@ -238,9 +239,10 @@ export function buildWorld(id = 'ravijn') {
 }
 
 // Zonlicht en omgevingsschaduw vooraf berekenen. Rij voor rij, zodat de laadbalk kan bewegen.
-export function* bakeLight(world) {
+export function* bakeLight(world, light = 'dag') {
+  const SUN = sunOf(light); world.light = light;
   const { H } = world, sun = new Float32Array(W * W), ao = new Float32Array(W * W);
-  const hx = SUN[0] / Math.hypot(SUN[0], SUN[2]), hz = SUN[2] / Math.hypot(SUN[0], SUN[2]), sl = (SUN[1] / Math.hypot(SUN[0], SUN[2])) * CELL * 1.25; // schaduw van wanden iets korter dan echt, anders ligt de hele canyon in het donker
+  const hx = SUN[0] / Math.hypot(SUN[0], SUN[2]), hz = SUN[2] / Math.hypot(SUN[0], SUN[2]), sl = (SUN[1] / Math.hypot(SUN[0], SUN[2])) * CELL * LIGHTS[light].lift; // schaduw van wanden iets korter dan echt, anders ligt de hele canyon in het donker
   for (let j = 0; j < W; j++) {
     for (let i = 0; i < W; i++) {
       let vis = 1; const h0 = H[j * W + i] + 0.25;

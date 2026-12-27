@@ -1,7 +1,7 @@
 // Kampioenschap: acht races, punten per plaats en een stand. Geen beeld, zodat Node dit kan testen.
 import { DRIVERS, CUP_BOTS } from './driver.js';
 
-export const ROUNDS = ['ravijn', 'zout', 'jungle', 'sneeuw', 'ravijn', 'zout', 'jungle', 'sneeuw'], POINTS = [10, 8, 6, 5, 4, 3, 2, 1], CUP_LAPS = 2;
+export const ROUNDS = ['ravijn', 'zout', 'jungle', 'sneeuw', 'ravijn', 'zout', 'jungle', 'sneeuw'], POINTS = [10, 8, 6, 5, 4, 3, 2, 1], CUP_LAPS = 2, ROUND_LIGHT = ['dag', 'avond', 'onweer', 'dag', 'nacht', 'onweer', 'avond', 'nacht']; // tweede keer op dezelfde baan: ander licht
 const NAMES = [...DRIVERS.slice(0, CUP_BOTS).map((d) => d.name), 'Jij'];
 
 export class Cup {
@@ -15,6 +15,7 @@ export class Cup {
   get round() { return this.log.length; }
   get done() { return this.round >= ROUNDS.length; }
   get track() { return ROUNDS[Math.min(this.round, ROUNDS.length - 1)]; }
+  get light() { return ROUND_LIGHT[Math.min(this.round, ROUNDS.length - 1)]; }
   record(order) { if (!this.done) this.log.push(order); }
   // Stand: punten, bij gelijke stand telt de beste uitslag in de laatste race
   standings() {

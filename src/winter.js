@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { vnoise, rng, lerp } from './noise.js';
-import { U, propMaterial, BAKE_UV, HAZE } from './shading.js';
+import { U, propMaterial, BAKE_UV, HAZE, FIRELIGHT } from './shading.js';
 import { TREES } from './jungle.js';
 import { Field } from './culling.js';
 
@@ -44,7 +44,7 @@ const iceMaterial = (key = 'ijs') => propMaterial({}, { key, normal: true, color
     diffuseColor.rgb = mix(vec3(0.13,0.27,0.36), vec3(0.62,0.76,0.85), smoothstep(0.30,0.78,a.b*0.6+b.b*0.45));
     float sn = smoothstep(0.42,0.60, N0.y+(a.b-0.5)*0.4); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82,0.87,0.94), sn);
     vec3 R = reflect(V,newN); float fr = 0.03+0.97*pow(1.0-max(dot(-V,newN),0.0),5.0); vec3 sk = textureLod(tSky, vec2(atan(R.z,R.x)/6.2831853+0.5, asin(clamp(R.y,-1.0,1.0))/3.14159265+0.5), 4.0).rgb;
-    extra = (sk*fr*0.6*bake.g + vec3(0.09,0.22,0.29)*(0.12+1.7*pow(max(dot(V,uSun),0.0),3.0)*(0.3+0.7*bake.r)+0.35*bake.r)*(0.4+a.b) + vec3(1.0,0.80,0.55)*pow(max(dot(R,uSun),0.0),90.0)*5.0*bake.r)*(1.0-sn);` });
+    extra = (sk*fr*0.6*bake.g + vec3(0.09,0.22,0.29)*(0.12*uAmb+(1.7*pow(max(dot(V,uSun),0.0),3.0)*(0.3+0.7*bake.r)+0.35*bake.r)*uSunC)*(0.4+a.b) + vec3(1.0,0.80,0.55)*uSunC*pow(max(dot(R,uSun),0.0),90.0)*5.0*bake.r)*(1.0-sn);` });
 function icicleGeo(lod) { // een rij pegels van verschillende lengte, bovenkant op 0
   const r = rng(91), gs = []; for (let i = 0; i < (lod ? 8 : 15); i++) { const x = (i / (lod ? 7 : 14) - 0.5) * 2 + (r() - 0.5) * 0.12, l = (0.25 + 0.95 * r() ** 1.6) * (1 - 0.45 * Math.abs(x)), w = (lod ? 0.085 : 0.055) + l * 0.05; gs.push(new THREE.ConeGeometry(w, l, lod ? 3 : 5, 1, true).rotateX(Math.PI).translate(x, -l / 2, 0.05 + r() * 0.12)); }
   const g = mergeGeometries(gs); g.deleteAttribute('uv'); return g;
@@ -84,11 +84,11 @@ class Snowfall {
   constructor(scene, n) {
     const g = new THREE.InstancedBufferGeometry(), a = new Float32Array(n * 4), r = rng(17); for (let i = 0; i < a.length; i++) a[i] = r(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('iF', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n;
     this.vel = { value: new THREE.Vector3() }; this.p = new THREE.Vector3(); this.t = -1;
-    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: U.uTime, tBake: U.tBake, fogColor: U.fogColor, uSun: U.uSun, uVel: this.vel }, vertexShader: /* glsl */ `attribute vec4 iF; uniform float uTime; uniform vec3 uVel,uSun; uniform sampler2D tBake; varying vec2 vU; varying vec4 vC; ${BAKE_UV} ${HAZE}
-      void main(){ vec3 box = vec3(34.0,16.0,34.0), w = vec3(-2.6,-1.9-iF.w*1.3,1.3); vec3 p = iF.xyz*box + w*uTime + vec3(sin(uTime*1.1+iF.w*40.0),0.0,cos(uTime*0.9+iF.w*70.0))*0.6; p = mod(p-cameraPosition, box)-box*0.5; float d = length(p);
+    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: U.uTime, tBake: U.tBake, fogColor: U.fogColor, uSun: U.uSun, uHaze: U.uHaze, uSunC: U.uSunC, uAmb: U.uAmb, uFire: U.uFire, uLamp: U.uLamp, uLampN: U.uLampN, uRain: U.uRain, uVel: this.vel }, vertexShader: /* glsl */ `attribute vec4 iF; uniform float uTime,uRain; uniform vec3 uVel,uSun,uSunC,uAmb; uniform sampler2D tBake; varying vec2 vU; varying vec4 vC; ${BAKE_UV} ${HAZE} ${FIRELIGHT}
+      void main(){ vec3 box = vec3(34.0,16.0,34.0), w = vec3(-2.6,-1.9-iF.w*1.3,1.3)*mix(vec3(1.0),vec3(5.0,2.0,4.4),uRain); /* sneeuwstorm: jaagt bijna plat over de baan */ vec3 p = iF.xyz*box + w*uTime + vec3(sin(uTime*1.1+iF.w*40.0),0.0,cos(uTime*0.9+iF.w*70.0))*0.6; p = mod(p-cameraPosition, box)-box*0.5; float d = length(p);
         vec3 q = (viewMatrix*vec4(p,0.0)).xyz, rel = (viewMatrix*vec4(w-uVel,0.0)).xyz; vec2 s = rel.xy-q.xy/max(-q.z,0.5)*rel.z; float l = length(s), sz = 0.018+0.022*iF.w; vec2 dir = l > 0.01 ? s/l : vec2(0.0,1.0); float st = 1.0+min(l*0.35,14.0); // vlokken worden streepjes als je hard rijdt
         q.xy += (dir*position.y*st+vec2(dir.y,-dir.x)*position.x)*sz; vU = position.xy; float sun = texture2D(tBake, bakeUv(p.xz+cameraPosition.xz)).r, a = smoothstep(1.2,3.0,d)*(1.0-smoothstep(11.0,17.0,d))/(1.0+0.16*(st-1.0));
-        vec3 V = normalize(p); vC = vec4(vec3(0.62,0.72,0.88)+vec3(1.9,1.35,0.85)*(0.35+1.4*pow(max(dot(V,uSun),0.0),4.0))*sun, a*0.85); gl_Position = projectionMatrix*vec4(q,1.0); if (a <= 0.0) gl_Position = vec4(2.0,2.0,2.0,1.0); }`,
+        vec3 V = normalize(p); vC = vec4(vec3(0.62,0.72,0.88)*uAmb+vec3(1.9,1.35,0.85)*uSunC*(0.35+1.4*pow(max(dot(V,uSun),0.0),4.0))*sun+fireLight(p+cameraPosition,vec3(0.0,-1.0,0.0))*0.7, a*0.85); gl_Position = projectionMatrix*vec4(q,1.0); if (a <= 0.0) gl_Position = vec4(2.0,2.0,2.0,1.0); }`,
     fragmentShader: 'varying vec2 vU; varying vec4 vC; void main(){ float d = length(vU); gl_FragColor = vec4(vC.rgb, vC.a*(1.0-smoothstep(0.35,1.0,d))); }' });
     const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 19; scene.add(m); this.m = m;
   }
@@ -103,5 +103,5 @@ export function buildWinter(world, scene, q, culler) {
   // ijspegels aan steile wanden
   { const n = q.high ? 700 : q.lod > 0.6 ? 420 : 240, l = []; d.rotation.order = 'YXZ'; for (let t = 0; t < n * 30 && l.length < n; t++) { const R = world.routes[r() < 0.8 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + 4 + r() * 24), x = R.x[i] - R.tz[i] * side, z = R.z[i] + R.tx[i] * side; if (world.edgeAt(x, z) < 4 || world.normal(x, z, nn)[1] > 0.5 || vnoise(x * 0.05, z * 0.05 + 9) < 0.42) continue; const f = Math.hypot(nn[0], nn[2]), a = nn[0] / f, b = nn[2] / f, s = 1.3 + r() * 2.2; d.position.set(x + a * 0.15, world.height(x, z) + 0.5, z + b * 0.15); d.rotation.set(-Math.acos(Math.min(1, f)) * 0.5, Math.atan2(a, b), 0); d.scale.set(s, s * (0.9 + r()), s); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: s * 1.6 }); } d.rotation.order = 'XYZ'; if (l.length) fields.push(new Field(scene, l, { geo: icicleGeo(false), lod: icicleGeo(true), lodAt: 26, mat: ice, max: () => 150 * V })); }
   if (world.huts.length) fields.push(new Field(scene, world.huts.map((h) => { d.position.set(h.x, h.y, h.z); d.rotation.set(0, h.yaw, 0); d.scale.setScalar(1.15); d.updateMatrix(); return { m: d.matrix.clone(), r: 6 }; }), { geo: hutGeo(), mat: hutMaterial(), max: () => 420 * V, cast: true }));
-  if (world.lift) buildLift(world, scene, culler); { const s = new Snowfall(scene, 1400); s.amount(q.flakes); fields.push(s); } return fields;
+  if (world.lift) buildLift(world, scene, culler); { const s = new Snowfall(scene, 1400); s.amount(U.uRain.value ? Math.min(1400, q.flakes * 2) : q.flakes); fields.push(s); } return fields;
 }

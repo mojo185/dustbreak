@@ -3,6 +3,8 @@ import { buildWorld, bakeLight, worldHash } from '../src/world.js';
 import { PVS } from '../src/pvs.js';
 import { Race } from '../src/race.js';
 import { Cup, ROUNDS, POINTS } from '../src/cup.js';
+import { LIGHTS } from '../src/light.js';
+const LIGHT_OF = (i) => { const c = new Cup(); c.log = Array(i).fill([]); return Object.hasOwn(LIGHTS, c.light) ? c.light : 'onbekend'; };
 import { readBots, botTypes } from '../src/bots.js';
 import { TRACKS } from '../src/tracks.js';
 import { Car, SPECS, collideCars } from '../src/vehicle.js';
@@ -70,7 +72,7 @@ for (const o of worlds) { // leven op de baan: publiek staat veilig, spullen bre
   const names = new Race(w, 'motor', 1).cars.map((c) => c.name), back = [...names].reverse(), cup = new Cup(); check('eerste race: gewone opstelling', cup.grid() === null); cup.record(back); cup.record(names); cup.record(back);
   const st = cup.standings(); check('punten tellen op', st[0].name === 'Jij' && st[0].points === 10 + 1 + 10 && st[0].won === 10 && st.reduce((a, x) => a + x.points, 0) === 3 * POINTS.reduce((a, b) => a + b)); check('de leider start achteraan', cup.grid()[7] === 'Jij');
   const r = new Race(w, 'motor', 1, 2, cup.grid()), prog = (c) => c.total; check('de opstelling klopt op de baan', [...r.cars].sort((a, b) => prog(b) - prog(a)).slice(6).some((c) => c.isPlayer) && new Set(r.cars.map((c) => c.p[0].toFixed(1) + c.p[2].toFixed(1))).size === 8);
-  check('opslaan en laden', Cup.load(cup.save()).save() === cup.save() && Cup.load('{kapot').round === 0 && Cup.load('[["Jij"]]').round === 0 && Cup.load(null).round === 0); while (!cup.done) cup.record(names); check('klaar na alle races', cup.done && cup.round === ROUNDS.length);
+  check('elke race heeft zijn licht', new Set(ROUNDS.map((t, i) => t + LIGHT_OF(i))).size === ROUNDS.length); check('opslaan en laden', Cup.load(cup.save()).save() === cup.save() && Cup.load('{kapot').round === 0 && Cup.load('[["Jij"]]').round === 0 && Cup.load(null).round === 0); while (!cup.done) cup.record(names); check('klaar na alle races', cup.done && cup.round === ROUNDS.length);
 }
 { // elk soort voertuig rijdt mee, en de opstelling telt nog steeds acht wagens
 { // gekozen voertuigen voor de bots, ook als de opslag onzin bevat
