@@ -12,7 +12,7 @@ export class Intro {
   }
   // Geeft camerapositie, kijkpunt en beeldhoek, of null als het aftellen begint.
   view(aspect) {
-    let t = this.race.time + INTRO, n = 0; while (n < SHOTS.length && t >= SHOTS[n]) t -= SHOTS[n++]; const cut = n !== this.shot; this.shot = n; if (n >= SHOTS.length) { this.done = true; return null; }
+    let t = Math.max(0, this.race.time + INTRO), n = 0; while (n < SHOTS.length && t >= SHOTS[n]) t -= SHOTS[n++]; const cut = n !== this.shot; this.shot = n; if (n >= SHOTS.length) { this.done = true; return null; }
     const k = t / SHOTS[n], c = this.race.player, tall = aspect < 0.9 ? 1.3 : 1; let v;
     if (n === 0) { const e = 1 - (1 - k) ** 2.2, s = lerp(-128, -47, e); v = { p: this.at(s, lerp(-3.5, 0.6, ease(k)), lerp(6.0, 2.3, e)), t: this.at(s + 42, 0, lerp(3.0, 1.7, e)), fov: lerp(58, 40, e), s, roll: lerp(-0.10, 0, e) }; }
     else if (n === 1) { const s = lerp(-37, -12, k), l = 7.4; v = { p: this.at(s, l, lerp(0.55, 0.85, k)), t: this.at(s + 6.5, 1.2, 1.0), fov: 40, s, roll: 0.03 }; }

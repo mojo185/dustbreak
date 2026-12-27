@@ -48,7 +48,9 @@ export class Film {
   }
   dispose() { for (const t of [this.raw, this.aux, this.fog, this.vol]) t.dispose(); for (const m of [this.mAux, this.mSoft, this.mVol, this.mBlur]) m.dispose(); }
   // Waar camera en wagens nu staan, en waar ze een beeld eerder stonden. dt = echte tijd sinds het vorige beeld, zodat 60 en 120 fps even veel vegen.
-  track(cam, cars, dt, cut) {
+  track(cam, all, dt, cut) {
+    // meer wagens dan plekken: alleen de dichtstbijzijnde tellen mee, en wie al een plek had houdt die, anders verspringt de beweging
+    let cars = all; if (all.length > CARS) { const e = cam.position, near = all.map((c) => [(c.p[0] - e.x) ** 2 + (c.p[2] - e.z) ** 2, c]).sort((a, b) => a[0] - b[0]).slice(0, CARS).map((x) => x[1]), rest = near.filter((c) => !this.who.includes(c)); cars = this.who.map((c) => (near.includes(c) ? c : rest.shift())); }
     const u = this.u; u.pVP.value.copy(this.vp); if (cam.position.distanceToSquared(this.eye) > FAR * FAR) cut = true; this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); u.iVP.value.copy(this.vp).invert(); this.eye.copy(cam.position); if (cut || this.fresh) u.pVP.value.copy(this.vp); this.fresh = false;
     u.shut.value = Math.min(1.2, 0.0075 / Math.max(dt, 0.004));
     for (let i = 0; i < CARS; i++) {
