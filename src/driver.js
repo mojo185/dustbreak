@@ -55,7 +55,7 @@ export class Driver {
     let best = this.plan, bc = 1e9;
     for (let i = 0; i < LANES; i++) {
       const lane = lerp(-lim, lim, i / (LANES - 1)); let cost = Math.abs(lane - want) * 0.45 + Math.abs(lane - this.plan) * 0.3;
-      if (ramp && -lane * ramp.side > ramp.R.w[ramp.i] * 0.35 - half) cost += Math.max(0.5, 7 - this.d.fout * 3.8);
+      if (ramp && -lane * ramp.side > ramp.R.w[ramp.i] * ramp.from - half) cost += Math.max(0.5, 7 - this.d.fout * 3.8);
       for (const [lat, w, wide] of near) { const g = Math.abs(lane - lat); if (g < wide) cost += w * (1.3 - g / wide); }
       for (const [[Q, j], d] of spots) {
         const x = Q.x[j] + Q.tz[j] * lane, z = Q.z[j] - Q.tx[j] * lane;
