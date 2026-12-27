@@ -1,1 +1,1 @@
-{"name":"dustbreak","private":true,"type":"module","scripts":{"start":"python3 -m http.server 8080","test":"node tools/apptest.mjs && node tools/pacetest.mjs && node tools/soundtest.mjs && node tools/nettest.mjs && node tools/replaytest.mjs && node tools/simtest.mjs"}}
+{"name":"dustbreak","private":true,"type":"module","scripts":{"start":"python3 -m http.server 8080","test":"node tools/apptest.mjs && node tools/pacetest.mjs && node tools/soundtest.mjs && node tools/nettest.mjs && node tools/replaytest.mjs && node tools/lenstest.mjs && node tools/simtest.mjs"}}
