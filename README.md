@@ -22,6 +22,8 @@ Boost verhit de motor. Bij een volle balk ontploft hij, piepjes waarschuwen voor
 
 Langs de baan staat publiek, met tenten, busjes en vlaggen. Hekken, tonnen, kratten, banden en houten poorten kun je kapot rijden, dat kost alleen wat vaart. Bij een waarschuwingsbord kunnen rotsen naar beneden komen: een groot blok op volle snelheid raken is total loss, kleine stenen zijn alleen hobbels.
 
+Na de finish zie je met `Herhaling` de mooiste crashes en sprongen van de race terug, deels in slow motion en vanuit filmische standpunten. Een tik of spatie gaat naar het volgende moment, `Stop` of Esc naar de uitslag. Na een race met vrienden kan dat zodra iedereen binnen is.
+
 Op Vorstpas zuigt de diepe sneeuw zoals modder, en ook daar blijven je sporen liggen. Op blauw ijs, zoals het bevroren meer, heb je veel minder grip: stuur en rem er vroeg.
 
 Op Android installeer je het spel met `Installeer als app` in het menu. Het draait dan op volledig scherm vanaf een eigen icoon, ook zonder internet.
@@ -52,6 +54,7 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/dents.js`: schade aan het plaatwerk. Elke klap drukt de vorm rond de geraakte plek in en deuken stapelen zich op; onderdelen raken los, gaan klapperen en vallen eraf. Alleen beeld, de botsingen zelf rekenen met de vaste vorm
 - `src/crew.js`: de bestuurders. Een pop met botten die meebeweegt met sturen, klappen en sprongen; de vorm zit in die van de auto, dus dat kost geen extra tekenopdracht
 - `src/intro.js`: de filmische start in drie shots. Overslaan met een tik, spatie of Enter; `Herstart race` slaat hem altijd over
+- `src/replay.js`: de herhaling. `Recorder` schrijft tijdens de race alleen kale getallen weg (enkele microseconden per beeld), `highlights()` kiest de momenten, `Director` zoekt camerastanden met vrij zicht en `Replay` speelt af met schaduwwagens, zodat stof, vuur en geluid opnieuw ontstaan. Een nieuw veld van een wagen dat je in beeld ziet, moet ook in `step()` en `pose()` (`node tools/replaytest.mjs`)
 - `src/culling.js`, `src/pvs.js`: overslaan wat achter wanden, buiten beeld of te ver weg is. Draai `node tools/build-pvs.mjs` na elke wijziging aan `src/world.js` of `src/tracks.js`
 - `src/synth.js`, `src/music.js`: alle klanken en de muziek, in code uitgerekend door `src/audioworker.js`
 - `src/audio.js`: afspelen, plaatsen en mengen, plus de versnellingen die je hoort

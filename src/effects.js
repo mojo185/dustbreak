@@ -69,6 +69,8 @@ export class Tracks {
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.0); }`, fragmentShader: `varying vec3 vq,vC; void main(){ float e=1.0-smoothstep(0.55,1.0,abs(vq.x)); float tread=0.72+0.28*step(0.42,fract(vq.y*4.5+abs(vq.x)*0.6)); gl_FragColor=vec4(vC,e*tread*vq.z*0.72); }` });
     const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 1; scene.add(m);
   }
+  // Andere wagens volgen, in dezelfde volgorde (voor de herhaling)
+  follow(cars) { let i = 0; for (const c of cars) for (const w of c.wheels) if (!w.front && !w.twin) { const t = this.list[i++]; t.c = c; t.w = w; t.lx = 1e9; t.e = null; t.on = 0; } }
   update(world) {
     const P = this.P.array, Q = this.Q.array;
     this.list.forEach((t, li) => { const { c, w } = t, dx = w.px - t.lx, dz = w.pz - t.lz, l = Math.hypot(dx, dz); if (l < 0.8) return; const jump = l > 6; t.lx = w.px; t.lz = w.pz; const d0 = t.d; t.d += Math.min(l, 2); const a = w.ground && !jump && !c.wrecked ? Math.min(1, 0.55 + w.slip * 0.12 + w.mud * 0.4 + w.carry * 0.4) * lerp(1, 0.4, smooth(0.6, 0.85, world.kindAt(w.px, w.pz)) * (1 - Math.max(w.mud, w.carry))) : 0, was = t.on, old = t.e; t.on = a;

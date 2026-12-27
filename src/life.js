@@ -127,8 +127,9 @@ export class Life {
   // Nieuwe race: alles staat weer overeind
   reset(seed) {
     this.rr = rng(seed * 7919 + 3); this.events.length = 0; this.active = false; for (const z of this.zones) { z.done = false; z.seen = -1; } this.boulders = this.zones.flatMap((z) => z.stones.map((s) => this.stone(s, z)));
-    for (const o of this.things) { o.broken = false; o.awake = 0; for (const p of o.pieces) { p.p = [...p.home]; p.q = [...p.hq]; p.v = [0, 0, 0]; p.w = [0, 0, 0]; p.awake = false; } } for (const h of this.heli) h.new = true;
+    for (const o of this.things) this.stand(o); for (const h of this.heli) h.new = true;
   }
+  stand(o) { o.broken = false; o.awake = 0; for (const p of o.pieces) { p.p = [...p.home]; p.q = [...p.hq]; p.v = [0, 0, 0]; p.w = [0, 0, 0]; p.awake = false; } } // weer overeind
   smash(o, c) {
     const r = this.rr, sp = Math.hypot(c.v[0], c.v[2]), gate = o.kind === 'poort'; o.broken = true; o.awake = 9; this.events.push({ t: 'kapot', kind: o.kind, a: sp, x: c.p[0] + c.f[0] * 1.5, y: c.p[1] + 0.2, z: c.p[2] + c.f[2] * 1.5, car: c });
     for (const p of o.pieces) { const near = gate ? clamp(1 - Math.hypot(p.p[0] - c.p[0], p.p[1] - c.p[1], p.p[2] - c.p[2]) / 6) : 1, k = near * (0.45 + r() * 0.75), out = (r() - 0.5) * sp * 0.35 * near; p.awake = true; p.v = [c.v[0] * k + c.x[0] * out + (r() - 0.5) * 2, (0.12 + r() * 0.22) * sp * near + (r() - 0.3) * 1.5, c.v[2] * k + c.x[2] * out + (r() - 0.5) * 2]; const s = (1 + sp * 0.3) * (gate ? 0.25 + near : 1); p.w = [(r() - 0.5) * s, (r() - 0.5) * s, (r() - 0.5) * s]; }
@@ -151,6 +152,9 @@ export class Life {
       for (const c of race.cars) this.bump(c, b);
     }
     for (const c of race.cars) { const sp = Math.abs(c.speed); if (sp < 3 && !c.wrecked) continue; const { p, f, spec: s } = c; for (const o of this.things) { if (o.broken) continue; const dx = o.x - p[0], dz = o.z - p[2], m = 4 + (o.kind === 'poort' ? o.rad : 2); if (dx * dx + dz * dz > m * m || Math.abs(p[1] - o.y) > 2.6) continue; if (this.touches(o, p, f, s.box)) this.smash(o, c); } }
+    this.settle(dt);
+  }
+  settle(dt) { // losse stukken laten vallen
     for (const o of this.things) if (o.awake > 0) { o.awake -= dt; let n = 0; for (const p of o.pieces) if (p.awake) { this.fall(p, dt); n++; } if (!n) o.awake = 0; }
   }
   touches(o, p, f, box) { for (const e of [-1, -0.33, 0.33, 1]) { const x = p[0] + f[0] * e * box[2] * 0.75, z = p[2] + f[2] * e * box[2] * 0.75; for (const [ax, az, bx, bz] of o.lines) { const ux = bx - ax, uz = bz - az, l = ux * ux + uz * uz, t = l ? clamp(((x - ax) * ux + (z - az) * uz) / l) : 0; if ((ax + ux * t - x) ** 2 + (az + uz * t - z) ** 2 < (o.r + box[0]) ** 2) return true; } } return false; }
