@@ -128,7 +128,7 @@ export class Director {
   view(t, aspect) {
     const n = this.shots.length > 1 && t >= this.shots[1].t0 ? 1 : 0, s = this.shots[n], p = s.pos(t), T = [0, 0, 0]; for (const [e, k] of [[-0.05, 0.35], [0.05, 0.4], [0.14, 0.25]]) { const q = this.car(t + e).p, c = this.car(t).p, far = Math.hypot(q[0] - c[0], q[2] - c[2]) > 15; for (let i = 0; i < 3; i++) T[i] += (far ? c : q)[i] * k; } T[1] += 0.25;
     const d = Math.hypot(T[0] - p[0], T[1] - p[1], T[2] - p[2]), R = this.w.routes; let best = 1e9, route = R[0], idx = 0; for (const Q of R) for (let i = 0; i < Q.n; i++) { const e = (Q.x[i] - p[0]) ** 2 + (Q.z[i] - p[2]) ** 2; if (e < best) { best = e; route = Q; idx = i; } }
-    return { p, t: T, n, fov: clamp(((2 * Math.atan((3.1 * this.big * s.zoom) / d) * 180) / Math.PI) * (aspect < 0.9 ? 1.35 : 1), 20, 66), roll: Math.sin(t * 1.3 + n * 2) * 0.012, route, idx, dist: Math.sqrt(best) };
+    return { p, t: T, n, fov: clamp(((2 * Math.atan((3.1 * this.big * s.zoom) / d) * 180) / Math.PI) * (aspect < 0.9 ? 1.8 : 1), 20, aspect < 0.9 ? 94 : 66), roll: Math.sin(t * 1.3 + n * 2) * 0.012, route, idx, dist: Math.sqrt(best) };
   }
 }
 
