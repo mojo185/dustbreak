@@ -217,7 +217,7 @@ function choose() {
   if (Post.kind(q) !== post.made) { const old = post; post = new Post(renderer, q); post.softScene.add(...old.softScene.children); linkPost(); old.dispose(); }
   pace.reset(); rhythm.reset(); resize(); qualLabel();
 }
-function drawMap() { const c = document.createElement('canvas'); c.width = c.height = 220; const x = c.getContext('2d'), m = (v) => (v / SIZE + 0.5) * 240 - 10; x.lineJoin = 'round'; for (const [w, col] of [[9, '#150b06aa'], [4, '#f2e4c8']]) for (const R of [world.branch, world.main]) { x.strokeStyle = col; x.lineWidth = w * (R === world.main ? 1 : 0.7); x.beginPath(); for (let i = 0; i < R.n; i += 3) x[i ? 'lineTo' : 'moveTo'](m(R.x[i]), m(R.z[i])); if (R.closed) x.closePath(); x.stroke(); } mapBg = c; }
+function drawMap() { const c = document.createElement('canvas'); c.width = c.height = 220; const x = c.getContext('2d'), m = (v) => (v / SIZE + 0.5) * 240 - 10; x.lineJoin = 'round'; for (const [w, col] of [[9, '#150b06aa'], [4, '#f2e4c8']]) for (const R of [...world.branches, world.main]) { x.strokeStyle = col; x.lineWidth = w * (R === world.main ? 1 : R.path ? 0.5 : 0.7); x.beginPath(); for (let i = 0; i < R.n; i += 3) x[i ? 'lineTo' : 'moveTo'](m(R.x[i]), m(R.z[i])); if (R.closed) x.closePath(); x.stroke(); } mapBg = c; }
 const mapXY = (x, z) => [(x / SIZE + 0.5) * 240 - 10, (z / SIZE + 0.5) * 240 - 10];
 function say(t, d = 1.2) { if (replay) return; $('msg').textContent = t; $('msg').classList.add('on'); msgT = d; }
 

@@ -21,14 +21,14 @@ export class Race {
   // Het elastiek van de tegenstanders hangt aan de mensen in de race
   get pace() { let s = 0, n = 0; for (const c of this.cars) if (c.human && !c.finished) { s += c.total; n++; } return n ? s / n : this.player.total; }
   track(c) {
-    const { main, branch } = this.world, R = c.route;
+    const { main, branches } = this.world, R = c.route;
     const look = (Q, from, lo, hi) => { let b = Q.at(from), bd = 1e9; for (let k = lo; k <= hi; k++) { const i = Q.at(from + k), d = (Q.x[i] - c.p[0]) ** 2 + (Q.z[i] - c.p[2]) ** 2; if (d < bd) { bd = d; b = i; } } return [b, bd]; };
     let [i, d] = look(R, c.idx, -5, 9);
     if (R === main) {
-      if (i >= branch.from + 4 && i < branch.to - 4) { const [bi, bd] = look(branch, Math.round((i - branch.from) / (branch.to - branch.from) * branch.n), -60, 60); if (bd + 9 < d && bi > 8) { c.route = branch; i = bi; d = bd; } }
+      for (const branch of branches) if (i >= branch.from + 4 && i < branch.to - 4) { const [bi, bd] = look(branch, Math.round((i - branch.from) / (branch.to - branch.from) * branch.n), -60, 60); if (bd + 9 < d && bi > 8) { c.route = branch; i = bi; d = bd; } }
     } else {
-      const [mi, md] = look(main, Math.round(lerp(branch.from, branch.to, i / branch.n)), -70, 70);
-      if (i >= branch.n - 3 || md + 9 < d) { c.route = main; i = mi; d = md; }
+      const [mi, md] = look(main, Math.round(lerp(R.from, R.to, i / R.n)), R.path ? -25 : -70, R.path ? 25 : 70);
+      if (i >= R.n - 3 || md + 9 < d) { c.route = main; i = mi; d = md; }
     }
     c.idx = i; c.dist = Math.sqrt(d); c.lat = (c.p[0] - c.route.x[i]) * c.route.tz[i] - (c.p[2] - c.route.z[i]) * c.route.tx[i]; // + = links van het midden
     const pr = c.route.prog[i]; if (c.prog > 0.8 && pr < 0.2) c.lap++; else if (c.prog < 0.2 && pr > 0.8) c.lap--; c.prog = pr; c.total = c.lap + pr;

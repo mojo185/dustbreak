@@ -20,6 +20,8 @@ In het kampioenschap rijd je acht races van twee ronden: twee keer Rood Ravijn, 
 
 Boost verhit de motor. Bij een volle balk ontploft hij, piepjes waarschuwen vooraf. Modder en sprongen koelen af, water nog veel sneller, en een geslaagde barrelroll ook. Die ontstaat alleen door het terrein, bij een scheve afzet of een harde klap. Wie op zijn dak landt, is meteen total loss. Land je op een andere wagen, dan is de onderste meteen total loss. Een voorligger rammen kan zonder jezelf uit te schakelen, tenzij je wagen al zwaar beschadigd is (rook uit de kap) of de ander veel zwaarder is.
 
+Naast elk modderstuk ligt een andere weg. Borden met `Droog pad` (op Vorstpas `Vaste grond`) wijzen naar een smalle richel boven de modder. Een motor, quad, buggy of supercar is daar vaak een tot twee seconden sneller, een zware truck kan beter breeduit door de modder, en die koelt ook de motor. De tegenstanders kiezen per splitsing wat bij hun voertuig past.
+
 Langs de baan staat publiek, met tenten, busjes en vlaggen. Hekken, tonnen, kratten, banden en houten poorten kun je kapot rijden, dat kost alleen wat vaart. Bij een waarschuwingsbord kunnen rotsen naar beneden komen: een groot blok op volle snelheid raken is total loss, kleine stenen zijn alleen hobbels.
 
 Onder `Licht en weer` kies je dag, zonsondergang, nacht of onweer (op Vorstpas een sneeuwstorm). Regen koelt de motor: de boost houdt het een kwart langer vol en koelt daarna twee keer zo snel af, voor iedereen, ook met de regen uit bij de beeldinstellingen. Verder verandert het weer alleen beeld en geluid. In het kampioenschap heeft elke race zijn eigen licht, en in een kamer kiest de host. Regen, bliksem en koplampen zijn te verminderen of uit te zetten bij de beeldinstellingen.
@@ -36,6 +38,7 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/jungle.js`, `src/foliage.js`: het oerwoud. Het eerste bepaalt waar bomen staan (ook voor botsingen) en welke schaduw ze geven (daarna ook `tools/build-pvs.mjs` draaien), het tweede tekent bomen, planten, lianen, de tempelpoort en de waterval
 - `src/winter.js`: de sneeuwbaan in beeld: sparren, ijspegels, ijsboog, berghutten, stoeltjeslift en vallende sneeuw (`flakes` per beeldkwaliteit in `src/main.js`). Waar bomen en hutten staan, bepalen `src/jungle.js` en `src/world.js`. `look.snow` kiest de sneeuwversie van de shaders, `land.slick` het gripverlies op ijs
 - `src/world.js`: maakt van die gegevens een wereld: routes, hoogtekaart, schansen, modder en vooraf berekend zonlicht
+  Droge paden staan per baan in `paths` in `src/tracks.js`: welk modderstuk, aan welke kant en hoe ver van de baan. `node tools/paths.mjs` meet per pad hoeveel seconden elk voertuig er wint of verliest
 - `src/vehicle.js`: rijgedrag, vering, botsingen en de eigenschappen per voertuig (`SPECS`)
   Een nieuw voertuig heeft een regel in `SPECS` nodig, een vorm in `shapes` en `PART` (`src/carmodels.js`) en een motorklank in `ENGINES` (`src/synth.js`)
 - `src/soil.js`: de modderlaag. Een raster van 25 cm boven op de hoogtekaart waar banden geulen in drukken die de hele race blijven liggen. Zware wagens drukken dieper, verse modder zuigt meer dan een vastgereden spoor

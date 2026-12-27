@@ -17,7 +17,7 @@ export class Life {
   constructor(w) {
     this.w = w; this.r = rng(1717); this.crowd = []; this.camp = []; this.things = []; this.zones = []; this.boulders = []; this.events = []; this.n3 = [0, 1, 0]; this.active = false;
     this.busy = []; // plekken langs de baan die al bezet zijn: [route, index, meters]
-    const M = w.main; this.busy.push([M, 0, 75], [M, M.at(-Math.round(70 / M.step)), 75]); /* de aanloop blijft vrij voor de filmische start */ for (const j of w.jumps) this.busy.push([j.R, j.i, 34]); for (const f of w.fords) this.busy.push([f.R, f.i, 24]); for (const o of [w.arch, w.belt, w.ruin, w.log, w.lift]) if (o) this.busy.push([M, this.index(M, o.x, o.z), 26]);
+    const M = w.main; this.busy.push([M, 0, 75], [M, M.at(-Math.round(70 / M.step)), 75]); /* de aanloop blijft vrij voor de filmische start */ for (const j of w.jumps) this.busy.push([j.R, j.i, 34]); for (const f of w.fords) this.busy.push([f.R, f.i, 24]); for (const b of w.branches) if (b.path) this.busy.push([M, b.from + 14, 40], [M, b.to - 8, 34]); /* monding van een pad vrijhouden */ for (const o of [w.arch, w.belt, w.ruin, w.log, w.lift]) if (o) this.busy.push([M, this.index(M, o.x, o.z), 26]);
     this.planRocks(); this.planCrowd(); this.planThings(); this.heli = [0, 1].map((k) => ({ k, p: [0, 0, 0], v: [0, 0, 0], yaw: 0, pitch: 0, roll: 0, t: 0, new: true })); this.reset(1);
   }
   index(R, x, z) { let b = 0, bd = 1e9; for (let i = 0; i < R.n; i++) { const d = (R.x[i] - x) ** 2 + (R.z[i] - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; }
@@ -30,7 +30,7 @@ export class Life {
   // Zoek steile wanden waar een losse steen vanzelf op de baan terechtkomt, en laat hem voor de zekerheid proefrollen.
   planRocks() {
     const { w, r } = this, found = [];
-    for (const R of w.routes) for (let i = 0; i < R.n; i += 5) for (const s of [-1, 1]) {
+    for (const R of w.routes) if (!R.path) for (let i = 0; i < R.n; i += 5) for (const s of [-1, 1]) { // een smal pad kan geen groot blok hebben
       if (!this.free(R, i, 12) || (!R.closed && (i < 12 || i > R.n - 12)) || Math.abs(R.k[i]) > 0.02) continue; let best = null;
       for (let u = R.w[i] + 7; u < R.w[i] + 34; u += 1.5) { const [x, z] = this.side(R, i, u * s), rise = w.height(x, z) - R.y[i]; if (rise > 10 && rise < 34 && w.edgeAt(x, z) > 5) { const c = rise / (u - R.w[i] + 4); if (!best || c > best.c) best = { c, u, x, z }; } }
       if (best && best.c > 0.62) found.push({ R, i, s, ...best });
@@ -151,7 +151,7 @@ export class Life {
       const b = this.boulders[i]; if (!b) continue; if (b.wait > 0 && (b.wait -= dt) <= 0) this.push(b, b.zone, this.rr()); if (!b.on) continue; if (!b.still) { this.roll(b, dt); if (b.still) { this.crumble(b); continue; } }
       for (const c of race.cars) this.bump(c, b);
     }
-    for (const c of race.cars) { const sp = Math.abs(c.speed); if (sp < 3 && !c.wrecked) continue; const { p, f, spec: s } = c, L = this.things, x = p[0], z = p[2]; for (let i = 0; i < L.length; i++) { const o = L[i]; if (o.broken) continue; const dx = o.x - x, dz = o.z - z, m = 4 + (o.kind === 'poort' ? o.rad : 2); if (dx * dx + dz * dz > m * m || Math.abs(p[1] - o.y) > 2.6) continue; if (this.touches(o, p, f, s.box)) this.smash(o, c); } }
+    for (const c of race.cars) { const sp = Math.abs(c.speed); if (sp < 3 && !c.wrecked) continue; const { p, f, spec: s } = c, L = this.things, x = p[0], z = p[2]; for (let i = 0; i < L.length; i++) { const o = L[i]; if (o.broken) continue; const dx = o.x - x, dz = o.z - z, m = 4 + (o.kind === 'poort' ? o.rad : 2); if (dx * dx + dz * dz > m * m || Math.abs(p[1] - o.y) > (o.kind === 'poort' ? 5 : 2.6)) continue; if (this.touches(o, p, f, s.box)) this.smash(o, c); } }
     this.settle(dt);
   }
   settle(dt) { // losse stukken laten vallen

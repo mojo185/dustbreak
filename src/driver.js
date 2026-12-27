@@ -26,7 +26,7 @@ export class Driver {
   constructor(car, persona, race) {
     this.c = car; this.d = persona || NEUTRAL; this.race = race; this.r = race.r;
     this.skill = this.d.skill + (this.r() - 0.5) * 0.02;
-    this.high = false; this.decided = false; this.t = this.r() * 9; this.think = this.r() * THINK;
+    this.next = null; this.go = false; /* de eerstvolgende zijroute, en of hij die neemt */ this.t = this.r() * 9; this.think = this.r() * THINK;
     this.plan = car.lat || 0; this.lane = this.plan; this.stuck = 0; this.boost = 0;
     this.grudge = new Map(); this.target = null; this.ram = 0; this.rest = 6 + this.r() * 6; this.pressure = 0;
     this.err = null; this.errT = 0;
@@ -36,14 +36,15 @@ export class Driver {
   hitBy(o, force) { if (force > 2.5 && this.d.wrok) this.grudge.set(o, Math.min(1.5, (this.grudge.get(o) || 0) + this.d.wrok * force * 0.05)); }
   wreckedBy(o) { if (this.d.wrok) this.grudge.set(o, 1.5 * Math.min(1, this.d.wrok)); }
 
-  // Hoog of laag? Licht spul mijdt de modder beneden, een hete motor wil juist naar het water beneden.
-  chooseRoute() {
-    const { c, race } = this; let p = this.d.hoog;
-    if (c.heat > 0.5) p -= 0.35;
-    if (c.damage > 0.5) p -= 0.15; // hoog zijn de sprongen zwaarder
+  // Zijroute of rechtdoor door de modder? Licht spul zoekt droge grond, zware trucks ploegen er liever breeduit doorheen,
+  // en een hete motor wil juist naar de modder en het water beneden.
+  chooseRoute(B) {
+    const { c, race } = this, dry = clamp((c.spec.mudDrag - 0.5) / 0.9); let p = B.path ? 0.06 + 0.88 * dry : this.d.hoog + (dry - 0.5) * 0.4;
+    if (c.heat > 0.5) p -= B.path ? 0.2 : 0.35;
+    if (c.damage > 0.5 && !B.path) p -= 0.15; // hoog zijn de sprongen zwaarder
     const crowd = race.cars.filter((o) => o !== c && o.total > c.total && o.total - c.total < 0.03).length;
     p += (p < 0.5 ? 1 : -1) * Math.min(0.2, crowd * 0.05); // drukte voor je: neem liever de andere weg
-    this.high = this.r() < clamp(p, 0.04, 0.96);
+    this.go = this.r() < clamp(p, 0.04, 0.96);
   }
 
   // Kies de vrijste strook, zo'n acht keer per seconde. conv(k) geeft het punt k stappen verderop.
@@ -108,16 +109,18 @@ export class Driver {
   }
 
   drive(dt) {
-    const { c, d, race } = this, inp = c.input, { main, branch } = race.world; this.t += dt;
+    const { c, d, race } = this, inp = c.input, { main, branches } = race.world; this.t += dt;
     let R = c.route, base = c.idx;
-    // routekeuze vlak voor de splitsing, elke ronde opnieuw
-    if (R === main && base > branch.from - 60 && base < branch.from - 22) { if (!this.decided) { this.chooseRoute(); this.decided = true; } } else if (base > branch.to + 5 && R === main) this.decided = false;
-    if (R === main && this.high && base > branch.from - 22 && base < branch.from + 26) { let bd = 1e9; for (let q = 0; q < 50; q++) { const e = (branch.x[q] - c.p[0]) ** 2 + (branch.z[q] - c.p[2]) ** 2; if (e < bd) { bd = e; base = q; } } if (bd < 500) R = branch; else base = c.idx; }
-    const fork = this.high && R === main && base > branch.from - 60 && base <= branch.from; // de afslag vast in de blik nemen
-    const conv = (k) => { if (fork && base + k > branch.from) return [branch, Math.min(branch.n - 1, base + k - branch.from)]; if (R === branch && base + k >= R.n) return [main, main.at(branch.to + base + k - R.n)]; return [R, R.at(base + k)]; };
+    // routekeuze vlak voor elke splitsing, elke ronde opnieuw; at = plek op de hoofdbaan, ook vanaf het eind van een zijroute
+    const at = R === main ? base : R.to - (R.n - base), B = branches.find((b) => b !== R && at > b.from - 60 && at < b.from + 26) || null;
+    if (B !== this.next) { this.next = B; this.go = false; if (B && at < B.from - 8) this.chooseRoute(B); }
+    const turn = B && this.go ? B : null;
+    if (turn && R === main && base > turn.from - 22) { let bd = 1e9; for (let q = 0; q < 50; q++) { const e = (turn.x[q] - c.p[0]) ** 2 + (turn.z[q] - c.p[2]) ** 2; if (e < bd) { bd = e; base = q; } } if (bd < 500) R = turn; else base = c.idx; }
+    const fork = turn && R === main && base <= turn.from; // de afslag vast in de blik nemen
+    const conv = (k) => { let Q = R, i = base + k; if (Q !== main && i >= Q.n) { i += Q.to - Q.n; Q = main; } if (turn && Q === main && i > turn.from && at <= turn.from) return [turn, Math.min(turn.n - 1, i - turn.from)]; return [Q, Q.at(i)]; };
     const sp = Math.max(4, Math.abs(c.speed)), [Q, t] = conv(Math.round((6 + sp * 0.62) / R.step)), lim = Math.max(1, Q.w[t] - 3);
     let vt = 99; for (const k of [2, 6, 10]) { const [q, i] = conv(k); vt = Math.min(vt, q.v[i]); }
-    if (R === branch && base < 12) vt = Math.min(vt, branch.v[4]); if (fork) vt = Math.min(vt, Math.sqrt(branch.v[4] ** 2 + 2 * 8 * Math.max(0, branch.from - base - 4) * main.step)); // op tijd remmen voor de scherpe bocht omhoog
+    if (R !== main && base < 12) vt = Math.min(vt, R.v[4]); if (fork) vt = Math.min(vt, Math.sqrt(turn.v[4] ** 2 + 2 * 8 * Math.max(0, turn.from - base - 4) * main.step)); // op tijd remmen voor de scherpe bocht omhoog
 
     // nadenken
     this.think -= dt; this.rest -= dt;
