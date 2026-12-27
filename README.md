@@ -1,6 +1,6 @@
 # Dustbreak
 
-Off-road race in de browser: acht rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), drie banen, een klein kampioenschap, schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Alles wordt in code gemaakt.
+Off-road race in de browser: acht rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), vier banen, een klein kampioenschap, schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Alles wordt in code gemaakt.
 
 ## Spelen
 
@@ -16,11 +16,13 @@ Lokaal: `npm start` en open http://localhost:8080.
 | Menu (verder, herstarten, hoofdmenu) | P of Esc | Start | knop Menu |
 | Camera, geluid, fps | C, M, F | | in het menu (geluid, fps) |
 
-In het kampioenschap rijd je zes races van twee ronden: twee keer Rood Ravijn, Zoutgroeve en Lianenkloof. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
+In het kampioenschap rijd je acht races van twee ronden: twee keer Rood Ravijn, Zoutgroeve, Lianenkloof en Vorstpas. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
 
 Boost verhit de motor. Bij een volle balk ontploft hij, piepjes waarschuwen vooraf. Modder en sprongen koelen af, water nog veel sneller, en een geslaagde barrelroll ook. Die ontstaat alleen door het terrein, bij een scheve afzet of een harde klap. Wie op zijn dak landt, is meteen total loss. Land je op een andere wagen, dan is de onderste meteen total loss. Een voorligger rammen kan zonder jezelf uit te schakelen, tenzij je wagen al zwaar beschadigd is (rook uit de kap) of de ander veel zwaarder is.
 
 Langs de baan staat publiek, met tenten, busjes en vlaggen. Hekken, tonnen, kratten, banden en houten poorten kun je kapot rijden, dat kost alleen wat vaart. Bij een waarschuwingsbord kunnen rotsen naar beneden komen: een groot blok op volle snelheid raken is total loss, kleine stenen zijn alleen hobbels.
+
+Op Vorstpas zuigt de diepe sneeuw zoals modder, en ook daar blijven je sporen liggen. Op blauw ijs, zoals het bevroren meer, heb je veel minder grip: stuur en rem er vroeg.
 
 Op Android installeer je het spel met `Installeer als app` in het menu. Het draait dan op volledig scherm vanaf een eigen icoon, ook zonder internet.
 
@@ -28,6 +30,7 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 
 - `src/tracks.js`: de gegevens per baan: route, schansen, modder, water, landschap en kleuren
 - `src/jungle.js`, `src/foliage.js`: het oerwoud. Het eerste bepaalt waar bomen staan (ook voor botsingen) en welke schaduw ze geven (daarna ook `tools/build-pvs.mjs` draaien), het tweede tekent bomen, planten, lianen, de tempelpoort en de waterval
+- `src/winter.js`: de sneeuwbaan in beeld: sparren, ijspegels, ijsboog, berghutten, stoeltjeslift en vallende sneeuw (`flakes` per beeldkwaliteit in `src/main.js`). Waar bomen en hutten staan, bepalen `src/jungle.js` en `src/world.js`. `look.snow` kiest de sneeuwversie van de shaders, `land.slick` het gripverlies op ijs
 - `src/world.js`: maakt van die gegevens een wereld: routes, hoogtekaart, schansen, modder en vooraf berekend zonlicht
 - `src/vehicle.js`: rijgedrag, vering, botsingen en de eigenschappen per voertuig (`SPECS`)
   Een nieuw voertuig heeft een regel in `SPECS` nodig, een vorm in `shapes` en `PART` (`src/carmodels.js`) en een motorklank in `ENGINES` (`src/synth.js`)

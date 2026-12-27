@@ -28,6 +28,10 @@ const check = (name, ok) => { if (!ok) bad++; console.log(name, ok ? 'ok' : 'FOU
   for (const [u, l] of [['pickup', 'pickup'], ['buggy', 'kolos'], ['kolos', 'buggy'], ['motor', 'pickup'], ['monster', 'super'], ['super', 'monster'], ['quad', 'kolos']]) { const r = drop(u, l); check(`${u} landt op ${l}`, r[0] === '' && r[1] === 'geplet'); }
   check('naast elkaar rijden plet niemand', drop('pickup', 'pickup', 2.1, 0).join('') === '' && drop('monster', 'quad', 2.2, 0.3).join('') === '');
 }
+{ // ijs is glad, maar blijft te besturen; het meer is vlak
+  const s = worlds.find((o) => o.id === 'sneeuw'), L = s.lake, slide = (o, x, z) => { const c = new Car('pickup', o); c.place(x, z, 1, 0); c.v = [0, 0, 12]; let n = 0; while (Math.hypot(...c.v) > 3 && n < 1200) { c.step(1 / 120); n++; } return n; };
+  check('ijs is gladder dan zand', slide(s, L.x, L.z) > 1.3 * slide(w, w.main.x[5], w.main.z[5])); check('het meer is vlak', [[-40, 0], [40, 0], [0, 30], [0, -30]].every(([a, b]) => Math.abs(s.height(L.x + a, L.z + b) - L.y) < 0.05)); check('geen stenen of bomen op het ijs', !s.rocks.some((k) => L.at(k.x, k.z) < 1) && !s.trees.some((k) => L.at(k.x, k.z) < 1));
+}
 { // water koelt sneller dan modder of lucht
   const f = w.fords[0], cool = (i) => { const c = put('pickup', i, 0); c.heat = 0.9; for (let t = 0; t < 60; t++) c.step(1 / 120); return 0.9 - c.heat; }; check('water koelt de boost', cool(f.i) > 3 * cool(5)); }
 { // modder: sporen blijven liggen, zwaar drukt dieper, een nieuwe race is weer glad, en de rand van een spoor geeft geen klap

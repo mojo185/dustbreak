@@ -14,7 +14,7 @@ export class Post {
     this.up = M(`uniform sampler2D t,t2; uniform vec2 px; vec3 s(vec2 o){ return texture2D(t,v+o*px).rgb; } void main(){ vec3 c=(s(vec2(-2,0))+s(vec2(2,0))+s(vec2(0,2))+s(vec2(0,-2))+2.0*(s(vec2(1,1))+s(vec2(-1,1))+s(vec2(1,-1))+s(vec2(-1,-1))))/12.0; gl_FragColor=vec4(c*0.9+texture2D(t2,v).rgb,1.0); }`, { t: null, t2: null, px: new THREE.Vector2() });
     const RI = q.lite ? 10 : 22, RT = RI + '.0', BI = q.lite ? 4 : 8, FX = q.msaa ? 0 : 1;
     this.rays = M(`uniform sampler2D t; uniform vec2 sun; uniform float amt,seed; void main(){ vec2 d=(sun-v)/${RT}*0.92; vec2 p=v+d*fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); float w=1.0; vec3 c=vec3(0.0); for(int i=0;i<${RI};i++){ c+=min(texture2D(t,p).rgb,vec3(3.2))*w; w*=0.94; p+=d; } gl_FragColor=vec4(c*amt/${RT},1.0); }`, { t: null, sun: new THREE.Vector2(), amt: 0, seed: 0 });
-    this.out = M(/* glsl */ `uniform sampler2D t,tB,tR,tN,tD; uniform vec2 res,ctr; uniform float expo,time,blur,mud,flash,sat,boost; 
+    this.out = M(/* glsl */ `uniform sampler2D t,tB,tR,tN,tD; uniform vec2 res,ctr; uniform vec3 smear; uniform float expo,time,blur,mud,flash,sat,boost; 
       vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
       float lu(vec3 c){ c=min(c,vec3(4.0)); float l=dot(c,vec3(0.3,0.6,0.1)); return l/(1.0+l); }
       // randverzachting in de nabewerking (naar FXAA), in plaats van dure MSAA
@@ -25,12 +25,13 @@ export class Post {
         vec2 d=(uv-ctr); float rr=length(d*as); float bl=blur*smoothstep(0.22,1.0,rr); vec3 c=vec3(0.0); float j=h(gl_FragCoord.xy*0.7); vec2 ca=d*0.0022*(1.0+boost*2.5)*rr;
         if(bl>0.002){ for(int i=0;i<${BI};i++){ float k=(float(i)+j)/${BI}.0; vec2 p=uv-d*bl*k; c+=min(vec3(texture2D(t,p-ca).r,texture2D(t,p).g,texture2D(t,p+ca).b),vec3(9.0)); } c/=${BI}.0; } else c=${FX ? 'soft(uv)' : 'vec3(texture2D(t,uv-ca).r,texture2D(t,uv).g,texture2D(t,uv+ca).b)'};
         { vec4 dst=texture2D(tD,uv); c=min(c,vec3(40.0))*(1.0-dst.a)+dst.rgb; } c+=texture2D(tB,uv).rgb*0.085+texture2D(tR,uv).rgb;
-        c=mix(c,vec3(0.075,0.042,0.026)*(0.6+md.w)+texture2D(tB,uv).rgb*0.05,md.z*0.88);
+        c=mix(c,smear*(0.6+md.w)+texture2D(tB,uv).rgb*0.05,md.z*0.88);
         c*=expo; c*=1.0-0.36*smoothstep(0.45,1.25,length((v-0.5)*vec2(1.25,1.1))*1.5); c+=flash*vec3(1.0,0.7,0.4);
         c=aces(c); float l=dot(c,vec3(0.2126,0.7152,0.0722)); c=mix(vec3(l),c,sat);
         c=mix(c,c*vec3(0.93,0.99,1.06)+vec3(0.006,0.005,0.007),(1.0-smoothstep(0.0,0.45,l))*0.75); c=mix(c,c*vec3(1.05,1.0,0.91),smoothstep(0.4,0.95,l)); c=mix(c,c*c*(3.0-2.0*c),0.28);
-        c=mix(c*12.92,1.055*pow(max(c,vec3(0.0)),vec3(1.0/2.4))-0.055,step(0.0031308,c)); c+=(h(gl_FragCoord.xy)-0.5)*0.028; gl_FragColor=vec4(c,1.0); }`, { t: null, tB: null, tR: null, tN: null, tD: this.soft.texture, expo: 0.8, res: new THREE.Vector2(), ctr: new THREE.Vector2(0.5, 0.45), time: 0, blur: 0, mud: 0, flash: 0, sat: 1, boost: 0 });
+        c=mix(c*12.92,1.055*pow(max(c,vec3(0.0)),vec3(1.0/2.4))-0.055,step(0.0031308,c)); c+=(h(gl_FragCoord.xy)-0.5)*0.028; gl_FragColor=vec4(c,1.0); }`, { t: null, tB: null, tR: null, tN: null, tD: this.soft.texture, expo: 0.8, res: new THREE.Vector2(), ctr: new THREE.Vector2(0.5, 0.45), time: 0, blur: 0, mud: 0, flash: 0, sat: 1, boost: 0, smear: new THREE.Color(0.075, 0.042, 0.026) });
   }
+  look({ lens = [0.075, 0.042, 0.026] }) { this.out.uniforms.smear.value.setRGB(...lens); } // kleur van de spetters op de lens
   size(w, h) { w = Math.max(2, w | 0); h = Math.max(2, h | 0); if (w === this.w && h === this.h) return; this.w = w; this.h = h; this.main.setSize(w, h); this.mips.forEach((m, i) => m.setSize(Math.max(2, w >> (i + this.sh)), Math.max(2, h >> (i + this.sh)))); this.ups.forEach((m, i) => m.setSize(Math.max(2, w >> (i + this.sh)), Math.max(2, h >> (i + this.sh)))); this.soft.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1)); this.ray.setSize(Math.max(2, w >> (this.sh + 1)), Math.max(2, h >> (this.sh + 1))); this.out.uniforms.res.value.set(w, h); }
   pass(m, t) { this.quad.material = m; this.r.setRenderTarget(t); this.r.render(this.scene, this.cam); }
   render(scene, camera, sunDir, p) {

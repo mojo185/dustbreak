@@ -65,6 +65,10 @@ export function buildWorld(id = 'ravijn') {
   branch.from = iF; branch.to = iM;
   const routes = [main, branch];
 
+  // Bevroren meer: overal even hoog, ook waar de baan eroverheen gaat. at = 1 op de oever, kleiner is op het ijs.
+  const lake = T.lake && { x: T.lake[0], z: T.lake[1], rx: T.lake[2], rz: T.lake[3], y: 0, at(x, z) { const a = (x - this.x) / this.rx, b = (z - this.z) / this.rz; return Math.hypot(a, b) + (fbm(x * 0.02 + 60, z * 0.02 + 15, 3) - 0.5) * 0.34; } };
+  if (lake) { let s = 0, n = 0; for (let i = 0; i < main.n; i++) if (lake.at(main.x[i], main.z[i]) < 1) { s += main.y[i]; n++; } lake.y = s / n; for (let i = 0; i < main.n; i++) main.y[i] = lerp(main.y[i], lake.y, smooth(1.5, 1.05, lake.at(main.x[i], main.z[i]))); }
+
   // Schansen: oploop, scherpe rand, daarna een lager landingsvlak.
   const jumps = [];
   const jump = (R, p, h, up = 26, down = 7, side = 0) => { // side: rand met een scheve schouder (-1 of 1), wie daar afzet kan omrollen
@@ -94,7 +98,7 @@ export function buildWorld(id = 'ravijn') {
 
   // Streefsnelheid per punt (bochten, met remafstand).
   for (const R of routes) {
-    for (let i = 0; i < R.n; i++) R.v[i] = Math.min(60, Math.sqrt(12.5 / Math.max(0.0015, Math.abs(R.k[i]))));
+    for (let i = 0; i < R.n; i++) R.v[i] = Math.min(60, Math.sqrt(12.5 * (land.grip ?? 1) * (lake && lake.at(R.x[i], R.z[i]) < 1.05 ? 1 - land.slick * 0.9 : 1) / Math.max(0.0015, Math.abs(R.k[i]))));
     for (let pass = 0; pass < 2; pass++) for (let i = R.n - 1; i >= 0; i--) { const j = R.at(i + 1); R.v[i] = Math.min(R.v[i], Math.sqrt(R.v[j] ** 2 + 2 * 9 * R.step)); }
   }
 
@@ -156,6 +160,7 @@ export function buildWorld(id = 'ravijn') {
     const on = 1 - smooth(-1, 3, e);
     h += on * ((vnoise(x * 0.22 + 7, z * 0.22) - 0.5) * 0.24 + (n3 - 0.5) * 0.07);
     h -= mud[o] * (0.25 + 0.35 * smooth(0.45, 0.75, vnoise(x * 0.16 + 31, z * 0.16)));
+    if (lake) h = lerp(h, lake.y, smooth(1.16, 1.0, lake.at(x, z)));
     const rim = smooth(HALF - 60, HALF - 12, Math.max(Math.abs(x), Math.abs(z)));
     H[o] = lerp(h, 4, rim);
   }
@@ -185,6 +190,18 @@ export function buildWorld(id = 'ravijn') {
   // diepte van het water op een plek (0 = droog)
   const waterAt = (x, z) => { for (const f of fords) { const a = (x - f.x) * f.tx + (z - f.z) * f.tz, b = (z - f.z) * f.tx - (x - f.x) * f.tz; if (Math.abs(a) < f.l && Math.abs(b) < f.w) return Math.max(0, f.y - height(x, z)); } return 0; };
 
+  // Berghutten: zo vlak mogelijk naast de baan, met de voorkant naar de baan. De grond eronder wordt afgevlakt.
+  const huts = []; for (const p of T.huts || []) {
+    const i0 = near(main, p), far = sampler(edge); let best = null;
+    for (let k = -20; k <= 20; k += 2) for (const s of [-1, 1]) for (const e of [10, 13, 17, 22]) {
+      const i = main.at(i0 + k), u = (main.w[i] + e) * s, x = main.x[i] - main.tz[i] * u, z = main.z[i] + main.tx[i] * u, h = [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]].map(([a, b]) => height(x + a, z + b)), lo = Math.min(...h), c = Math.max(...h) - lo + Math.abs(lo - main.y[i]) * 0.4 + e * 0.04;
+      if (far(x, z) < 9 || (lake && lake.at(x, z) < 1.1) || huts.some((o) => Math.hypot(o.x - x, o.z - z) < 24) || fords.some((f) => Math.hypot(f.x - x, f.z - z) < f.w + 6)) continue;
+      if (!best || c < best.c) best = { c, x, z, y: h.reduce((a, b) => a + b) / 5, yaw: Math.atan2(main.tz[i] * s, -main.tx[i] * s) };
+    }
+    if (!best || best.c > 13) continue; huts.push(best);
+    for (let b = -10; b <= 10; b++) for (let a = -10; a <= 10; a++) { const i = Math.round((best.x + HALF) / CELL) + a, j = Math.round((best.z + HALF) / CELL) + b, o = j * W + i; H[o] = lerp(best.y, H[o], Math.max(smooth(5.5, 12, Math.hypot(i * CELL - HALF - best.x, j * CELL - HALF - best.z)), smooth(5, 2, edge[o]))); }
+  }
+
   // Stenen: groot langs de wanden, een paar kleinere op de baan.
   const rocks = [], r = rng(77);
   for (let t = 0; t < 5200 && rocks.length < land.rocks; t++) {
@@ -192,25 +209,29 @@ export function buildWorld(id = 'ravijn') {
     if (e > 45 && r() > 0.25) continue;
     const big = r(), rad = 0.35 + 2.6 * big * big * big * big + (e > 8 ? 0.8 * r() * r() : 0);
     if (e < rad + 0.8) { if (e < -2.5 || rad > 0.6 || r() > 0.2) continue; }
+    if (huts.some((o) => Math.hypot(o.x - x, o.z - z) < 9 + rad) || (lake && lake.at(x, z) < 1.04)) continue; // niet in een hut en niet op het ijs
     rocks.push({ x, z, y: height(x, z) + rad * 0.1, r: rad, rot: r() * 6.28, sq: 0.6 + r() * 0.5, v: (r() * 3) | 0 });
   }
   // Bouwwerk over de baan: een natuurlijke boog of een lopende band, met poten waar je tegenaan kunt rijden
   const over = (p, extra) => { const i = near(main, p), o = { x: main.x[i], z: main.z[i], y: main.y[i], tx: main.tx[i], tz: main.tz[i], half: main.w[i] + extra }; return o; }, arch = T.arch && over(T.arch, 7), belt = T.belt && over(T.belt, 3.5), ruin = T.ruin && over(T.ruin, 2.6), log = T.log && over(T.log, 9);
   for (const [o, rad, up] of [[arch, 4.2, 2], [belt, 1.1, 1], [ruin, 1.5, 1]]) if (o) for (const s of [-1, 1]) rocks.push({ x: o.x - o.tz * o.half * s, z: o.z + o.tx * o.half * s, y: o.y + up, r: rad, hidden: true });
-  // Bomen in het oerwoud: stammen dicht bij de baan zijn hard, met een onzichtbare steen als botsvorm
-  const falls = T.falls ? findFalls(fords, height) : null, trees = land.plants ? plantTrees({ routes, edgeAt: sampler(edge), height, normal, rocks, spots: [ruin, log].filter(Boolean), fords, falls }, land.plants) : [];
+  for (const h of huts) rocks.push({ x: h.x, z: h.z, y: h.y + 1.4, r: 4.4, hidden: true });
+  const lift = T.lift && over(T.lift, 7); if (lift) for (const s of [-1, 1]) rocks.push({ x: lift.x - lift.tz * lift.half * s, z: lift.z + lift.tx * lift.half * s, y: lift.y + 1, r: 1.1, hidden: true });
+  // Bomen: stammen dicht bij de baan zijn hard, met een onzichtbare steen als botsvorm
+  const falls = T.falls ? findFalls(fords, height) : null, trees = land.plants ? plantTrees({ routes, edgeAt: sampler(edge), height, normal, rocks, spots: [ruin, log, lift].filter(Boolean), fords, falls, lake, wood: land.wood }, land.plants) : [];
   for (const t of trees) if (edge[clamp(Math.round((t.z + HALF) / CELL), 0, N) * W + clamp(Math.round((t.x + HALF) / CELL), 0, N)] < 14) rocks.push({ x: t.x, z: t.z, y: t.y + 0.9, r: Math.max(0.72, t.trunk * 1.25), hidden: true });
   // Publiek, breekbare spullen en losse rotsen. Tenten en busjes komen ook als onzichtbare steen in de lijst.
-  const life = new Life({ routes, main, branch, jumps, fords, waterAt, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, trees, arch, belt, ruin, log, falls });
+  const life = new Life({ routes, main, branch, jumps, fords, waterAt, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, trees, arch, belt, ruin, log, lift, falls });
   const grid = new Map(), key = (x, z) => (Math.floor(x / 8) + 200) * 1000 + Math.floor(z / 8) + 200;
   for (const k of rocks) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = key(k.x + a * 8, k.z + b * 8); (grid.get(q) || grid.set(q, []).get(q)).push(k); }
   const rocksNear = (x, z) => grid.get(key(x, z)) || [];
 
   // Ondergrond op en langs de baan: 0 = los zand, midden = aangereden aarde, 0,65 = grind, 1 = kale rots
   const kind = new Float32Array(M).fill(0.45);
-  for (let o = 0; o < M; o++) if (edge[o] < 12) { const x = (o % W) * CELL - HALF, z = ((o / W) | 0) * CELL - HALF; kind[o] = clamp(0.47 + (coarse(can, x, z) - 0.58) * 0.8 + (fbm(x * 0.013 + 80, z * 0.013 + 20, 3) - 0.5) * 2.3); if (land.kinds) kind[o] = lerp(0.47, kind[o], land.kinds); }
+  for (let o = 0; o < M; o++) if (edge[o] < 12) { const x = (o % W) * CELL - HALF, z = ((o / W) | 0) * CELL - HALF; kind[o] = clamp(0.47 + (coarse(can, x, z) - 0.58) * 0.8 + (fbm(x * 0.013 + 80, z * 0.013 + 20, 3) - 0.5) * 2.3); if (land.kinds) kind[o] = lerp(0.47, kind[o], land.kinds); if (land.slick) kind[o] = Math.min(kind[o], lerp(1, 0.6, smooth(-2, 1, edge[o]))); }
+  if (lake) for (let o = 0; o < M; o++) kind[o] = lerp(kind[o], 1, smooth(1.05, 0.98, lake.at((o % W) * CELL - HALF, ((o / W) | 0) * CELL - HALF))); // 1 = ijs op een baan met slick
 
-  const world = { id, track: T, routes, main, branch, jumps, fords, waterAt, H, dist, side, edge, mud, kind, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), kindAt: sampler(kind), rocks, rocksNear, arch, belt, ruin, log, falls, trees, life };
+  const world = { id, track: T, routes, main, branch, jumps, fords, waterAt, H, dist, side, edge, mud, kind, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), kindAt: sampler(kind), rocks, rocksNear, arch, belt, ruin, log, falls, lake, lift, huts, trees, life, slick: land.slick || 0, grip: land.grip ?? 1, suck: land.suck ?? 1 };
   world.soil = new Soil(world, SIZE); // modderlaag waar de wielen sporen in drukken
   world.top = (x, z) => height(x, z) + world.soil.at(x, z); // bovenkant van wat je ziet: grond plus modder
   return world;
