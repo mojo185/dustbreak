@@ -22,7 +22,7 @@ Boost verhit de motor. Bij een volle balk ontploft hij, piepjes waarschuwen voor
 
 Langs de baan staat publiek, met tenten, busjes en vlaggen. Hekken, tonnen, kratten, banden en houten poorten kun je kapot rijden, dat kost alleen wat vaart. Bij een waarschuwingsbord kunnen rotsen naar beneden komen: een groot blok op volle snelheid raken is total loss, kleine stenen zijn alleen hobbels.
 
-Onder `Licht en weer` kies je dag, zonsondergang, nacht of onweer (op Vorstpas een sneeuwstorm). Het verandert alleen beeld en geluid, niet hoe de wagens rijden. In het kampioenschap heeft elke race zijn eigen licht, en in een kamer kiest de host. Regen, bliksem en koplampen zijn te verminderen of uit te zetten bij de beeldinstellingen.
+Onder `Licht en weer` kies je dag, zonsondergang, nacht of onweer (op Vorstpas een sneeuwstorm). Regen koelt de motor: de boost houdt het een kwart langer vol en koelt daarna twee keer zo snel af, voor iedereen, ook met de regen uit bij de beeldinstellingen. Verder verandert het weer alleen beeld en geluid. In het kampioenschap heeft elke race zijn eigen licht, en in een kamer kiest de host. Regen, bliksem en koplampen zijn te verminderen of uit te zetten bij de beeldinstellingen.
 
 Na de finish zie je met `Herhaling` de mooiste crashes en sprongen van de race terug, deels in slow motion en vanuit filmische standpunten. Een tik of spatie gaat naar het volgende moment, `Stop` of Esc naar de uitslag. Na een race met vrienden kan dat zodra iedereen binnen is.
 
