@@ -8,7 +8,7 @@ import { Cup, ROUNDS, CUP_LAPS } from './cup.js';
 import { makeTextures, bakeTextures, bakeMix, makeSky, setLook, sunDir, flushSoil, U } from './shading.js';
 import { buildLandscape } from './landscape.js';
 import { Fleet } from './carmodels.js';
-import { Particles, Tracks, DUST, MUD, FIRE, SPARK, SMOKE, WATER } from './effects.js';
+import { Particles, Tracks, DUST, MUD, FIRE, SPARK, SMOKE, WATER, SHEET, SILT } from './effects.js';
 import { Spectacle } from './spectacle.js';
 import { Intro, INTRO, COUNT } from './intro.js';
 import { Recorder, Replay, highlights } from './replay.js';
@@ -216,7 +216,7 @@ function say(t, d = 1.2) { if (replay) return; $('msg').textContent = t; $('msg'
 // Laag groen gaat plat onder de vier wagens die het dichtst bij de camera rijden
 function flatten() {
   if (!world.track.look.lush) return; const cp = camera.position, l = race.cars.map((c) => [Math.hypot(c.p[0] - cp.x, c.p[2] - cp.z), c]).sort((a, b) => a[0] - b[0]);
-  U.uPush.value.forEach((v, i) => { const c = l[i][1]; v.set(c.p[0], c.p[2], c.spec.box[2] * 0.75 + 0.9, clamp(1.4 - (c.p[1] - world.height(c.p[0], c.p[2])) * 0.5)); });
+  U.uPush.value.forEach((v, i) => { if (!l[i]) return void v.set(1e5, 1e5, 1, 0); const c = l[i][1]; v.set(c.p[0], c.p[2], c.spec.box[2] * 0.75 + 0.9, clamp(1.4 - (c.p[1] - world.height(c.p[0], c.p[2])) * 0.5)); });
 }
 // Een klap met vuur: zwaar of gewoon, naar de instelling
 function bang(c, k) { if (q.blast) blast.boom(parts, ...c.p, c.v, k, q.rate, world.height(c.p[0], c.p[2])); else parts.boom(...c.p, c.v, k); }
@@ -234,8 +234,12 @@ function spray(dt) {
     if (c.wrecked && q.blast && q.rate > 0) blast.burn(c, ...c.p, c.spec.open ? 0.6 : 1); if (c.wrecked) { if (Math.random() < dt * 34 * rate) parts.add(SMOKE, c.p[0] + R(), c.p[1] + 0.5, c.p[2] + R(), c.v[0] * 0.3 + R(), 2.2, c.v[2] * 0.3 + R(), 1.8, 0.5, 2.8); if (Math.random() < dt * 40 * rate) parts.add(FIRE, c.p[0] + R(), c.p[1] + 0.4, c.p[2] + R(), c.v[0] * 0.5, 1.5, c.v[2] * 0.5, 0.45, 0.4, 0.9); }
     if (c.wrecked < 0.02) c.wheels.forEach((w) => {
       if (!w.ground || w.twin) return;
-      if (w.water > 0.04) { // opspattend water: hoge waaier opzij en nevel erachter
-        const v = Math.min(1, s / 24), a = Math.sign(w.x) * (2 + Math.random() * 4.5) * v, n = dt * rate * Math.min(1, w.water * 5) * v; if (Math.random() < n * 52) parts.add(WATER, w.px, w.py + 0.25, w.pz, c.v[0] * 0.5 + c.x[0] * a + R() * 2, 2.4 + Math.random() * 5 * v, c.v[2] * 0.5 + c.x[2] * a + R() * 2, 0.75 + Math.random() * 0.4, 0.3, 1.5 + Math.random() * 1.5); if (Math.random() < n * 40) parts.add(MUD, w.px, w.py + 0.2, w.pz, c.v[0] * 0.5 + c.x[0] * a * 1.2 + R() * 3, 3 + Math.random() * 6 * v, c.v[2] * 0.5 + c.x[2] * a * 1.2 + R() * 3, 0.9, 0.03 + Math.random() * 0.05, 0.03); return;
+      if (w.water > 0.04) { // opspattend water: vellen en druppels die opzij en naar achteren wegslaan, met een dunne nevel erachter. Van een modderige wagen komt het bruin af.
+        const V = fleet.views[id], v = Math.min(1, s / 24), side = Math.sign(w.x) || (Math.random() < 0.5 ? 1 : -1), deep = Math.min(1, w.water * 5), n = dt * rate * deep * v, sz = 0.75 + 0.25 * c.spec.dust, kind = () => (Math.random() < V.silt * 0.85 ? SILT : SHEET);
+        const jet = (out, up, back, size, life) => { const a = side * out; parts.add(kind(), w.px + c.x[0] * side * 0.12 + R() * 0.25, w.py + 0.10, w.pz + c.x[2] * side * 0.12 + R() * 0.25, c.v[0] * back + c.x[0] * a + R() * 1.6, up, c.v[2] * back + c.x[2] * a + R() * 1.6, life, size * 0.45 * sz, size * sz); };
+        if (Math.random() < n * 46) jet((2.2 + Math.random() * 3.6) * v, 2.0 + Math.random() * 3.6 * v, 0.62, 0.14 + Math.random() * 0.30, 0.55 + Math.random() * 0.35); if (Math.random() < n * 80) jet((1.5 + Math.random() * 5.5) * v, 2.5 + Math.random() * 5.5 * v, 0.5, 0.02 + Math.random() ** 2 * 0.07, 0.8);
+        if (!(w.splashed > race.time - 0.5) && s > 5) for (let i = 0, m = 12 * rate * v; i < m; i++) jet((1 + Math.random() * 6) * v, 2.5 + Math.random() * 5 * v, 0.55 + Math.random() * 0.45, 0.16 + Math.random() * 0.42, 0.6 + Math.random() * 0.35); w.splashed = race.time; // de klap bij het inrijden
+        if (Math.random() < n * 22) { const a = side * (1.5 + Math.random() * 3) * v; parts.add(WATER, w.px, w.py + 0.2, w.pz, c.v[0] * 0.45 + c.x[0] * a + R() * 2, 1.6 + Math.random() * 3 * v, c.v[2] * 0.45 + c.x[2] * a + R() * 2, 0.55 + Math.random() * 0.35, 0.2, 0.9 + Math.random() * 0.8); } return;
       }
       const k = Math.min(1, s / 26) + w.slip * 0.10; if (k < 0.12) return; const dry = 1 - smooth(0.2, 0.6, w.mud), soort = lerp(1.35, 0.3, smooth(0.2, 0.85, c.kind)); // los zand stuift, rots nauwelijks
       if (Math.random() < dt * rate * dry * soort * (world.track.land.dust ?? 1) * (wet() ? 0.05 : 1) * (1 - w.carry * 0.8) * (w.front ? 5 : 15) * Math.min(1.8, k)) { const z = 1.0 + Math.min(1, k) * 2.1; parts.add(DUST, w.px + R() * 0.4 - c.f[0] * 0.4, w.py + 0.18, w.pz + R() * 0.4 - c.f[2] * 0.4, c.v[0] * 0.34 + R() * 2.2 + Math.sign(w.x) * c.x[0] * 1.1, 0.6 + Math.random() * 1.9 * k, c.v[2] * 0.34 + R() * 2.2 + Math.sign(w.x) * c.x[2] * 1.1, 1.5 + Math.random() * 2.3, 0.4, z * c.spec.dust); }
@@ -244,7 +248,8 @@ function spray(dt) {
       if (Math.random() < dt * rate * (w.front ? 5 : 13) * (c.kind > 0.52 && c.kind < 0.8 ? 1.9 : 1) * k * dry) parts.add(MUD, w.px, w.py + 0.12, w.pz, c.v[0] * 0.45 + R() * 4 - c.f[0] * 3, 2 + Math.random() * 4 * Math.min(1, k), c.v[2] * 0.45 + R() * 4 - c.f[2] * 3, 0.7, 0.02 + Math.random() * 0.035, 0.015);
       if (w.mud > 0.25 && Math.random() < dt * rate * (55 + w.whirl * 4) * k * w.mud) { const a = Math.sign(w.x) * (1.5 + Math.random() * 3.6); parts.add(MUD, w.px, w.py + 0.15, w.pz, c.v[0] * 0.55 + c.x[0] * a + R() * 2, 2.2 + Math.random() * 5.2 * Math.min(1, k), c.v[2] * 0.55 + c.x[2] * a + R() * 2, 1.0, 0.04 + Math.random() ** 2 * 0.14, 0.06 + Math.random() ** 2 * 0.15); }
     });
-    { const V = fleet.views[id]; if (V.drip > 0 && !c.wrecked && dist < 40 && Math.random() < dt * rate * 26 * Math.min(1, V.drip)) { const b = c.spec.box, l = R() * 2 * b[0], f = R() * 2 * b[2]; parts.add(MUD, c.p[0] + c.x[0] * l + c.f[0] * f, c.p[1] - 0.1, c.p[2] + c.x[2] * l + c.f[2] * f, c.v[0] * 0.9, 0, c.v[2] * 0.9, 0.45, 0.022, 0.02); } } // nadruipen na een diepe plas
+    { const V = fleet.views[id]; if (V.drip > 0 && !c.wrecked && dist < 40) for (let m = dt * rate * 46 * Math.min(1, V.drip), i = 0; i < m; i++) if (Math.random() < m - i) { // straaltjes langs dorpels en bumpers
+      const b = c.spec.box, end = Math.random() < 0.4, l = end ? R() * 1.7 * b[0] : (Math.random() < 0.5 ? 1 : -1) * b[0] * 0.92, f = end ? -b[2] * 0.98 : R() * 1.5 * b[2], h = c.spec.cy - b[1] * (0.35 + Math.random() * 0.4); parts.add(Math.random() < V.silt + 0.2 ? SILT : SHEET, c.p[0] + c.x[0] * l + c.u[0] * h + c.f[0] * f, c.p[1] + c.x[1] * l + c.u[1] * h + c.f[1] * f, c.p[2] + c.x[2] * l + c.u[2] * h + c.f[2] * f, c.v[0] * 0.93, Math.min(0, c.v[1]) - 0.2, c.v[2] * 0.93, 0.5, 0.012 + Math.random() * 0.016, 0.014); } } // nadruipen na een diepe plas
     if (c.boosting) for (let i = 0; i < 2; i++) if (Math.random() < dt * 60) { const e = fleet.views[id].exhaust, w = v3.set(...e).applyQuaternion(fleet.views[id].root.quaternion).add(fleet.views[id].root.position); parts.add(FIRE, w.x, w.y, w.z, c.v[0] * 0.93, c.v[1] + 0.3, c.v[2] * 0.93, 0.11, 0.13, 0.32); }
     for (const e of c.events) {
       if (e.t === 'land') { const n = Math.min(26, 8 + e.a * 16) * q.rate * (wet() ? 0.5 : 1); for (let i = 0; i < n; i++) { const w = c.wheels[i & 3], a = Math.random() * 6.28, f = 2 + Math.random() * 4; parts.add(w.mud > 0.4 ? MUD : wet() ? WATER : DUST, w.px, w.py + 0.2, w.pz, c.v[0] * 0.5 + Math.cos(a) * f, 0.6 + Math.random() * (w.mud > 0.4 ? 5 : 1.6), c.v[2] * 0.5 + Math.sin(a) * f, 0.9 + Math.random() * 1.2, w.mud > 0.4 ? 0.1 : 0.4, w.mud > 0.4 ? 0.15 : wet() ? 1.4 : 2.4); } if (dist < 40) { sound.land(c, e.a); if (c.isPlayer) shake = Math.max(shake, Math.min(0.4, e.a * 0.26)); } }

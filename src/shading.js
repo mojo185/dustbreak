@@ -435,12 +435,12 @@ export function glassMaterial() {
   };
   m.customProgramCacheKey = () => 'ruit'; return m;
 }
-export function carMaterial(opts, { dirt, wet, wh, liv, pose, bones, key, vertexMat = false, instanced = false, coat = false, bump = false, dent = false }) {
+export function carMaterial(opts, { dirt, wet, rinse, wh, liv, pose, bones, key, vertexMat = false, instanced = false, coat = false, bump = false, dent = false }) {
   const m = new THREE[coat ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial'](opts);
   return patch(m, {
-    key: key + coat + bump, term: true, vnorm: vertexMat ? 'if (aRig.x > 0.5) objectNormal = mat3(uBone[int(aRig.x+0.5)])*objectNormal; if (aPart > 0.5) objectNormal = mat3(uPart[int(aPart+0.5)])*objectNormal;' : '', uniforms: dirt ? { uDirt: dirt, uWet: wet, uWh: wh, ...(liv && { uLiv: liv }), ...(pose && { uPart: pose, uBone: bones }) } : {},
+    key: key + coat + bump, term: true, vnorm: vertexMat ? 'if (aRig.x > 0.5) objectNormal = mat3(uBone[int(aRig.x+0.5)])*objectNormal; if (aPart > 0.5) objectNormal = mat3(uPart[int(aPart+0.5)])*objectNormal;' : '', uniforms: dirt ? { uDirt: dirt, uWet: wet, uRinse: rinse, uWh: wh, ...(liv && { uLiv: liv }), ...(pose && { uPart: pose, uBone: bones }) } : {},
     vpars: (vertexMat ? 'attribute vec4 aMat; varying vec4 vMat; varying float vOcc,vHurt;' + RIG.pars : dent ? 'attribute vec4 aDent;' : '') + (instanced ? 'attribute vec4 aDirt; varying vec4 vDirt;' : ''), vert: (vertexMat ? 'vMat = aMat; vOcc = aRig.y; vHurt = aDent.w;' + RIG.vert : dent ? 'transformed += aDent.xyz;' : '') + (instanced ? 'vDirt = aDirt;' : ''),
-    pars: (vertexMat ? 'varying vec4 vMat; varying float vOcc,vHurt;' : '') + (liv ? 'uniform vec4 uLiv;' : '') + (instanced ? 'varying vec4 vDirt;\n#define uDirt vDirt\n#define uWet vDirt.y' : 'uniform vec4 uDirt; uniform float uWet; uniform vec4 uWh;') + /* glsl */ `
+    pars: (vertexMat ? 'varying vec4 vMat; varying float vOcc,vHurt;' : '') + (liv ? 'uniform vec4 uLiv;' : '') + (instanced ? 'varying vec4 vDirt;\n#define uDirt vDirt\n#define uWet vDirt.y' : 'uniform vec4 uDirt,uRinse; uniform float uWet; uniform vec4 uWh;') + /* glsl */ `
     float splash(float z, float y){ return exp(-1.5*abs(z+0.55))*(1.0-smoothstep(0.15,1.15,y)); }`, color: /* glsl */ `
     vec3 lp = vLP; float scuff = 0.0, lampOn = 1.0; newR = roughness; float newM = metalness, lampK = 0.0;
     ${vertexMat ? 'newR = vMat.x; newM = vMat.y; lampK = step(0.5,vMat.z); occ = vOcc*(1.0-0.35*vHurt);' : ''}
@@ -461,14 +461,19 @@ export function carMaterial(opts, { dirt, wet, wh, liv, pose, bones, key, vertex
       float dead = smoothstep(0.30,0.42,vHurt)*lampK; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03), dead*0.8); lampOn = 1.0-dead;
     }` : ''} // steenslag en schade
     float thick = uDirt.x*(0.08+1.15*base) + (a1.b-0.55)*0.75*min(1.0,uDirt.x*3.0) + (a2.b-0.5)*0.55*min(1.0,uDirt.x*3.0) + (1.0-occ)*0.45*min(1.0,uDirt.x*3.0) - 0.55; // modder kruipt in de hoeken
-    float dm = smoothstep(0.0,0.09,thick)*(1.0-lampK*0.75), wetK = uWet*(0.55+0.45*a1.b);
-    float film = clamp(uDirt.w*(0.22+0.42*max(vWN.y,0.0)+0.55*base+0.9*(1.0-occ))*(0.45+0.9*a1.b),0.0,0.85)*(1.0-lampK*0.8);
+    float run = 0.0, rill = 0.0; ${instanced ? '' : /* glsl */ `if (uRinse.x > 0.004) { // afspoelen: onder de waterlijn schoon, erboven banen waar het water langs loopt, met modder die in de luwte blijft zitten
+      float ac = lp.z+lp.x*0.83, r1 = texture2D(tRock, vec2(ac*0.95+0.13, lp.y*0.07+uRinse.z*0.035)).b, r2 = texture2D(tRock, vec2(ac*2.9, lp.y*0.16+uRinse.z*0.11)).b, side = 1.0-smoothstep(0.55,0.95,abs(vWN.y)), hgt = lp.y-uWh.w-uRinse.y*1.15+(a1.b-0.5)*0.9+(r2-0.5)*0.5;
+      rill = smoothstep(0.50,0.68,r1*0.62+r2*0.38)*side; run = uRinse.x*max((1.0-smoothstep(-0.16,0.16,hgt))*min(1.0,uRinse.x+0.35), rill*0.75); run *= 1.0-0.55*(1.0-occ);
+      thick -= run*0.95; }`}
+    float dm = smoothstep(0.0,0.09,thick)*(1.0-lampK*0.75), wetK = max(uWet*(0.55+0.45*a1.b), ${instanced ? '0.0' : 'min(1.0,uRinse.x*1.4)'});
+    float film = clamp(uDirt.w*(0.22+0.42*max(vWN.y,0.0)+0.55*base+0.9*(1.0-occ))*(0.45+0.9*a1.b),0.0,0.85)*(1.0-lampK*0.8)*(1.0-0.9*run);
     ${vertexMat ? 'totalEmissiveRadiance += (vMat.z > 1.5 ? vec3(1.0,0.028,0.008)*uDirt.y : vMat.z > 0.5 ? vec3(1.0,0.72,0.39)*(5.0+3.0*uNight)*(1.0-uDirt.z) : vec3(0.0))*(1.0-dm*0.7)*lampOn;' : ''}
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45,0.295,0.19)*uDust, film);
     vec3 mudC = mix(vec3(0.30,0.18,0.11), vec3(0.125,0.068,0.040), wetK)*mix(vec3(1.0),uDust,0.7)*(0.62+0.75*a2.b); mudC = mix(mudC, vec3(0.74,0.80,0.88)*(0.72+0.45*a2.b), uSnow); // in de sneeuw blijft er sneeuw plakken
     diffuseColor.rgb = mix(diffuseColor.rgb, mudC, dm);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), uDirt.z*0.85);
-    float dcl = max(max(film,dm),uDirt.z); newR = mix(mix(newR, 0.85, max(film,uDirt.z)), mix(0.92,0.46,wetK), dm); newM *= 1.0-dcl; wetness = 1.0; newR *= 1.0-0.45*uRain*(1.0-uSnow); // nat van de regen`,
+    float dcl = max(max(film,dm),uDirt.z); newR = mix(mix(newR, 0.85, max(film,uDirt.z)), mix(0.92,0.46,wetK), dm); newM *= 1.0-dcl; wetness = 1.0; newR *= 1.0-0.45*uRain*(1.0-uSnow); // nat van de regen
+    ${instanced ? '' : 'if (uRinse.x > 0.004) { float sil = uRinse.x*(1.0-dm)*min(1.0,uDirt.x*2.5)*(1.0-lampK); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20,0.115,0.066)*mix(vec3(1.0),uDust,0.7), sil*(1.0-uSnow)*(0.22+0.55*rill*(0.5+a2.b))); newR *= 1.0-0.4*uRinse.x*(1.0-dm); }'} // dun bruin water over de lak`,
     normal: bump ? /* glsl */ `if (thick > -0.05 && uDirt.x > 0.02) { // modder ligt zichtbaar dik op de lak
       float hM = smoothstep(-0.02,0.35,thick)*0.030 + a2.b*dm*0.022; vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition), R1 = cross(sY,normal), R2 = cross(normal,sX); float dt0 = dot(sX,R1);
       vec3 gr = sign(dt0)*(clamp(dFdx(hM),-0.02,0.02)*R1+clamp(dFdy(hM),-0.02,0.02)*R2); normal = normalize(abs(dt0)*normal-gr); }` : '',
