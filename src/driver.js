@@ -50,9 +50,12 @@ export class Driver {
       const dx = o.p[0] - c.p[0], dz = o.p[2] - c.p[2], fw = dx * c.f[0] + dz * c.f[2], closing = c.speed - o.speed;
       if (fw > -4 && fw < 6 + Math.max(10, closing * 2.2) && (closing > -1 || fw < 6)) near.push([o.lat, (o.wrecked ? 9 : 5) * (1 - Math.max(0, fw) / 70), half + o.spec.box[0] + 0.7]);
     }
+    // schans met een scheve schouder: daar kun je omrollen, alleen waaghalzen trekken zich er weinig van aan
+    const [J, ji] = conv(0), ramp = race.world.jumps.find((q) => { if (!q.side || q.R !== J) return false; const a = J.closed ? (q.i - ji + J.n) % J.n : q.i - ji; return a >= 0 && a * step < 60; });
     let best = this.plan, bc = 1e9;
     for (let i = 0; i < LANES; i++) {
       const lane = lerp(-lim, lim, i / (LANES - 1)); let cost = Math.abs(lane - want) * 0.45 + Math.abs(lane - this.plan) * 0.3;
+      if (ramp && -lane * ramp.side > ramp.R.w[ramp.i] * 0.35 - half) cost += Math.max(0.5, 7 - this.d.fout * 3.8);
       for (const [lat, w, wide] of near) { const g = Math.abs(lane - lat); if (g < wide) cost += w * (1.3 - g / wide); }
       for (const [[Q, j], d] of spots) {
         const x = Q.x[j] + Q.tz[j] * lane, z = Q.z[j] - Q.tx[j] * lane;
