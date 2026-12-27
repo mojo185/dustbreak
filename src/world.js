@@ -2,7 +2,7 @@
 import { fbm, vnoise, clamp, lerp, smooth, rng } from './noise.js';
 
 export const SIZE = 1024, N = 768, CELL = SIZE / N, W = N + 1, HALF = SIZE / 2;
-export const SUN = (() => { const v = [0.80, 0.56, 0.30], l = Math.hypot(...v); return v.map((x) => x / l); })();
+export const SUN = (() => { const v = [0.80, 0.37, 0.30], l = Math.hypot(...v); return v.map((x) => x / l); })();
 
 // x, z, hoogte, halve breedte, canyonheid (0 = open woestijn, 1 = hoge wanden)
 const MAIN = [
@@ -204,7 +204,7 @@ export function buildWorld() {
 // Zonlicht en omgevingsschaduw vooraf berekenen. Rij voor rij, zodat de laadbalk kan bewegen.
 export function* bakeLight(world) {
   const { H } = world, sun = new Float32Array(W * W), ao = new Float32Array(W * W);
-  const hx = SUN[0] / Math.hypot(SUN[0], SUN[2]), hz = SUN[2] / Math.hypot(SUN[0], SUN[2]), sl = (SUN[1] / Math.hypot(SUN[0], SUN[2])) * CELL;
+  const hx = SUN[0] / Math.hypot(SUN[0], SUN[2]), hz = SUN[2] / Math.hypot(SUN[0], SUN[2]), sl = (SUN[1] / Math.hypot(SUN[0], SUN[2])) * CELL * 1.25; // schaduw van wanden iets korter dan echt, anders ligt de hele canyon in het donker
   for (let j = 0; j < W; j++) {
     for (let i = 0; i < W; i++) {
       let vis = 1; const h0 = H[j * W + i] + 0.25;

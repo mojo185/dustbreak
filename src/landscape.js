@@ -1,6 +1,6 @@
 // Alles wat stilstaat: terrein met detailniveaus, stenen, boog, verre mesa's, struiken en decor langs de baan.
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices } from '../vendor/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices, toCreasedNormals } from '../vendor/BufferGeometryUtils.js';
 import { N, W, CELL, HALF } from './world.js';
 import { fbm, vnoise, rng, smooth, clamp, lerp } from './noise.js';
 import { terrainMaterial, rockMaterial, propMaterial } from './shading.js';
@@ -47,6 +47,13 @@ function rockGeo(seed, detail, flat = 1) {
   g.computeVertexNormals(); return g;
 }
 
+// Rotsblok uit de wand: hoekig, met uitstekende en teruggesleten lagen.
+function slabGeo(seed, fine) {
+  let g = mergeVertices(new THREE.BoxGeometry(2, 2, 2, fine ? 3 : 1, fine ? 9 : 4, fine ? 3 : 1).deleteAttribute('uv').deleteAttribute('normal'), 1e-3); const p = g.attributes.position, r = rng(seed), L = Array.from({ length: 10 }, () => 0.80 + r() * 0.26), cut = Array.from({ length: 4 }, () => 1.05 + r() * 0.35);
+  for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const t = (y + 1) / 2, k = L[Math.round(t * 9)] * (1.12 - 0.30 * t * t); [[1, 1], [-1, 1], [1, -1], [-1, -1]].forEach(([a, b], n) => { const o = (a * x + b * z) - cut[n]; if (o > 0) { x -= a * o * 0.5; z -= b * o * 0.5; } }); const w = 0.86 + 0.28 * fbm(x * 1.7 + seed * 3 + z, y * 1.6 + z * 1.3, 3); p.setXYZ(i, x * k * w, y * (0.94 + 0.12 * vnoise(x * 2 + seed, z * 2)), z * k * w); }
+  g = toCreasedNormals(g, 0.5); return mergeVertices(g, 1e-3);
+}
+
 export function buildLandscape(world, root, q) {
   const scene = new THREE.Group(); root.add(scene); // alles hierin staat stil
   const terrain = new Terrain(world, scene, q.lod), culler = new Culler(world), fields = []; const d = new THREE.Object3D(), r = rng(4242);
@@ -56,6 +63,13 @@ export function buildLandscape(world, root, q) {
     const l = vis.filter((k) => k.v === v).map((k) => { d.position.set(k.x, k.y - k.r * 0.15, k.z); d.rotation.set(k.rot * 0.3, k.rot, k.rot * 0.2); d.scale.set(k.r * 1.08, k.r * k.sq * 1.1, k.r); d.updateMatrix(); return { m: d.matrix.clone(), r: k.r }; });
     fields.push(new Field(scene, l, { geo: rockGeo(11 + v, q.high ? 3 : 2), lod: rockGeo(11 + v, 1), lodAt: q.high ? 55 : 28, mat: rm, max: (r) => (90 + r * 230) * q.view, cast: true }));
   }
+  // --- wandblokken: breken de gladde canyonwand op in richels, pijlers en afgebroken hoeken. Alleen decor, ze staan buiten het rijvlak ---
+  { const n = q.high ? 1500 : 1000, l = [[], []], nn = [0, 0, 0], sm = rockMaterial(-0.2); let got = 0;
+    for (let t = 0; t < n * 14 && got < n; t++) {
+      const R = world.routes[r() < 0.75 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + 6 + Math.pow(r(), 1.5) * 44), x = R.x[i] - R.tz[i] * side, z = R.z[i] + R.tx[i] * side, e = world.edgeAt(x, z); if (e < 7) continue; world.normal(x, z, nn); if (nn[1] > 0.62) continue;
+      const s = Math.min(1.3 + 4.6 * r() * r(), (e - 3) * 0.42), tall = s * (0.8 + r() * 1.3), h = world.height(x, z), yaw = Math.atan2(nn[0], nn[2]) + (r() - 0.5) * 0.7; d.position.set(x - nn[0] * s * 0.45, h - tall * 0.25, z - nn[2] * s * 0.45); d.rotation.set((r() - 0.5) * 0.12, yaw, (r() - 0.5) * 0.12); d.scale.set(s * (0.9 + r() * 0.8), tall, s); d.updateMatrix(); l[got & 1].push({ m: d.matrix.clone(), r: Math.max(s * 1.8, tall) * 1.3 }); got++;
+    }
+    l.forEach((a, k) => fields.push(new Field(scene, a, { geo: slabGeo(21 + k, true), lod: slabGeo(21 + k, false), lodAt: q.high ? 90 : 45, mat: sm, max: (r) => (130 + r * 34) * q.view }))); }
   // kiezels en brokken langs de rand
   { const n = q.high ? 6000 : 2500, l = []; for (let t = 0; t < n * 12 && l.length < n; t++) { const R = world.routes[r() < 0.8 ? 0 : 1], i = (r() * R.n) | 0, s = (r() < 0.5 ? -1 : 1) * (R.w[i] - 2.5 + Math.pow(r(), 1.6) * 16), x = R.x[i] - R.tz[i] * s + r() * 2, z = R.z[i] + R.tx[i] * s + r() * 2; if (world.edgeAt(x, z) < -2.5) continue; const sc = 0.07 + 0.3 * r() ** 3; d.position.set(x, world.height(x, z), z); d.rotation.set(r() * 6, r() * 6, r() * 6); d.scale.set(sc, sc * 0.7, sc * 0.9); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: sc }); } fields.push(new Field(scene, l, { geo: rockGeo(5, 0), mat: rm, max: (r) => (26 + r * 190) * q.view })); }
   // --- natuurlijke boog ---
