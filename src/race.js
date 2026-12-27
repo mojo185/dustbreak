@@ -53,7 +53,7 @@ export class Race {
   step(dt) {
     this.time += dt; const go = this.time >= 0;
     for (const c of this.cars) {
-      if (!go) { c.input.gas = 0; c.input.brake = 0; c.input.boost = false; c.input.steer = 0; const h = Math.exp(-dt * 9); c.v[0] *= h; c.v[2] *= h; }
+      if (!go) { c.rev = c.input.gas; c.input.gas = 0; c.input.brake = 0; c.input.boost = false; c.input.steer = 0; const h = Math.exp(-dt * 9); c.v[0] *= h; c.v[2] *= h; }
       else if (!c.isPlayer || this.demo || c.finished) c.ai.drive(dt);
       if (c.finished) { c.input.boost = false; if (c.speed > 24) c.input.gas = 0; }
       c.step(dt); this.track(c);

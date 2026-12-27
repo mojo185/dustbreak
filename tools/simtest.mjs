@@ -15,6 +15,10 @@ const check = (name, ok) => { if (!ok) bad++; console.log(name, ok ? 'ok' : 'FOU
   check('rammen zonder schade', !ram('pickup', 'pickup', 0) && !ram('buggy', 'pickup', 0)); check('rammen met veel schade', ram('pickup', 'pickup', 0.8)); check('rammen van een veel zwaardere', ram('buggy', 'kolos', 0));
 }
 { const c = put('pickup', 5, 0); c.q = [0, 0, 1, 0]; c.p[1] += 1; for (let i = 0; i < 240 && !c.wrecked; i++) c.step(1 / 120); check('op zijn dak is total loss', c.why === 'dak'); }
+{ // barrelroll: alleen door een scheve afzet, nooit door remmen en sturen
+  const hop = (lat, steer, brake) => { const j = w.jumps.find((q) => q.side), R = j.R, k = R.at(j.i - Math.round(24 / R.step)), s = lat * R.w[j.i] * j.side, c = new Car('pickup', w); let n = 0, m = 0; c.place(R.x[k] - R.tz[k] * s, R.z[k] + R.tx[k] * s, R.tx[k], R.tz[k]); c.v = [R.tx[k] * 32, 0, R.tz[k] * 32]; for (let t = 0; t < 420 && !c.wrecked; t++) { const up = c.air > 0.1; c.input.gas = up && brake ? 0 : 0.6; c.input.brake = up ? brake : 0; c.input.steer = up ? steer : 0; c.step(1 / 120); m = Math.max(m, Math.abs(c.roll)); for (const e of c.events) if (e.t === 'roll') n++; c.events.length = 0; } return [n, m]; };
+  check('scheve schans laat de auto rollen', hop(0.7, 0, 0)[0] > 0); check('remmen en sturen in de lucht rolt niet', [-1, 1].every((s) => hop(0, s, 1)[1] < 1.2));
+}
 { // water koelt sneller dan modder of lucht
   const f = w.fords[0], cool = (i) => { const c = put('pickup', i, 0); c.heat = 0.9; for (let t = 0; t < 60; t++) c.step(1 / 120); return 0.9 - c.heat; }; check('water koelt de boost', cool(f.i) > 3 * cool(5)); }
 { // beide routes zijn te rijden: wie hoog kiest, komt ook echt boven en verliest daar geen tijd aan de rotswand
