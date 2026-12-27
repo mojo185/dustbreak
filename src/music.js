@@ -51,7 +51,7 @@ class Mix {
   delay(time, fb, g) { const D = Math.round(time * SR), [L, R] = this.echo; for (let i = D; i < this.t; i++) { L[i] += R[i - D] * fb; R[i] += L[i - D] * fb; } for (const c of [0, 1]) { filt(this.echo[c], 'lp', 3400); const o = this.dry[c], e = this.echo[c]; for (let i = 0; i < this.t; i++) o[i] += e[i] * g; } }
   done(gain, duck = 0.35) {
     const G = new Float32Array(this.t).fill(1), dn = Math.round(0.13 * SR); for (const k of this.kicks) for (let i = 0; i < dn && k + i < this.t; i++) G[k + i] = Math.min(G[k + i], 1 - duck * (1 - i / dn)); // de kick duwt gitaren en bas even weg
-    return this.dry.map((d, c) => { const g = this.gtr[c]; for (let i = 0; i < this.t; i++) d[i] = Math.tanh((d[i] + g[i] * G[i]) * gain) * 0.9; return fadeOut(filt(d, 'hp', 28), 0.35); });
+    return this.dry.map((d, c) => { const g = this.gtr[c]; for (let i = 0; i < this.t; i++) d[i] += g[i] * G[i]; filt(d, 'hp', 28); for (let i = 0; i < this.t; i++) d[i] = Math.tanh(d[i] * gain) * 0.92; return fadeOut(d, 0.35); });
   }
 }
 
