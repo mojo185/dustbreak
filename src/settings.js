@@ -18,12 +18,13 @@ export const OPTIONS = [
   { key: 'dust', name: 'Stof, rook en modder', pick: [['Minimaal', { rate: 0.2, parts: 400 }], ['Weinig', { rate: 0.5, parts: 650 }], ['Gewoon', { rate: 0.75, parts: 1200 }], ['Veel', { rate: 1, parts: 2200 }]] },
   { key: 'lod', name: 'Terrein', pick: [['Grof', { lod: 0.5, fine: false }], ['Gewoon', { lod: 0.8, fine: false }], ['Fijn', { lod: 1.2, fine: true }], ['Heel fijn', { lod: 1.5, fine: true }]] },
   { key: 'view', name: 'Zicht op stenen en planten', pick: [['Dichtbij', { view: 0.6 }], ['Gewoon', { view: 0.8 }], ['Ver', { view: 1.4 }]] },
+  { key: 'storm', name: 'Zandstorm', hint: 'Trekt soms tijdens een race over de baan', pick: [['Uit', { storm: false }], ['Aan', { storm: true }]] },
   { key: 'folk', name: 'Publiek', pick: [['Uit', { folk: false }], ['Aan', { folk: true }]] },
 ];
 const REAL = OPTIONS.filter((o) => o.key), byKey = Object.fromEntries(REAL.map((o) => [o.key, o]));
 export const FIELDS = [...new Set(REAL.flatMap((o) => o.pick.flatMap(([, set]) => Object.keys(set))))];
 // Vult een kwaliteitsstand aan met de velden die hij niet zelf noemt
-export const complete = (b) => ({ fps: 0, auto: true, up: 1, glow: true, folk: true, blur: b.film ? 2 : 1, ao: !!b.film, light: !!b.film, coat: b.high, ...b, fine: b.fine ?? !b.lite });
+export const complete = (b) => ({ fps: 0, auto: true, up: 1, glow: true, folk: true, storm: true, blur: b.film ? 2 : 1, ao: !!b.film, light: !!b.film, coat: b.high, ...b, fine: b.fine ?? !b.lite });
 export const chosen = (o, q) => o.pick.findIndex(([, set]) => Object.entries(set).every(([k, v]) => q[k] === v));
 // own = eigen keuzes, bewaard als { sleutel: naam van de keuze }. Onbekende of verouderde keuzes tellen niet mee.
 export function withOwn(base, own) { const q = { ...base }; for (const [k, n] of Object.entries(own)) { const p = byKey[k]?.pick.find((x) => x[0] === n); if (p) Object.assign(q, p[1]); } return q; }

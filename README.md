@@ -39,6 +39,7 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/driver.js`: het brein van de tegenstanders. Per rijder staan karakter en vaardigheden in `DRIVERS`: tempo, agressie, foutgevoeligheid, routevoorkeur, verdedigen en wrok
 - `src/shading.js`, `src/post.js`, `src/effects.js`: licht, materialen, nabewerking, stof en modder. Stof, rook en vuur worden apart op halve resolutie getekend, zodat dikke wolken betaalbaar blijven
 - `src/landscape.js`, `src/carmodels.js`: decor en voertuigen
+- `src/weather.js`: zandstorm die tijdens de race opsteekt en wegtrekt, via de nevel die elk materiaal al heeft. Per baan met `storm: [begin, eind]` in `src/tracks.js`, uit met `q.storm = false`
 - `src/film.js`: de beeldstand "film": bewegingsonscherpte per wagen, schaduw in hoeken en onder wagens, en zonlicht in het stof. Los te schakelen met `post.film.on`
 - `src/settings.js`: de beeldinstellingen. Een nieuw zwaar effect krijgt een regel in `OPTIONS` en een beginstand in `complete()`; `choose()` in `src/main.js` past de keuze meteen toe
 - `src/pace.js`: de tempobewaker, die het 3D-beeld kleiner rekent als het spel te traag wordt (`node tools/pacetest.mjs`)
