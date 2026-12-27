@@ -150,6 +150,7 @@ function hud(dt) {
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('on'); } const c = race.player, n = Math.ceil(-race.time);
   if (race.time < 0.8 && n !== count && n <= 3) { count = n; say(n > 0 ? String(n) : 'Gaan', 0.85); sound.count(n); }
   if (c.lap > lastLap) { if (c.lap > 0) { const t = race.time - lapStart; if (!bestLap || t < bestLap) { bestLap = t; store.set('best', t); } if (c.lap < LAPS) say(c.lap === LAPS - 1 ? 'Laatste ronde' : fmt(t), 1.6); } lastLap = c.lap; lapStart = Math.max(0, race.time); }
+  if (race.news) { if (msgT <= 0 && !c.finished) say(race.news.revenge ? `${race.news.who} neemt wraak` : `${race.news.who} valt aan`, 1.1); race.news = null; }
   // motor bijna oververhit: piepjes die sneller en hoger worden tot hij ontploft
   if (c.boosting && c.heat > 0.66) { if ((warnT -= dt) <= 0) { const k = (c.heat - 0.66) / 0.34; sound.beep(900 + k * 700, 0.07, 0.13 + k * 0.07); warnT = lerp(0.3, 0.075, k); warns++; } } else warnT = 0;
   if ((hudT -= dt) > 0) return; hudT = 0.07; $('pos').textContent = c.pos; $('lap').textContent = `Ronde ${clamp(c.lap + 1, 1, LAPS)} van ${LAPS}`; $('time').textContent = fmt(c.finished || race.time); $('spd').textContent = Math.round(Math.abs(c.speed) * 3.6); $('heat').style.width = c.heat * 100 + '%'; $('heat').parentNode.classList.toggle('hot', c.heat > 0.66); if (c.wrong && race.time > 4 && msgT <= 0) say('Keer om', 0.4);
