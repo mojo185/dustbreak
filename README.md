@@ -1,6 +1,6 @@
 # Dustbreak
 
-Off-road race in de browser: acht rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), vier banen, een klein kampioenschap, schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Alles wordt in code gemaakt.
+Off-road race in de browser: tot twaalf rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), vier banen, een klein kampioenschap, schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Alles wordt in code gemaakt.
 
 ## Spelen
 
@@ -37,6 +37,9 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/soil.js`: de modderlaag. Een raster van 25 cm boven op de hoogtekaart waar banden geulen in drukken die de hele race blijven liggen. Zware wagens drukken dieper, verse modder zuigt meer dan een vastgereden spoor
 - `src/world.js` legt ook de doorwaadbare plassen vast (`fords`)
 - `src/life.js`, `src/spectacle.js`: het leven op de baan. Het eerste bepaalt waar publiek en spullen staan, welke rotsen vallen en hoe de helikopters vliegen (zonder three.js), het tweede tekent dat en maakt er stof en geluid bij
+- `src/net.js`: samen racen. De kamer, een gelijke klok en auto's die op een ander toestel rijden. Elk toestel rekent zijn eigen auto uit, de host ook de bots. Verhoog `PROTO` als berichten of rijgedrag veranderen
+- `src/link.js`: de rechtstreekse verbinding (WebRTC). Alleen het kennismaken loopt, versleuteld, via openbare Nostr-doorgeefpunten
+- `src/lobby.js`, `src/bots.js`: de schermen voor een kamer en voor de voertuigen van de bots
 - `src/race.js`: wedstrijdverloop, ronden en posities
 - `src/cup.js`: het kampioenschap: races, punten, stand en startopstelling
 - `src/driver.js`: het brein van de tegenstanders. Per rijder staan karakter en vaardigheden in `DRIVERS`: tempo, agressie, foutgevoeligheid, routevoorkeur, verdedigen en wrok
@@ -57,4 +60,4 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 
 `node tools/simtest.mjs --baan=zout` rijdt alleen de races op een baan. `npm test` controleert de klanken, rijdt volledige races zonder beeld en kijkt of alle wagens finishen. `node tools/rivals.mjs` meet per tegenstander hoe vaak hij ramt, fouten maakt, crasht en welke route hij kiest.
 
-De map `vendor/` bevat three.js 0.186 (MIT) en het lettertype Anton (OFL).
+De map `vendor/` bevat three.js 0.186 (MIT), het lettertype Anton (OFL) en Trystero 0.27.0 (MIT) voor samen racen. Trystero opnieuw bundelen: `npm i trystero@0.27.0 esbuild`, een bestand met `export { joinRoom } from 'trystero'`, en dan `esbuild --bundle --format=esm --minify --target=es2022`.

@@ -2,8 +2,8 @@
 const CACHE = 'dustbreak';
 // Alles wat het spel nodig heeft. `node tools/apptest.mjs` (in npm test) meldt een vergeten bestand.
 const FILES = ['./', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',
-  ...['app', 'audio', 'audioworker', 'carmodels', 'crew', 'culling', 'cup', 'dents', 'driver', 'effects', 'film', 'foliage', 'input', 'intro', 'jungle', 'landscape', 'life', 'main', 'music', 'noise', 'pace', 'post', 'pvs', 'race', 'settings', 'shading', 'soil', 'spectacle', 'synth', 'tracks', 'vehicle', 'weather', 'winter', 'world'].map((n) => `src/${n}.js`),
-  'vendor/BufferGeometryUtils.js', 'vendor/anton.woff2', 'vendor/three.core.js', 'vendor/three.module.js'];
+  ...['app', 'audio', 'audioworker', 'bots', 'carmodels', 'crew', 'culling', 'cup', 'dents', 'driver', 'effects', 'film', 'foliage', 'input', 'intro', 'jungle', 'landscape', 'life', 'link', 'lobby', 'main', 'music', 'net', 'noise', 'pace', 'post', 'pvs', 'race', 'settings', 'shading', 'soil', 'spectacle', 'synth', 'tracks', 'vehicle', 'weather', 'winter', 'world'].map((n) => `src/${n}.js`),
+  'vendor/BufferGeometryUtils.js', 'vendor/anton.woff2', 'vendor/three.core.js', 'vendor/three.module.js', 'vendor/trystero.js'];
 let offline = false; // wordt per keer laden bepaald, zodat oude en nieuwe bestanden niet door elkaar lopen
 
 const stored = async (url) => (await caches.open(CACHE)).match(url);

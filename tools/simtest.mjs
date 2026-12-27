@@ -3,6 +3,7 @@ import { buildWorld, bakeLight, worldHash } from '../src/world.js';
 import { PVS } from '../src/pvs.js';
 import { Race } from '../src/race.js';
 import { Cup, ROUNDS, POINTS } from '../src/cup.js';
+import { readBots, botTypes } from '../src/bots.js';
 import { TRACKS } from '../src/tracks.js';
 import { Car, SPECS, collideCars } from '../src/vehicle.js';
 const w = buildWorld(); for (const _ of bakeLight(w)); let bad = 0; const verbose = process.argv.includes('-v');
@@ -72,6 +73,14 @@ for (const o of worlds) { // leven op de baan: publiek staat veilig, spullen bre
   check('opslaan en laden', Cup.load(cup.save()).save() === cup.save() && Cup.load('{kapot').round === 0 && Cup.load('[["Jij"]]').round === 0 && Cup.load(null).round === 0); while (!cup.done) cup.record(names); check('klaar na alle races', cup.done && cup.round === ROUNDS.length);
 }
 { // elk soort voertuig rijdt mee, en de opstelling telt nog steeds acht wagens
+{ // gekozen voertuigen voor de bots, ook als de opslag onzin bevat
+  const l = readBots(JSON.stringify(['kolos', 'wissel', 'raket', 3])), t = botTypes(l, () => 0.999), r = new Race(w, 'quad', 1, 1, null, null, 4, t), last = Object.keys(SPECS).at(-1);
+  check('bots rijden in het gekozen voertuig', r.cars.map((c) => c.type).join() === ['kolos', last, 'monster', 'quad', 'quad'].join() && readBots('{kapot').length === 11 && readBots('{kapot').every((x) => x === ''));
+}
+for (const n of [0, 1, 11]) { // zelf gekozen aantal bots: iedereen staat vrij op de startlijn, en ook een vol veld komt rond
+  const r = new Race(w, 'pickup', 3, 1, null, null, n); let near = 99; for (const a of r.cars) for (const b of r.cars) if (a !== b) near = Math.min(near, Math.hypot(a.p[0] - b.p[0], a.p[2] - b.p[2])); r.demo = true;
+  while (r.finishOrder.length < n + 1 && r.time < 200) r.step(1 / 120); check(`race met ${n} bots`, r.cars.length === n + 1 && r.player.isPlayer && near > 5 && r.finishOrder.length === n + 1 && new Set(r.cars.map((c) => c.look)).size === n + 1);
+}
   const r = new Race(w, 'monster', 1); check('alle soorten op de baan', r.cars.length === 8 && Object.keys(SPECS).every((t) => r.cars.slice(0, 7).some((c) => c.type === t)));
 }
 const only = process.argv.find((a) => a.startsWith('--baan='))?.slice(7);

@@ -1,22 +1,24 @@
 // Wedstrijd: startopstelling, tegenstanders, ronden, posities en herstarten na een crash.
 import { Car, collideCars } from './vehicle.js';
-import { Driver, DRIVERS } from './driver.js';
+import { Driver, DRIVERS, CUP_BOTS } from './driver.js';
 import { lerp, rng } from './noise.js';
 
 export class Race {
-  constructor(world, playerType = 'pickup', seed = 5, laps = world.track.laps, grid = null) { // grid = namen van voor naar achter
+  constructor(world, playerType = 'pickup', seed = 5, laps = world.track.laps, grid = null, crew = null, bots = CUP_BOTS, types = []) { // grid = namen van voor naar achter, crew = online: wie op welke plek start, zie net.js; bots = aantal computerrijders, types = waar ze in rijden
     this.world = world; this.laps = laps; this.time = -4; this.r = rng(seed); this.cars = []; this.finishOrder = []; this.demo = false;
     this.hunter = null; this.truce = 0; this.news = null; this.rams = 0; this.errs = {}; // hunter = wie de speler nu wil rammen, truce = tot wanneer de speler rust heeft
     const R = world.main; world.soil?.reset(); world.life?.reset(seed); // nieuwe race, verse modder, en alles staat weer overeind
-    for (let i = 0; i < 8; i++) {
-      const pl = i === 7, c = new Car(pl ? playerType : DRIVERS[i].type, world), slot = grid ? grid.indexOf(pl ? 'Jij' : DRIVERS[i].name) : i, back = 8 + Math.floor(slot / 2) * 9, j = R.at(-Math.round(back / R.step)), side = slot % 2 ? -3.2 : 3.2;
+    const N = crew ? crew.length : bots + 1; for (let i = 0; i < N; i++) {
+      const m = crew?.[i], pl = m ? !!m.me : i === N - 1, c = new Car(m?.type || (pl ? playerType : types[i] || DRIVERS[i].type), world), slot = grid ? grid.indexOf(pl ? 'Jij' : DRIVERS[i].name) : i, back = 8 + Math.floor(slot / 2) * 9, j = R.at(-Math.round(back / R.step)), side = slot % 2 ? -3.2 : 3.2;
       c.place(R.x[j] + R.tz[j] * side, R.z[j] - R.tx[j] * side, R.tx[j], R.tz[j]);
-      c.isPlayer = pl; c.id = i; c.name = pl ? 'Jij' : DRIVERS[i].name; c.route = R; c.idx = j; c.lap = -1; c.prog = R.prog[j]; c.total = c.prog - 1;
-      c.lat = side; c.ai = new Driver(c, pl ? null : DRIVERS[i], this);
+      c.isPlayer = pl; c.human = pl || !!m?.human; c.id = i; c.look = m?.look ?? (pl ? 7 : i < 7 ? i : i + 1); /* lak en nummer, 7 = de speler */ c.name = pl ? 'Jij' : m?.name || DRIVERS[i].name; c.route = R; c.idx = j; c.lap = -1; c.prog = R.prog[j]; c.total = c.prog - 1;
+      c.lat = side; c.ai = new Driver(c, c.human ? null : DRIVERS[i], this);
       c.wreckTime = 2.6; c.off = 0; c.respawns = 0; c.finished = 0; this.cars.push(c);
     }
-    this.player = this.cars[7]; this.rank();
+    this.player = this.cars.find((c) => c.isPlayer); this.net = null; this.rank();
   }
+  // Het elastiek van de tegenstanders hangt aan de mensen in de race
+  get pace() { let s = 0, n = 0; for (const c of this.cars) if (c.human && !c.finished) { s += c.total; n++; } return n ? s / n : this.player.total; }
   track(c) {
     const { main, branch } = this.world, R = c.route;
     const look = (Q, from, lo, hi) => { let b = Q.at(from), bd = 1e9; for (let k = lo; k <= hi; k++) { const i = Q.at(from + k), d = (Q.x[i] - c.p[0]) ** 2 + (Q.z[i] - c.p[2]) ** 2; if (d < bd) { bd = d; b = i; } } return [b, bd]; };
@@ -50,20 +52,20 @@ export class Race {
     });
   }
   step(dt) {
-    this.time += dt; const go = this.time >= 0;
+    this.time += dt; this.net?.before(dt); const go = this.time >= 0;
     for (const c of this.cars) {
       if (!go) { c.rev = c.input.gas; c.input.gas = 0; c.input.brake = 0; c.input.boost = false; c.input.steer = 0; const h = Math.exp(-dt * 9); c.v[0] *= h; c.v[2] *= h; }
-      else if (!c.isPlayer || this.demo || c.finished) c.ai.drive(dt);
+      else if (!c.remote && (!c.isPlayer || this.demo || c.finished)) c.ai.drive(dt); // remote: een ander toestel rijdt deze auto
       if (c.finished) { c.input.boost = false; if (c.speed > 24) c.input.gas = 0; }
       c.step(dt); this.track(c);
-      if (go) {
+      if (go && !c.remote) {
         const far = c.dist > c.route.w[c.idx] + 16 || this.world.edgeAt(c.p[0], c.p[2]) > 40; c.off = far ? c.off + dt : 0;
         if ((c.wrecked > c.wreckTime) || c.upside > 1.6 || c.off > 2.2 || c.p[1] < -30) this.respawn(c);
         if (!c.finished && c.lap >= this.laps) { c.finished = this.time; this.finishOrder.push(c); c.events.push({ t: 'finish' }); }
       }
     }
-    for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) this.collide(this.cars[i], this.cars[j]);
-    if (go) this.world.life?.step(dt, this);
+    for (let i = 0; i < this.cars.length; i++) for (let j = i + 1; j < this.cars.length; j++) this.collide(this.cars[i], this.cars[j]);
+    if (go) this.world.life?.step(dt, this); this.net?.after(dt);
     this.rank();
   }
   rank() {

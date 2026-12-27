@@ -3,14 +3,20 @@ import { clamp, lerp } from './noise.js';
 
 // skill = tempo, ram = agressie, fout = foutgevoeligheid, hoog = voorkeur voor de hoge route, blok = verdedigen,
 // wrok = hoe lang hij een klap onthoudt, lef = tot welke motorhitte hij durft te boosten, lijn = vaste voorkeur in de baan (+ = links)
+export const MAX_RACERS = 12, CUP_BOTS = 7; // hoogstens zoveel auto's op de baan, en het vaste veld van het kampioenschap
 export const DRIVERS = [
-  { name: 'Vosberg', type: 'motor', skill: 0.985, ram: 0.15, fout: 1.7, hoog: 0.85, blok: 0.1, wrok: 0.5, lef: 0.92, lijn: 2.5 }, // waaghals
-  { name: 'Ramos', type: 'pickup', skill: 0.955, ram: 0.8, fout: 1.0, hoog: 0.4, blok: 0.3, wrok: 1.0, lef: 0.85, lijn: -1.5 }, // vechtjas
-  { name: 'Okoye', type: 'monster', skill: 0.955, ram: 0.6, fout: 0.8, hoog: 0.1, blok: 0.5, wrok: 0.7, lef: 0.8, lijn: 0.5 }, // sloper
-  { name: 'Lindqvist', type: 'quad', skill: 0.99, ram: 0.05, fout: 0.4, hoog: 0.65, blok: 0.2, wrok: 0.2, lef: 0.72, lijn: 0 }, // koel en foutloos
-  { name: 'Tanaka', type: 'super', skill: 0.99, ram: 0.3, fout: 0.5, hoog: 0.35, blok: 0.8, wrok: 0.4, lef: 0.78, lijn: 1.5 }, // tacticus
-  { name: 'Dubois', type: 'buggy', skill: 0.985, ram: 0.45, fout: 1.4, hoog: 0.55, blok: 0.2, wrok: 1.6, lef: 0.88, lijn: -2.5 }, // heethoofd
-  { name: 'Kowalski', type: 'kolos', skill: 0.965, ram: 0.35, fout: 0.6, hoog: 0.15, blok: 1.0, wrok: 0.6, lef: 0.75, lijn: -0.5 }, // de muur
+  { name: 'Vosberg', aard: 'Waaghals', type: 'motor', skill: 0.985, ram: 0.15, fout: 1.7, hoog: 0.85, blok: 0.1, wrok: 0.5, lef: 0.92, lijn: 2.5 },
+  { name: 'Ramos', aard: 'Vechtjas', type: 'pickup', skill: 0.955, ram: 0.8, fout: 1.0, hoog: 0.4, blok: 0.3, wrok: 1.0, lef: 0.85, lijn: -1.5 },
+  { name: 'Okoye', aard: 'Sloper', type: 'monster', skill: 0.955, ram: 0.6, fout: 0.8, hoog: 0.1, blok: 0.5, wrok: 0.7, lef: 0.8, lijn: 0.5 },
+  { name: 'Lindqvist', aard: 'Koel en foutloos', type: 'quad', skill: 0.99, ram: 0.05, fout: 0.4, hoog: 0.65, blok: 0.2, wrok: 0.2, lef: 0.72, lijn: 0 },
+  { name: 'Tanaka', aard: 'Tacticus', type: 'super', skill: 0.99, ram: 0.3, fout: 0.5, hoog: 0.35, blok: 0.8, wrok: 0.4, lef: 0.78, lijn: 1.5 },
+  { name: 'Dubois', aard: 'Heethoofd', type: 'buggy', skill: 0.985, ram: 0.45, fout: 1.4, hoog: 0.55, blok: 0.2, wrok: 1.6, lef: 0.88, lijn: -2.5 },
+  { name: 'Kowalski', aard: 'De muur', type: 'kolos', skill: 0.965, ram: 0.35, fout: 0.6, hoog: 0.15, blok: 1.0, wrok: 0.6, lef: 0.75, lijn: -0.5 },
+  // invallers: rijden mee als je meer dan zeven bots kiest
+  { name: 'Moretti', aard: 'Showman', type: 'super', skill: 0.98, ram: 0.2, fout: 0.9, hoog: 0.6, blok: 0.5, wrok: 0.8, lef: 0.9, lijn: 2 },
+  { name: 'Haddad', aard: 'Routinier', type: 'pickup', skill: 0.97, ram: 0.4, fout: 0.5, hoog: 0.5, blok: 0.6, wrok: 0.5, lef: 0.8, lijn: 1 },
+  { name: 'Novak', aard: 'Springer', type: 'buggy', skill: 0.975, ram: 0.25, fout: 1.2, hoog: 0.7, blok: 0.2, wrok: 0.9, lef: 0.85, lijn: -2 },
+  { name: 'Eriksen', aard: 'Schaduw', type: 'motor', skill: 0.975, ram: 0.05, fout: 1.0, hoog: 0.75, blok: 0.1, wrok: 0.3, lef: 0.8, lijn: 0.5 },
 ];
 const NEUTRAL = { skill: 0.98, ram: 0, fout: 0.6, hoog: 0.4, blok: 0, wrok: 0, lef: 0.8, lijn: 0 }; // rijdt de auto van de speler na de finish
 
@@ -73,15 +79,15 @@ export class Driver {
     let best = null, bs = 0.35;
     for (const o of race.cars) {
       if (o === c || o.wrecked || o.ghost > 0 || o.finished || o.route !== c.route) continue;
-      if (o.isPlayer && (race.hunter || race.time < race.truce)) continue;
+      if (o.human && (race.hunter || race.time < race.truce)) continue;
       const dx = o.p[0] - c.p[0], dz = o.p[2] - c.p[2], fw = dx * c.f[0] + dz * c.f[2], sd = Math.abs(dx * c.x[0] + dz * c.x[2]);
       if (fw < -2.5 || fw > 15 || sd > 7 || c.speed < o.speed - 3) continue;
-      const s = d.ram * 0.6 + (this.grudge.get(o) || 0) * 0.6 + clamp(Math.log2(c.spec.mass / o.spec.mass), -2, 2) * 0.15 + (o.isPlayer ? 0.12 : 0) - fw * 0.01 - c.damage * 0.3;
+      const s = d.ram * 0.6 + (this.grudge.get(o) || 0) * 0.6 + clamp(Math.log2(c.spec.mass / o.spec.mass), -2, 2) * 0.15 + (o.human ? 0.12 : 0) - fw * 0.01 - c.damage * 0.3;
       if (s > bs) { bs = s; best = o; }
     }
     if (!best || this.r() > bs * 0.35) return;
     this.target = best; this.ram = RAM_TIME; race.rams++;
-    if (best.isPlayer) { race.hunter = c; race.news = { who: c.name, revenge: (this.grudge.get(best) || 0) > 0.5 }; }
+    if (best.human) { race.hunter = c; if (best.isPlayer) race.news = { who: c.name, revenge: (this.grudge.get(best) || 0) > 0.5 }; }
   }
   stopRam() {
     const { race, c } = this; if (!this.target) return;
@@ -154,7 +160,7 @@ export class Driver {
     if (this.err === 'zwieber') inp.steer = clamp(inp.steer + this.swing * Math.sin((0.8 - this.errT) * 7.85) * 0.7, -1, 1);
 
     // tempo, met een elastiek zodat het veld rond de speler blijft
-    vt *= this.skill; const gap = race.demo || c.isPlayer ? 0 : c.total - race.player.total, rb = clamp(-gap * main.len / 130, -1, 1);
+    vt *= this.skill; const gap = race.demo || c.human ? 0 : c.total - race.pace, rb = clamp(-gap * main.len / 130, -1, 1);
     c.assist = lerp(1, rb > 0 ? 1.09 : 0.86, Math.abs(rb)) * lerp(0.95, 1, clamp((this.skill - 0.9) * 10)); vt *= rb > 0 ? 1 + rb * 0.06 : 1 + rb * 0.12;
     if (this.err === 'laat') vt *= 1.35; if (chase) vt *= 1.05;
     inp.gas = c.speed < vt ? 1 : c.speed < vt + 2 ? 0.4 : 0; inp.brake = c.speed > vt + 3 ? clamp((c.speed - vt) / 8) : 0; inp.hand = this.err === 'slip';
