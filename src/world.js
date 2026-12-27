@@ -66,7 +66,7 @@ export function buildWorld(id = 'ravijn') {
   // Schansen: oploop, scherpe rand, daarna een lager landingsvlak.
   const jumps = [];
   const jump = (R, p, h, up = 26, down = 7, side = 0) => { // side: rand met een scheve schouder (-1 of 1), wie daar afzet kan omrollen
-    const i0 = near(R, p); jumps.push({ R, i: i0, h, up, down, side });
+    const i0 = near(R, p); jumps.push({ R, i: i0, h, up, down, side, from: 0.6 }); // from: vanaf dit deel van de baanhelft begint de schouder
     for (let i = -Math.ceil(up / R.step); i <= Math.ceil(down / R.step); i++) {
       const d = i * R.step, j = R.at(i0 + i);
       R.y[j] += d <= 0 ? h * Math.pow(clamp(1 + d / up), 1.7) : h * (1 - smooth(0, down, d));
@@ -158,12 +158,12 @@ export function buildWorld(id = 'ravijn') {
     H[o] = lerp(h, 4, rim);
   }
   // Scheve schouders: aan een kant loopt de schans naar de rand toe op, zodat de auto daar scheef loskomt.
-  for (const { R, i, up, down, side } of jumps) if (side) {
+  for (const { R, i, up, down, side, from } of jumps) if (side) {
     const wd = R.w[i], rad = Math.ceil((up + wd + 8) / CELL), cx = Math.round((R.x[i] + HALF) / CELL), cz = Math.round((R.z[i] + HALF) / CELL);
     for (let b = Math.max(0, cz - rad); b <= Math.min(N, cz + rad); b++) for (let a = Math.max(0, cx - rad); a <= Math.min(N, cx + rad); a++) {
       const dx = a * CELL - HALF - R.x[i], dz = b * CELL - HALF - R.z[i], d = dx * R.tx[i] + dz * R.tz[i], l = (dz * R.tx[i] - dx * R.tz[i]) * side;
       if (d < -up || d > down) continue;
-      H[b * W + a] += clamp((l - wd * 0.35) * 0.28, 0, wd * 0.182) * (1 - smooth(wd, wd + 6, l)) * (d <= 0 ? Math.pow(1 + d / up, 1.7) : 1 - smooth(0, down, d));
+      H[b * W + a] += clamp((l - wd * from) * 0.42, 0, wd * (1 - from) * 0.42) * (1 - smooth(wd, wd + 6, l)) * (d <= 0 ? Math.pow(1 + d / up, 1.7) : 1 - smooth(0, down, d));
     }
   }
 
