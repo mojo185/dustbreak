@@ -28,6 +28,7 @@ let state = 'load', type = SPECS[store.get('car')] ? store.get('car') : 'pickup'
 const CRASH = 3.1, cam = { p: new THREE.Vector3(), t: new THREE.Vector3(), fov: 62, yaw: 0 }, v3 = new THREE.Vector3(), mapCtx = $('map').getContext('2d'); let mapBg;
 
 async function boot() {
+  sound.load(); // rekent door in een worker terwijl de canyon wordt gebouwd
   try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' }); } catch { return fail('Dit apparaat kan geen 3D tonen (WebGL 2 ontbreekt). Probeer een andere browser.'); }
   renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(60, 1, 0.15, 4000); scene.fog = new THREE.Fog(0xffffff, 1, 2);
@@ -51,23 +52,26 @@ function setState(s) {
   state = s; const over = s === 'done'; $('preset').hidden = over; $('pagain').hidden = over; $('menu').hidden = s !== 'menu'; $('hud').hidden = !(s === 'race' || s === 'pause' || s === 'done'); $('panel').hidden = !(s === 'pause' || s === 'done'); $('touch').hidden = !(s === 'race' && (input.touch || mobile)); document.body.classList.toggle('touch', input.touch || mobile); document.body.classList.toggle('race', s === 'race');
   if (s === 'race' && (mobile || input.touch)) input.last = 'touch';
 }
-function start() { sound.start(); if (race.time > -4 || race.player.type !== type) newRace(); race.time = -3.6; menuT = 0; cam.snap = true; setState('race'); if (mobile && !TEST) { const d = document.documentElement; d.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } }
+function start() { sound.unlock(); if (race.time > -4 || race.player.type !== type) newRace(); race.time = -3.6; menuT = 0; cam.snap = true; setState('race'); if (mobile && !TEST) { const d = document.documentElement; d.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } }
 const canReset = () => race.time > 0 && !(race.player.wrecked && crashT > CRASH - 0.5) && !race.player.finished;
 function reset() { if (canReset()) { race.respawn(race.player); say('Terug op de baan', 0.9); } }
-function pause() { if (state === 'race') { setState('pause'); $('ptitle').textContent = 'Pauze'; $('plist').replaceChildren(); $('preset').disabled = !canReset(); $('pnote').textContent = ''; $('pgo').textContent = 'Verder'; } else if (state === 'pause') { sound.start(); setState('race'); } }
+function pause() { if (state === 'race') { setState('pause'); $('ptitle').textContent = 'Pauze'; $('plist').replaceChildren(); $('preset').disabled = !canReset(); $('pnote').textContent = ''; $('pgo').textContent = 'Verder'; } else if (state === 'pause') { sound.unlock(); setState('race'); } }
 const fmt = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60); return `${m}:${(t - m * 60).toFixed(1).padStart(4, '0')}`; };
 function results() {
   setState('done'); const p = race.player; $('ptitle').textContent = p.pos === 1 ? 'Gewonnen' : `Plaats ${p.pos}`; $('plist').replaceChildren(...race.order.map((c, i) => { const li = document.createElement('li'); li.className = c.isPlayer ? 'me' : ''; for (const [tg, tx] of [['i', i + 1], ['span', `${c.name}, ${c.spec.kind.toLowerCase()}`], ['span', c.finished ? fmt(c.finished) : 'onderweg']]) { const e = document.createElement(tg); e.textContent = tx; li.append(e); } return li; })); $('pnote').textContent = bestLap ? `Snelste ronde: ${fmt(bestLap)}` : ''; $('pgo').textContent = 'Nog een race';
 }
 function ui() {
-  const draw = () => { $('cars').replaceChildren(...Object.entries(SPECS).map(([k, s]) => { const b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'); n.textContent = s.name; t.textContent = s.kind; b.append(n, t); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === type); b.onclick = () => { if (type === k) return; type = k; store.set('car', k); newRace(); draw(); $('cars').querySelector('[aria-checked=true]').focus(); }; return b; })); $('desc').textContent = SPECS[type].desc; }; draw();
+  const draw = () => { $('cars').replaceChildren(...Object.entries(SPECS).map(([k, s]) => { const b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'); n.textContent = s.name; t.textContent = s.kind; b.append(n, t); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === type); b.onclick = () => { if (type === k) return; type = k; store.set('car', k); newRace(); sound.rev(); draw(); $('cars').querySelector('[aria-checked=true]').focus(); }; return b; })); $('desc').textContent = SPECS[type].desc; }; draw();
   $('qual').textContent = `Beeldkwaliteit: ${q.label}`; $('qual').onclick = () => { const n = Object.keys(QUAL); store.set('q', n[(n.indexOf(qName) + 1) % 3]); location.reload(); };
   $('fpsb').onclick = showFps; if (store.get('fps')) showFps();
   // focus loslaten en toetsen wissen, anders drukt de spatiebalk (handrem) of Enter dezelfde knop nog eens in
   const on = (id, f) => { $(id).onclick = () => { $(id).blur(); f(); input.pressed.clear(); }; }, again = () => { newRace(); start(); };
   on('start', start); on('pause', pause); on('reset', reset); on('pgo', () => (state === 'pause' ? pause() : again())); on('pagain', again); on('preset', () => { pause(); reset(); }); on('pmenu', () => { newRace(); setState('menu'); }); on('pfps', showFps);
   sound.muted = !!store.get('stil'); const snd = document.querySelectorAll('.snd'); for (const b of snd) b.onclick = () => { b.blur(); mute(); input.pressed.clear(); }; soundLabel();
-  addEventListener('resize', resize); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state === 'race') pause(); sound.ctx?.suspend(); } else sound.ctx?.resume(); });
+  const vols = document.querySelectorAll('[data-vol]'); for (const k of Object.keys(sound.vol)) { const v = store.get('vol.' + k); if (v !== null && v !== '' && v >= 0 && v <= 1) sound.vol[k] = +v; }
+  for (const i of vols) { const k = i.dataset.vol; i.value = sound.vol[k] * 100; i.oninput = () => { if (sound.muted) mute(); for (const o of vols) if (o.dataset.vol === k) o.value = i.value; sound.volume(k, i.value / 100); store.set('vol.' + k, i.value / 100); }; i.onchange = () => { if (k === 'effecten') sound.play('klap0', { v: 0.6, ui: true }); }; }
+  for (const n of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(n, () => sound.unlock(), { passive: true }); // geluid mag pas na een tik of toets
+  addEventListener('resize', resize); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state === 'race') pause(); sound.ctx?.suspend(); } else sound.unlock(); });
 }
 function soundLabel() { for (const b of document.querySelectorAll('.snd')) b.textContent = `Geluid: ${sound.muted ? 'uit' : 'aan'}`; }
 function mute() { sound.mute(!sound.muted); store.set('stil', sound.muted ? '1' : ''); soundLabel(); }
@@ -86,7 +90,7 @@ function spray(dt) {
     // brandende brokstukken trekken een rookspoor
     if (seen) for (const o of fleet.views[id].debris) if (o.hot && o.t < 1.7 && Math.random() < dt * 40 * q.rate) { parts.add(SMOKE, o.p.x, o.p.y, o.p.z, o.v[0] * 0.2 + R(), 0.8, o.v[2] * 0.2 + R(), 1.1, 0.18, 1.0); if (o.t < 1) parts.add(FIRE, o.p.x, o.p.y, o.p.z, o.v[0] * 0.4, 0.8, o.v[2] * 0.4, 0.28, 0.12, 0.3); }
     // even later klapt de tank: een tweede, kleinere explosie
-    if (c.wrecked > 0.7 && !c.second) { c.second = true; if (seen && c.why !== 'geramd') { parts.boom(c.p[0], c.p[1], c.p[2], c.v, 0.55); c.v[1] += 3.2; fleet.views[id].shards(Math.round(8 * q.rate), c.p[0], c.p[1] + 0.5, c.p[2]); const v = clamp(1 - dist / 110); sound.burst(0.9 * v, 1300, 1.1); sound.thump(v); if (c.isPlayer) { flash = Math.max(flash, 0.3); shake = Math.max(shake, 0.5); } } }
+    if (c.wrecked > 0.7 && !c.second) { c.second = true; if (seen && c.why !== 'geramd') { parts.boom(c.p[0], c.p[1], c.p[2], c.v, 0.55); c.v[1] += 3.2; fleet.views[id].shards(Math.round(8 * q.rate), c.p[0], c.p[1] + 0.5, c.p[2]); sound.boom2(c); if (c.isPlayer) { flash = Math.max(flash, 0.3); shake = Math.max(shake, 0.5); } } }
     if (c.wrecked) { if (Math.random() < dt * 34 * rate) parts.add(SMOKE, c.p[0] + R(), c.p[1] + 0.5, c.p[2] + R(), c.v[0] * 0.3 + R(), 2.2, c.v[2] * 0.3 + R(), 1.8, 0.5, 2.8); if (Math.random() < dt * 40 * rate) parts.add(FIRE, c.p[0] + R(), c.p[1] + 0.4, c.p[2] + R(), c.v[0] * 0.5, 1.5, c.v[2] * 0.5, 0.45, 0.4, 0.9); }
     if (c.wrecked < 0.02) c.wheels.forEach((w) => {
       if (!w.ground) return;
@@ -100,11 +104,11 @@ function spray(dt) {
     });
     if (c.boosting) for (let i = 0; i < 2; i++) if (Math.random() < dt * 60) { const e = fleet.views[id].exhaust, w = v3.set(...e).applyQuaternion(fleet.views[id].root.quaternion).add(fleet.views[id].root.position); parts.add(FIRE, w.x, w.y, w.z, c.v[0] * 0.93, c.v[1] + 0.3, c.v[2] * 0.93, 0.11, 0.13, 0.32); }
     for (const e of c.events) {
-      if (e.t === 'land') { const n = Math.min(26, 8 + e.a * 16) * q.rate; for (let i = 0; i < n; i++) { const w = c.wheels[i & 3], a = Math.random() * 6.28, f = 2 + Math.random() * 4; parts.add(w.mud > 0.4 ? MUD : DUST, w.px, w.py + 0.2, w.pz, c.v[0] * 0.5 + Math.cos(a) * f, 0.6 + Math.random() * (w.mud > 0.4 ? 5 : 1.6), c.v[2] * 0.5 + Math.sin(a) * f, 0.9 + Math.random() * 1.2, w.mud > 0.4 ? 0.1 : 0.4, w.mud > 0.4 ? 0.15 : 2.4); } if (dist < 40) { const v = Math.min(1, e.a) * (1 - dist / 40); sound.thump(0.9 * v); sound.burst(0.4 * v, 700, 0.3); if (c.isPlayer) shake = Math.max(shake, Math.min(0.4, e.a * 0.26)); } }
+      if (e.t === 'land') { const n = Math.min(26, 8 + e.a * 16) * q.rate; for (let i = 0; i < n; i++) { const w = c.wheels[i & 3], a = Math.random() * 6.28, f = 2 + Math.random() * 4; parts.add(w.mud > 0.4 ? MUD : DUST, w.px, w.py + 0.2, w.pz, c.v[0] * 0.5 + Math.cos(a) * f, 0.6 + Math.random() * (w.mud > 0.4 ? 5 : 1.6), c.v[2] * 0.5 + Math.sin(a) * f, 0.9 + Math.random() * 1.2, w.mud > 0.4 ? 0.1 : 0.4, w.mud > 0.4 ? 0.15 : 2.4); } if (dist < 40) { sound.land(c, e.a); if (c.isPlayer) shake = Math.max(shake, Math.min(0.4, e.a * 0.26)); } }
       if (e.t === 'hit' && seen) fleet.views[id].dent(e);
       if (e.t === 'roll') { if (c.isPlayer) say(e.n > 1 ? `${e.n}x barrelroll` : 'Barrelroll', 1.3); }
-      if (e.t === 'hit' && dist < 70) { const n = Math.min(14, e.a * 1.4) * q.rate; for (let i = 0; i < n; i++) parts.add(SPARK, e.x, e.y, e.z, c.v[0] * 0.6 + R() * 9, 1 + Math.random() * 5, c.v[2] * 0.6 + R() * 9, 0.3 + Math.random() * 0.4, 0.022, 0); if (!(c.ht > U.uTime.value - 0.15)) { c.ht = U.uTime.value; const v = Math.min(1, e.a / 12) * (1 - dist / 70); sound.burst(0.7 * v, 2600, 0.22); sound.thump(0.7 * v); if (c.isPlayer) shake = Math.max(shake, Math.min(0.7, e.a * 0.05)); } }
-      if (e.t === 'wreck') { c.second = false; if (dist < 260) fleet.views[id].wreck(q.high ? 1 : 0.7); parts.boom(c.p[0], c.p[1], c.p[2], c.v, e.why === 'dak' ? 0.75 : 1); const v = clamp(1 - dist / 130); sound.burst(1.3 * v, 1800, 1.6); sound.thump(1.2 * v); if (dist < 26) shake = Math.max(shake, 0.8 * (1 - dist / 30)); if (c.isPlayer) { startCrash(c); flash = 0.5; say({ oververhit: 'Motor ontploft', geramd: 'Geramd', dak: 'Op zijn dak' }[e.why] || 'Total loss', 1.8); } else if (e.why === 'door jou') say(`${c.name} uitgeschakeld`, 1.4); }
+      if (e.t === 'hit' && dist < 70) { const n = Math.min(14, e.a * 1.4) * q.rate; for (let i = 0; i < n; i++) parts.add(SPARK, e.x, e.y, e.z, c.v[0] * 0.6 + R() * 9, 1 + Math.random() * 5, c.v[2] * 0.6 + R() * 9, 0.3 + Math.random() * 0.4, 0.022, 0); if (!(c.ht > U.uTime.value - 0.15)) { c.ht = U.uTime.value; sound.hit(c, e); if (c.isPlayer) shake = Math.max(shake, Math.min(0.7, e.a * 0.05)); } }
+      if (e.t === 'wreck') { c.second = false; if (dist < 260) fleet.views[id].wreck(q.high ? 1 : 0.7); parts.boom(c.p[0], c.p[1], c.p[2], c.v, e.why === 'dak' ? 0.75 : 1); sound.wreck(c); if (dist < 26) shake = Math.max(shake, 0.8 * (1 - dist / 30)); if (c.isPlayer) { startCrash(c); flash = 0.5; say({ oververhit: 'Motor ontploft', geramd: 'Geramd', dak: 'Op zijn dak' }[e.why] || 'Total loss', 1.8); } else if (e.why === 'door jou') say(`${c.name} uitgeschakeld`, 1.4); }
       if (e.t === 'respawn') { fleet.views[id].repair(); if (c.isPlayer) { cam.snap = true; crashT = 0; } }
       if (e.t === 'finish' && c.isPlayer) { say('Finish', 2); setTimeout(() => state === 'race' && race.player === c && results(), TEST ? 0 : 2600); }
     } c.events.length = 0;
@@ -144,7 +148,7 @@ function moveCamera(dt) {
 let warnT = 0, warns = 0, hudT = 0, lastSd = 0;
 function hud(dt) {
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('on'); } const c = race.player, n = Math.ceil(-race.time);
-  if (race.time < 0.8 && n !== count && n <= 3) { count = n; say(n > 0 ? String(n) : 'Gaan', 0.85); sound.beep(n > 0 ? 440 : 880, n > 0 ? 0.18 : 0.5); }
+  if (race.time < 0.8 && n !== count && n <= 3) { count = n; say(n > 0 ? String(n) : 'Gaan', 0.85); sound.count(n); }
   if (c.lap > lastLap) { if (c.lap > 0) { const t = race.time - lapStart; if (!bestLap || t < bestLap) { bestLap = t; store.set('best', t); } if (c.lap < LAPS) say(c.lap === LAPS - 1 ? 'Laatste ronde' : fmt(t), 1.6); } lastLap = c.lap; lapStart = Math.max(0, race.time); }
   // motor bijna oververhit: piepjes die sneller en hoger worden tot hij ontploft
   if (c.boosting && c.heat > 0.66) { if ((warnT -= dt) <= 0) { const k = (c.heat - 0.66) / 0.34; sound.beep(900 + k * 700, 0.07, 0.13 + k * 0.07); warnT = lerp(0.3, 0.075, k); warns++; } } else warnT = 0;
@@ -154,7 +158,7 @@ function hud(dt) {
 
 function update(dt) {
   if (input.hit('KeyP') || input.hit('Escape')) pause(); if (input.hit('KeyC')) { camMode = (camMode + 1) % 3; cam.snap = true; } if (input.hit('KeyF')) showFps(); if (input.hit('KeyM')) mute(); if (input.hit('Enter')) { if (state === 'menu') start(); else if (state === 'done') { newRace(); start(); } else if (state === 'pause') pause(); }
-  if (state === 'pause') { sound.update(race, camera, dt, 1, false); return 0; }
+  if (state === 'pause') return 0;
   { const e = CRASH - crashT, w = crashT <= 0 ? 1 : e < 1.15 ? 0.2 : e < 2.0 ? 0.42 : 0.9; slow += (w - slow) * (1 - Math.exp(-dt * (w < slow ? 14 : 4))); } const sd = dt * slow, p = race.player; U.uTime.value += sd;
   if (state !== 'menu') { if (!p.finished && !race.demo) input.read(p.input, dt); if (input.hit('KeyR')) reset(); const n = Math.max(1, Math.ceil(sd / (1 / 100))); for (let i = 0; i < n; i++) race.step(sd / n); spray(sd); tracks.update(world); hud(dt); }
   else if (Math.random() < dt * 5) { const a = Math.random() * 6.28; parts.add(DUST, p.p[0] + Math.cos(a) * 9, p.p[1] - 0.3, p.p[2] + Math.sin(a) * 9, -1.5, 0.3, 0.6, 5, 1.2, 4.5); }
@@ -162,7 +166,7 @@ function update(dt) {
   flash *= Math.exp(-dt * 7); sat += ((crashT > 0.5 ? 0.66 : 0.94) - sat) * (1 - Math.exp(-dt * 6)); return sd;
 }
 function frame(dt) {
-  lastSd = update(dt); if (state !== 'pause') moveCamera(dt * (crashT > 0 ? 0.8 : 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); land.update(camera, race.player); fleet.update(lastSd, race, land.culler, state === 'menu'); parts.flush(); const p = race.player; sound.update(race, camera, dt, slow, state === 'race' || state === 'done');
+  lastSd = update(dt); if (state !== 'pause') moveCamera(dt * (crashT > 0 ? 0.8 : 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); land.update(camera, race.player); fleet.update(lastSd, race, land.culler, state === 'menu'); parts.flush(); const p = race.player; sound.touch = input.last === 'touch'; sound.update(race, camera, dt, slow, state);
   const f = state === 'menu' ? 0 : 18, tx = p.p[0] + p.f[0] * f, tz = p.p[2] + p.f[2] * f; sun.target.position.set(Math.round(tx * 4) / 4, Math.round(p.p[1]), Math.round(tz * 4) / 4); sun.position.copy(sun.target.position).addScaledVector(sunDir, 110);
   renderer.info.reset(); const s = Math.abs(p.speed);
   // het oog went aan licht en donker: in de schaduw van de wanden gaat de belichting langzaam omhoog
@@ -181,5 +185,5 @@ function loop(t) {
 }
 const STEPS = [1, 0.85, 0.7, 0.55]; let good = 0, lastDrop = 0;
 addEventListener('error', (e) => { if (state === 'load') fail('Laden mislukt: ' + e.message); });
-if (TEST) window.game = { frame, update, sim(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { lastSd = update(dt); moveCamera(dt); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); land.culler.update(camera, race.player); fleet.update(lastSd, race, land.culler, state === 'menu'); } }, get race() { return race; }, get renderer() { return renderer; }, get camera() { return camera; }, start, setState, setType(t) { type = t; newRace(); }, cam, get state() { return state; }, get warns() { return warns; }, get land() { return land; }, get fleet() { return fleet; }, get post() { return post; }, input, set mode(m) { camMode = m; }, set crash(v) { crashT = v; }, parts: () => parts, U };
+if (TEST) window.game = { frame, update, sound, get slow() { return slow; }, sim(n, dt = 1 / 60) { for (let i = 0; i < n; i++) { lastSd = update(dt); moveCamera(dt); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); land.culler.update(camera, race.player); fleet.update(lastSd, race, land.culler, state === 'menu'); } }, get race() { return race; }, get renderer() { return renderer; }, get camera() { return camera; }, start, setState, setType(t) { type = t; newRace(); }, cam, get state() { return state; }, get warns() { return warns; }, get land() { return land; }, get fleet() { return fleet; }, get post() { return post; }, input, set mode(m) { camMode = m; }, set crash(v) { crashT = v; }, parts: () => parts, U };
 boot().catch((e) => { console.error(e); fail('Laden mislukt: ' + e.message); });

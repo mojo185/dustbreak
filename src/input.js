@@ -2,7 +2,7 @@
 export class Input {
   constructor() {
     this.k = {}; this.t = {}; this.pressed = new Set(); this.touch = false; this.last = 'keys';
-    addEventListener('keydown', (e) => { if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); if (!e.repeat) this.pressed.add(e.code); this.k[e.code] = true; this.last = 'keys'; });
+    addEventListener('keydown', (e) => { if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && e.target.type !== 'range') e.preventDefault(); if (!e.repeat) this.pressed.add(e.code); this.k[e.code] = true; this.last = 'keys'; });
     addEventListener('keyup', (e) => (this.k[e.code] = false)); addEventListener('blur', () => { this.k = {}; this.t = {}; });
     // Aanraking: elke vinger wordt gekoppeld aan de knop onder die vinger, zodat schuiven van links naar rechts werkt.
     const zone = document.getElementById('touch'), btn = [...zone.querySelectorAll('[data-k]')]; const read = (e) => { if (e.cancelable) e.preventDefault(); this.touch = true; this.last = 'touch'; const on = {}; for (const f of e.touches) { let best = null, bd = 1e9; for (const b of btn) { const r = b.getBoundingClientRect(), dx = Math.max(r.left - f.clientX, 0, f.clientX - r.right), dy = Math.max(r.top - f.clientY, 0, f.clientY - r.bottom), d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = b; } } if (best && bd < 34) on[best.dataset.k] = true; } this.t = on; for (const b of btn) b.classList.toggle('on', !!on[b.dataset.k]); };
