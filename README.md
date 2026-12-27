@@ -13,11 +13,10 @@ Lokaal: `npm start` en open http://localhost:8080.
 | Boost | Shift | A | knop Boost |
 | Handrem | spatie | B of RB | |
 | Terug op de baan | R | | knop Reset |
-| Barrelroll | rem + sturen in de lucht | LT + stick | Rem + pijl |
 | Menu (verder, herstarten, hoofdmenu) | P of Esc | Start | knop Menu |
 | Camera, geluid, fps | C, M, F | | in het menu (geluid, fps) |
 
-Boost verhit de motor. Bij een volle balk ontploft hij, piepjes waarschuwen vooraf. Modder en sprongen koelen af, water nog veel sneller, en een gelukte barrelroll ook. Wie op zijn dak landt, is meteen total loss. Een voorligger rammen kan zonder jezelf uit te schakelen, tenzij je wagen al zwaar beschadigd is (rook uit de kap) of de ander veel zwaarder is.
+Boost verhit de motor. Bij een volle balk ontploft hij, piepjes waarschuwen vooraf. Modder en sprongen koelen af, water nog veel sneller, en een geslaagde barrelroll ook. Die ontstaat alleen door het terrein, bij een scheve afzet of een harde klap. Wie op zijn dak landt, is meteen total loss. Een voorligger rammen kan zonder jezelf uit te schakelen, tenzij je wagen al zwaar beschadigd is (rook uit de kap) of de ander veel zwaarder is.
 
 ## Opbouw
 

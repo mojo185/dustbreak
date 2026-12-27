@@ -16,6 +16,6 @@ export class Input {
     if (gp) { const x = gp.axes[0], v = (i) => (gp.buttons[i] ? gp.buttons[i].value : 0); if (Math.abs(x) > 0.12) { s = Math.sign(x) * ((Math.abs(x) - 0.12) / 0.88) ** 1.4; analog = true; this.last = 'pad'; } g = Math.max(g, v(7)); b = Math.max(b, v(6)); n = n || v(0) > 0.5; h = h || v(1) > 0.5 || v(5) > 0.5; if (v(9) > 0.5 && !this.st) this.pressed.add('Enter'); this.st = v(9) > 0.5; }
     // toetsen worden een vloeiende stuurbeweging
     if (analog) o.steer = s; else { const rate = s === 0 ? 7 : Math.sign(s) !== Math.sign(o.steer) ? 9 : 3.4; o.steer += Math.max(-rate * dt, Math.min(rate * dt, s - o.steer)); }
-    o.gas = g; o.brake = b; o.trick = b > 0.5; o.hand = h; o.boost = n;
+    o.gas = g; o.brake = b; o.hand = h; o.boost = n;
   }
 }
