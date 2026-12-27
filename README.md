@@ -22,6 +22,8 @@ Boost verhit de motor. Bij een volle balk ontploft hij, piepjes waarschuwen voor
 
 Langs de baan staat publiek, met tenten, busjes en vlaggen. Hekken, tonnen, kratten, banden en houten poorten kun je kapot rijden, dat kost alleen wat vaart. Bij een waarschuwingsbord kunnen rotsen naar beneden komen: een groot blok op volle snelheid raken is total loss, kleine stenen zijn alleen hobbels.
 
+Op Android installeer je het spel met `Installeer als app` in het menu. Het draait dan op volledig scherm vanaf een eigen icoon, ook zonder internet.
+
 ## Opbouw
 
 - `src/tracks.js`: de gegevens per baan: route, schansen, modder, water, landschap en kleuren
@@ -41,6 +43,7 @@ Langs de baan staat publiek, met tenten, busjes en vlaggen. Hekken, tonnen, krat
 - `src/culling.js`, `src/pvs.js`: overslaan wat achter wanden, buiten beeld of te ver weg is. Draai `node tools/build-pvs.mjs` na elke wijziging aan `src/world.js` of `src/tracks.js`
 - `src/synth.js`, `src/music.js`: alle klanken en de muziek, in code uitgerekend door `src/audioworker.js`
 - `src/audio.js`: afspelen, plaatsen en mengen, plus de versnellingen die je hoort
+- `src/app.js`, `sw.js`, `manifest.webmanifest`: het spel als app. Online komt altijd de nieuwste versie, de opslag is er voor spelen zonder verbinding. Zet een nieuw bestand ook in `FILES` in `sw.js` (`npm test` meldt een vergeten bestand)
 - `src/main.js`: menu, camera, HUD en spelverloop
 
 `node tools/simtest.mjs --baan=zout` rijdt alleen de races op een baan. `npm test` controleert de klanken, rijdt volledige races zonder beeld en kijkt of alle wagens finishen. `node tools/rivals.mjs` meet per tegenstander hoe vaak hij ramt, fouten maakt, crasht en welke route hij kiest.
