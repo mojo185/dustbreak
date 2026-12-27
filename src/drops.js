@@ -40,6 +40,6 @@ export class Drops {
 export function thrown(cars, eye) {
   let mud = 0, wet = 0; for (const c of cars) {
     if (c.wrecked || !(c.inMud > 0.05 || c.inWater > 0.05)) continue; const x = eye.x - c.p[0], y = eye.y - c.p[1], z = eye.z - c.p[2], d = Math.hypot(x, y, z); if (d > 15) continue;
-    const e = (1 - smooth(5, 15, d)) * smooth(7, 26, Math.abs(c.speed)) * (x * c.f[0] + z * c.f[2] < 0 ? 1 : 0.4) * (1 - smooth(2.5, 6, y)); mud += c.inMud * e * 12; wet += c.inWater * e * 34;
-  } return [clamp(mud, 0, 22), clamp(wet, 0, 45)];
+    const e = (1 - smooth(5, 15, d)) * smooth(7, 26, Math.abs(c.speed)) * (x * c.f[0] + z * c.f[2] < 0 ? 1 : 0.4) * (1 - smooth(2.5, 6, y)); mud += c.inMud * e * 28; wet += c.inWater * e * 34;
+  } return [clamp(mud, 0, 40), clamp(wet, 0, 45)];
 }

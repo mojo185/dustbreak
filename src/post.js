@@ -36,7 +36,7 @@ export class Post {
         if(bl>0.002){ for(int i=0;i<${BI};i++){ float k=(float(i)+j)/${BI}.0; vec2 p=uv-d*bl*k; c+=min(vec3(texture2D(t,p-ca).r,texture2D(t,p).g,texture2D(t,p+ca).b),vec3(9.0)); } c/=${BI}.0; } else c=${FX ? 'soft(uv)' : 'sharp>0.0 ? soft(uv) : vec3(texture2D(t,uv-ca).r,texture2D(t,uv).g,texture2D(t,uv+ca).b)'};
         ${FILM ? filmMain(q.lite ? 6 : 10) : ''}
         { vec4 dst=texture2D(tD,uv); c=min(c,vec3(40.0))*(1.0-dst.a)+dst.rgb; } { vec2 e=1.5/vec2(textureSize(tR,0)), f=vec2(e.x,-e.y); c+=texture2D(tB,uv).rgb*0.085+(texture2D(tR,uv+e).rgb+texture2D(tR,uv-e).rgb+texture2D(tR,uv+f).rgb+texture2D(tR,uv-f).rgb)*0.25; } /* stralen gladgestreken, anders korrelig */
-        if(mo+wa>0.0){ vec3 G=texture2D(tB,v).rgb; c*=1.0-wa*0.30*smoothstep(0.02,0.30,gl); c+=wa*smoothstep(0.10,0.42,-gl)*(uAmb*0.10+G*0.10); c=mix(c,smear*uAmb*(1.15+0.30*th+0.6*gl)+c*(1.0-th)*0.22+G*0.08,mo*0.93); }
+        if(mo+wa>0.0){ vec3 G=texture2D(tB,v).rgb; c*=1.0-wa*0.30*smoothstep(0.02,0.30,gl); c+=wa*smoothstep(0.10,0.42,-gl)*(uAmb*0.10+G*0.10); c=mix(c,smear*uAmb*(0.60+0.20*th+0.6*gl)*min(1.0,1.0/expo)+c*(1.0-th)*0.22+min(G,vec3(1.5))*0.018,mo*0.93); }
         c*=expo*mix(vec3(1.0),vec3(1.16,0.97,0.74),storm); c*=1.0-0.36*smoothstep(0.45,1.25,length((v-0.5)*vec2(1.25,1.1))*1.5); c+=flash*vec3(1.0,0.7,0.4);
         c=aces(c); float l=dot(c,vec3(0.2126,0.7152,0.0722)); c=mix(vec3(l),c,sat);
         c=mix(c,c*vec3(0.93,0.99,1.06)+vec3(0.006,0.005,0.007),(1.0-smoothstep(0.0,0.45,l))*0.75); c=mix(c,c*vec3(1.05,1.0,0.91),smoothstep(0.4,0.95,l)); c=mix(c,c*c*(3.0-2.0*c),0.28);
