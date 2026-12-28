@@ -199,6 +199,7 @@ export class Car {
     }
     const dmp = Math.exp(-dt * (this.wrecked ? 0.25 : loose ? 0.35 : ground ? 1.5 : 1.3)); w[0] *= dmp; w[1] *= dmp; w[2] *= dmp;
     const dr = Math.exp(-dt * (0.004 + spd * 0.0006)); v[0] *= dr; v[2] *= dr;
+    if (world.coast && this.wade > 0.12) { const k = Math.exp(-dt * Math.min(1.1, (this.wade - 0.12) * 1.8)); v[0] *= k; v[2] *= k; } // de zee remt zodra het dieper wordt dan een dun laagje
     if (alive && ground > 2 && !input.gas && !input.brake && spd < 1.5) { const h = Math.exp(-dt * 7); v[0] *= h; v[2] *= h; }
     this.body(dt);
     this.rocks();

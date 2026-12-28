@@ -8,7 +8,7 @@ import { buildWorld, worldHash, W, N, CELL, HALF } from '../src/world.js';
 const Q = 48, C = N / Q, STEP = 8, S = 6, B = N / S, made = {}, only = process.argv.slice(2);
 for (const id of Object.keys(TRACKS)) {
 if (only.length && !only.includes(id) && PVS[id]) { made[id] = PVS[id]; continue; } // npm test meldt het als deze toch verouderd is
-const w = buildWorld(id), H = w.H, over = w.trees.length ? 13 : 3; // boomkruinen steken boven een rand uit
+const w = buildWorld(id), H = w.H, over = w.trees.length ? 13 : w.coast ? 9 : 3; // boomkruinen steken boven een rand uit
 // hoogste punt per deelvak van 6x6 cellen: dat moet achter een rand verborgen zijn
 const top = new Float32Array(B * B), tx = new Float32Array(B * B), tz = new Float32Array(B * B);
 for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { let m = -1e9; for (let b = 0; b <= S; b++) for (let a = 0; a <= S; a++) { const h = H[(j * S + b) * W + i * S + a]; if (h > m) { m = h; tx[j * B + i] = (i * S + a) * CELL - HALF; tz[j * B + i] = (j * S + b) * CELL - HALF; } } top[j * B + i] = m; }

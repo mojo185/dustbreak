@@ -80,6 +80,31 @@ export const TRACKS = {
     look: { tone: [1, 1, 1, 0], haze: [0.66, 1.06, 1.12], dust: [0.72, 0.80, 0.82], expo: 0.92, lush: 1 },
     real: { photos: ['mosrots', 'rots', 'bladeren', 'bosgrond', 'grind', 'modder'], rock: [0.17, 0.18, 0.10], ground: [0.12, 0.14, 0.05], mud: [0.12, 0.070, 0.040] },
   },
+  strand: {
+    name: 'Schuimkust', desc: 'Breed strand waar de golven over de baan spoelen, daarna duinen, slik en kliffen. Rijden door de branding koelt je boost.', best: 'best.strand', laps: 2,
+    // sea: de zee ligt aan de kant van de grote z, zie coast.js. De punten op het strand liggen zo'n 23 m van de waterlijn; hun hoogte volgt het strand
+    sea: true,
+    main: [
+      [-230, 315, 1, 15, 0], [-120, 316, 1, 19, 0], [0, 334, 1, 24, 0], [110, 333, 1, 24, 0], [215, 335, 1, 22, 0], [303, 328, 1, 16, 0], [378, 278, 4, 12, 0.1], [405, 180, 9, 11, 0.4],
+      [345, 85, 13, 10, 0.6], [240, 90, 10, 10, 0.4], [150, 165, 7, 11, 0.3], [40, 160, 8, 10, 0.5], [10, 50, 13, 10, 0.7], [100, -40, 10, 10, 0.6], [230, -55, 6, 11, 0.4], [345, -125, 5, 11, 0.5],
+      [352, -255, 8, 10, 0.8], [240, -335, 14, 10, 0.9], [100, -300, 20, 10, 0.7], [0, -200, 24, 10, 0.5], [-110, -155, 22, 10, 0.6], [-160, -265, 18, 10, 0.8], [-270, -340, 12, 11, 0.7], [-385, -270, 8, 10, 0.8],
+      [-380, -140, 6, 10, 0.7], [-270, -60, 5, 10, 0.5], [-160, 10, 8, 10, 0.6], [-175, 120, 12, 10, 0.7], [-290, 150, 10, 10, 0.5], [-400, 205, 5, 11, 0.3], [-375, 285, 2, 13, 0.1], [-310, 316, 1, 15, 0],
+    ],
+    branch: [[-376, -62, 12, 7, 0.5], [-318, -8, 21, 7, 0.4], [-293, 52, 26, 7, 0.4], [-346, 82, 27, 7, 0.4], [-398, 60, 26, 7, 0.4], [-425, 82, 22, 7, 0.4], [-414, 130, 16, 7, 0.4], [-396, 162, 11, 7, 0.5]],
+    fork: 24, merge: 29,
+    // half: 1 = alleen de helft aan de landkant, zodat je kunt kiezen tussen de schans en het water
+    jumps: [
+      [0, [52, 334], 2.6, 30, 9, 0, 1], [0, [404, 215], 2.6, 26, 7], [0, [290, 84], 2.8, 26, 7, 1], [0, [14, 100], 2.6, 24, 7], [0, [170, -52], 2.4], [0, [172, -318], 3.2, 28, 8, -1],
+      [0, [52, -250], 2.6, 26, 7], [0, [-136, -205], 2.4], [0, [-325, -100], 2.8, 26, 7, 1], [0, [-164, 70], 2.6, 26, 7], [1, [-328, 82], 2.0, 20, 6],
+    ],
+    mud: [[[196, 128], [92, 168]], [[300, -88], [356, -190]], [[-330, -320], [-388, -205]], [[-196, 132], [-272, 147]]], // langs de laatste modder loopt de hoge route
+    paths: [{ mud: 0, side: 1, off: 22, ease: 66 }, { mud: 1, side: -1, off: 22, ease: 66 }, { mud: 2, side: -1, off: 22, ease: 66 }],
+    fords: [[[-60, -170], 14], [[-215, -27], 15]],
+    arch: [298, -304], pier: [165, 334], tower: [432, 262], wreck: [-62, 356], // natuurlijke boog, pier over het strand, vuurtoren en een gestrand schip
+    land: { mesa: 0.02, tall: 0.5, dune: 1.35, step: 8, rocks: 420, bush: 0.7, kinds: 0.5, dust: 0.8 },
+    look: { tone: [1.0, 0.90, 0.72, 0.9], haze: [0.72, 1.12, 1.62], dust: [1.2, 1.62, 2.1], expo: 0.74, sea: 1 },
+    real: { photos: ['zoutwand', 'rots', 'strand', 'strand', 'grind', 'modder'], rock: [0.42, 0.37, 0.29], ground: [0.55, 0.47, 0.35], mud: [0.15, 0.12, 0.09] },
+  },
   sneeuw: {
     name: 'Vorstpas', desc: 'Besneeuwde bergpas met diepe sneeuw, ijsplekken en een bevroren meer.', best: 'best.sneeuw2', laps: 2,
     main: [

@@ -18,6 +18,7 @@ export const OPTIONS = [
   { key: 'light', name: 'Zonlicht in het stof', pick: [['Uit', { light: false }], ['Aan', { light: true }]] },
   { key: 'bounce', name: 'Weerkaatst licht', hint: 'Rotsen en grond kleuren de schaduw. Wisselt in het hoofdmenu', pick: [['Uit', { bounce: false }], ['Aan', { bounce: true }]] },
   { key: 'mirror', name: 'Spiegelingen', hint: 'Rotsen, wagens en vuur in water, natte modder en ijs', pick: [['Uit', { mirror: 0 }], ['Water en ijs', { mirror: 1 }], ['Ook in de lak', { mirror: 2 }]] },
+  { key: 'surf', name: 'Zee', hint: 'Op de strandbaan. Vol: slierten schuim, spiegelend nat zand en meeuwen', pick: [['Eenvoudig', { surf: false }], ['Vol', { surf: true }]] },
   { key: 'glow', name: 'Gloed en zonnestralen', pick: [['Uit', { glow: false }], ['Aan', { glow: true }]] },
   { key: 'blur', name: 'Bewegingsonscherpte', pick: [['Uit', { blur: 0 }], ['Eenvoudig', { blur: 1 }], ['Per wagen', { blur: 2 }]] },
   { key: 'lens', name: 'Spatten op de camera', hint: 'Modder, water en regen op de lens', pick: [['Uit', { lens: 0 }], ['Weinig', { lens: 0.45 }], ['Veel', { lens: 1 }]] },
@@ -35,7 +36,7 @@ const REAL = OPTIONS.filter((o) => o.key), byKey = Object.fromEntries(REAL.map((
 export const FIELDS = [...new Set(REAL.flatMap((o) => o.pick.flatMap(([, set]) => Object.keys(set))))];
 const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches; // wie minder beweging wil, krijgt geen felle flitsen
 // Vult een kwaliteitsstand aan met de velden die hij niet zelf noemt
-export const complete = (b) => ({ fps: 0, even: true, auto: true, up: 1, glow: true, folk: true, storm: true, rain: b.high ? 3500 : b.label === 'laag' ? 700 : 1600, bolt: calm ? 1 : 2, lamps: b.high ? 8 : b.label === 'laag' ? 3 : 5, beams: b.label !== 'laag', blur: b.film ? 2 : 1, lens: b.label === 'laag' ? 0.45 : 1, ao: !!b.film, light: !!b.film, coat: b.high, photo: b.label !== 'laag', bounce: true, mirror: b.film ? 2 : b.label === 'laag' ? 0 : 1, blast: b.label !== 'laag', ...b, fine: b.fine ?? !b.lite });
+export const complete = (b) => ({ fps: 0, even: true, auto: true, up: 1, glow: true, folk: true, storm: true, rain: b.high ? 3500 : b.label === 'laag' ? 700 : 1600, bolt: calm ? 1 : 2, lamps: b.high ? 8 : b.label === 'laag' ? 3 : 5, beams: b.label !== 'laag', blur: b.film ? 2 : 1, lens: b.label === 'laag' ? 0.45 : 1, ao: !!b.film, light: !!b.film, coat: b.high, photo: b.label !== 'laag', bounce: true, mirror: b.film ? 2 : b.label === 'laag' ? 0 : 1, blast: b.label !== 'laag', surf: b.label !== 'laag', ...b, fine: b.fine ?? !b.lite });
 export const chosen = (o, q) => o.pick.findIndex(([, set]) => Object.entries(set).every(([k, v]) => q[k] === v));
 // own = eigen keuzes, bewaard als { sleutel: naam van de keuze }. Onbekende of verouderde keuzes tellen niet mee.
 export function withOwn(base, own) { const q = { ...base }; for (const [k, n] of Object.entries(own)) { const p = byKey[k]?.pick.find((x) => x[0] === n); if (p) Object.assign(q, p[1]); } return q; }

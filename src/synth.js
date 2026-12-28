@@ -111,6 +111,8 @@ export const LOOPS = {
   },
   // regen: een zacht ruisend bed met losse tikken op plaatwerk en plassen
   regen() { const o = lfo(filt(noise(buf(3.7).length, 161), 'bp', 3400, 0.45, P2), [[3, 0.12, 0], [8, 0.1, 2]]); mix(o, filt(noise(o.length, 162), 'bp', 900, 0.5, P2), 0.5); grains(o, 163, 320, { lo: 900, hi: 4800, dMin: 0.0008, dMax: 0.004, pow: 3.5, chirp: 0.5, noisy: 0.3 }); return toRms(o, 0.16); },
+  // branding: diep gerommel van de brekende golf met bruisend schuim erboven
+  branding() { const o = lfo(filt(noise(buf(5.3).length, 171), 'bp', 620, 0.4, P2), [[2, 0.18, 0], [5, 0.12, 2]]); mix(o, lfo(filt(noise(o.length, 172), 'lp', 150, 0.7, P2), [[3, 0.3, 1], [7, 0.2, 0]]), 1.5); mix(o, lfo(filt(noise(o.length, 173), 'bp', 4200, 0.5, P2), [[4, 0.35, 1], [9, 0.25, 3]]), 0.55); return toRms(o, 0.2); },
   // rotorbladen: elke slag een doffe klap, met de turbine erboven
   rotor() { const beats = 26, o = buf(2), n = o.length, z = noise(n, 141), per = n / beats; for (let k = 0; k < beats; k++) for (let i = 0; i < per; i++) { const t = i / SR, p = (Math.round(k * per) + i) % n; o[p] += Math.sin(TAU * (62 + 90 * Math.exp(-t / 0.012)) * t) * Math.exp(-t / 0.03) + z[p] * 0.5 * Math.exp(-t / 0.018); } filt(o, 'pk', 420, 0.8, { db: 7, passes: 2 }); mix(o, toRms(filt(noise(n, 142), 'bp', 2100, 6, P2), 0.05)); filt(o, 'hp', 35, 0.7, P2); return toRms(o, 0.2); },
   // fluit van de turbo: een toon met wat lucht, de toonhoogte volgt de afspeelsnelheid
