@@ -9,7 +9,7 @@ Lokaal: `npm start` en open http://localhost:8080.
 | Actie | Toetsen | Gamepad | Telefoon |
 | --- | --- | --- | --- |
 | Sturen | pijltjes of WASD | linkerstick | pijlen links |
-| Gas / rem | omhoog / omlaag | RT / LT | gas gaat vanzelf, knop Rem |
+| Gas / rem | omhoog / omlaag | RT / LT | gas gaat vanzelf, knop Rem (met een controller aan je telefoon geef je zelf gas) |
 | Boost | Shift | A | knop Boost |
 | Handrem | spatie | B of RB | |
 | Terug op de baan | R | | knop Reset |

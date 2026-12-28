@@ -108,7 +108,7 @@ function newRace() {
 function heat() { warm(renderer, post.main, scene, camera, sun, [scene], [...land.spare(), ...fleet.spare()]); toss(); }
 function setState(s) {
   state = s; const over = s === 'done'; $('preset').hidden = over; document.querySelector('#panel .vol').hidden = over; $('pagain').hidden = over || !!race?.net; $('preplay').hidden = !over; if (over) canReplay(); $('pmenu').textContent = race?.net ? 'Verlaat kamer' : 'Hoofdmenu'; $('menu').hidden = s !== 'menu'; $('hud').hidden = !['race', 'pause', 'done', 'replay'].includes(s); $('replay').hidden = s !== 'replay'; $('panel').hidden = !(s === 'pause' || s === 'done'); $('touch').hidden = !(s === 'race' && (input.touch || mobile)); document.body.classList.toggle('touch', input.touch || mobile); document.body.classList.toggle('race', s === 'race');
-  if (s === 'race' && (mobile || input.touch)) input.last = 'touch';
+  if (s === 'race') input.begin(mobile || input.touch);
 }
 // Filmische start. Overslaan kan met een tik of een toets, en wie minder beweging wil, krijgt meteen het aftellen.
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
