@@ -24,6 +24,7 @@ import { Lamps } from './lamps.js';
 import { Rain, Thunder } from './rain.js';
 import { Post } from './post.js';
 import { Lens } from './lens.js';
+import { HeatView, HOT } from './heatbar.js';
 import { MUD as CLOD, WET, thrown } from './drops.js';
 import { Sound } from './audio.js';
 import { Input, padHelp } from './input.js';
@@ -374,15 +375,16 @@ function moveCamera(dt) {
   camera.position.copy(cam.p); camera.position.x += Math.sin(t * 47) * k; camera.position.y += Math.sin(t * 59 + 1) * k; camera.lookAt(cam.t.x + Math.sin(t * 41) * k, cam.t.y + Math.sin(t * 53) * k, cam.t.z); if (film) camera.rotateZ(film.roll || 0); else if (state === 'race' && !crashT) camera.rotateZ(c.spec.bike ? -c.bank * (camMode === 2 ? 0.4 : 0.05) : -((c.steer || 0) + c.tug * 1.6) * smooth(5, 40, s) * 0.12); camera.fov = clamp(cam.fov, 20, 100); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 }
 
-let warnT = 0, warns = 0, hudT = 0, lastSd = 0;
+let warnT = 0, warns = 0, hudT = 0, lastSd = 0, wasHeat = 0; const heatView = new HeatView($('heat').parentNode);
 function hud(dt) {
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('on'); } const c = race.player, n = Math.ceil(-race.time);
   if (race.time < 0.8 && n !== count && n <= 3) { count = n; say(n > 0 ? String(n) : 'Gaan', 0.85); sound.count(n); }
   if (c.lap > lastLap) { if (c.lap > 0) { const t = race.time - lapStart; if (!bestLap || t < bestLap) { bestLap = t; store.set(world.track.best, t); } if (c.lap < race.laps) say(c.lap === race.laps - 1 ? 'Laatste ronde' : fmt(t), 1.6); } lastLap = c.lap; lapStart = Math.max(0, race.time); }
   if (race.news) { if (msgT <= 0 && !c.finished) say(race.news.revenge ? `${race.news.who} neemt wraak` : `${race.news.who} valt aan`, 1.1); race.news = null; }
   // motor bijna oververhit: piepjes die sneller en hoger worden tot hij ontploft
-  if (c.boosting && c.heat > 0.66) { if ((warnT -= dt) <= 0) { const k = (c.heat - 0.66) / 0.34; sound.beep(900 + k * 700, 0.07, 0.13 + k * 0.07); warnT = lerp(0.3, 0.075, k); warns++; } } else warnT = 0;
-  if ((hudT -= dt) > 0) return; hudT = 0.07; $('pos').textContent = c.pos; $('lap').textContent = `Ronde ${clamp(c.lap + 1, 1, race.laps)} van ${race.laps}`; $('time').textContent = fmt(c.finished || race.time); $('spd').textContent = Math.round(Math.abs(c.speed) * 3.6); $('heat').style.width = c.heat * 100 + '%'; $('heat').parentNode.classList.toggle('hot', c.heat > 0.66); $('heat').parentNode.classList.toggle('lava', c.near > 0.35); if (c.wrong && race.time > 4 && msgT <= 0) say('Keer om', 0.4);
+  if (c.boosting && c.heat > HOT) { if ((warnT -= dt) <= 0) { const k = (c.heat - HOT) / (1 - HOT); sound.beep(900 + k * 700, 0.07, 0.13 + k * 0.07); warnT = lerp(0.3, 0.075, k); warns++; } } else warnT = 0;
+  heatView.update(dt, c, q.heat);
+  if ((hudT -= dt) > 0) return; hudT = 0.07; $('pos').textContent = c.pos; $('lap').textContent = `Ronde ${clamp(c.lap + 1, 1, race.laps)} van ${race.laps}`; $('time').textContent = fmt(c.finished || race.time); $('spd').textContent = Math.round(Math.abs(c.speed) * 3.6); $('heat').style.width = c.heat * 100 + '%'; { const k = $('heat').parentNode.classList; k.toggle('hot', c.heat > HOT && c.heat >= wasHeat); k.toggle('cold', c.heat < wasHeat); wasHeat = c.heat; } $('heat').parentNode.classList.toggle('lava', c.near > 0.35); if (c.wrong && race.time > 4 && msgT <= 0) say('Keer om', 0.4);
   const x = mapCtx; x.clearRect(0, 0, 220, 220); x.drawImage(mapBg, 0, 0); for (const s of world.life.fury?.sites || []) if (s.done) { const [a, b] = mapXY(s.x, s.z); x.fillStyle = '#8a2a10'; x.beginPath(); x.arc(a, b, 4, 0, 7); x.fill(); } /* kraters op de kaart, pas na de inslag */ for (const o of [...race.cars].sort((a, b) => a.isPlayer - b.isPlayer)) { const [a, b] = mapXY(o.p[0], o.p[2]); x.fillStyle = o.isPlayer ? '#ff3a14' : race.net && o.human ? '#3fc4e8' : '#150b06'; x.strokeStyle = o.isPlayer ? '#fff' : '#f0a21a'; x.lineWidth = 2; x.beginPath(); x.arc(a, b, o.isPlayer ? 8 : 4.5, 0, 7); x.fill(); x.stroke(); }
 }
 
