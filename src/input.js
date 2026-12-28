@@ -1,7 +1,7 @@
 // Toetsenbord, gamepad en aanraking.
 export class Input {
   constructor() {
-    this.k = {}; this.t = {}; this.pressed = new Set(); this.touch = false; this.last = 'keys'; this.moved = new Set(); this.down = {}; this.still = false; this.nav = { active: false, dir: '' };
+    this.k = {}; this.t = {}; this.pressed = new Set(); this.touch = false; this.last = 'keys'; this.moved = new Set(); this.down = {}; this.still = false; this.nav = { active: false, dir: '', spin: 0 };
     addEventListener('gamepadconnected', () => { this.last = 'pad'; });
     addEventListener('keydown', (e) => { if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && e.target.type !== 'range') e.preventDefault(); if (!e.repeat) this.pressed.add(e.code); this.k[e.code] = true; this.last = 'keys'; });
     addEventListener('keyup', (e) => (this.k[e.code] = false)); addEventListener('blur', () => { this.k = {}; this.t = {}; });
@@ -15,11 +15,12 @@ export class Input {
   val(gp, i) { const v = gp.buttons[i] ? gp.buttons[i].value : 0; if (i !== 6 && i !== 7) return v; const k = gp.index + ':' + gp.id + ':' + i; if (v !== 0.5) this.moved.add(k); return this.moved.has(k) ? v : 0; }
   // Elk beeld, ook in het menu. Wie de controller pakt, neemt het gas over; een tik op de knoppen op het scherm geeft het terug.
   poll() {
-    const gp = this.pad; if (!gp) { this.down = {}; this.nav = { active: false, dir: '' }; return null; }
+    const gp = this.pad; if (!gp) { this.down = {}; this.nav = { active: false, dir: '', spin: 0 }; return null; }
     const on = (i) => this.val(gp, i) > 0.5, [x, y] = gp.axes, ax = Math.abs(x), ay = Math.abs(y), busy = ax > 0.3 || gp.buttons.some((_, i) => this.val(gp, i) > 0.3); if (busy) this.last = 'pad';
     for (const [i, n] of [[9, 'Start'], [0, 'Kruisje'], [1, 'Rondje'], [3, 'Driehoek']]) { const d = on(i); if (d && !this.down[i]) this.pressed.add(n); this.down[i] = d; }
-    // richting voor de menu's: de pijltjes of de linkerstick
-    this.nav = { active: busy || ay > 0.6, dir: on(12) ? 'up' : on(13) ? 'down' : on(14) ? 'left' : on(15) ? 'right' : Math.max(ax, ay) < 0.6 ? '' : ax > ay ? (x > 0 ? 'right' : 'left') : y > 0 ? 'down' : 'up' };
+    // richting voor de menu's: de pijltjes of de linkerstick. spin = de rechterstick, die draait om de wagen bij het kiezen
+    const rx = gp.axes[2] || 0, spin = Math.abs(rx) > 0.2 ? rx : 0;
+    this.nav = { active: busy || ay > 0.6 || !!spin, spin, dir: on(12) ? 'up' : on(13) ? 'down' : on(14) ? 'left' : on(15) ? 'right' : Math.max(ax, ay) < 0.6 ? '' : ax > ay ? (x > 0 ? 'right' : 'left') : y > 0 ? 'down' : 'up' };
     if (!on(0) && !on(1)) this.still = false; return gp;
   }
   // Aan het begin van een race: met een controller geef je zelf gas, op een telefoon zonder controller gaat het gas vanzelf

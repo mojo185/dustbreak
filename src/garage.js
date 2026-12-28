@@ -19,6 +19,9 @@ export const PRIZES = Object.values(MODELS).flatMap((l) => l.slice(1));
 export const modelOf = (type, model = 0) => MODELS[type][model] || MODELS[type][0];
 export const cleanModel = (n) => (n === 1 || n === 2 ? n : 0);
 
+// Balkjes op het scherm waar je een voertuig kiest, 0 tot 1. Ze komen uit de echte rijgegevens, dus ze kloppen ook als daar iets aan verandert.
+export const stats = (type) => { const s = SPECS[type]; return [['Topsnelheid', (s.vmax - 40) / 11], ['Optrekken', (s.acc - 9) / 6.5], ['Modder', 1 - (s.mudDrag - 0.2) / 1.8], ['Stevigheid', (Math.log2(s.mass) - 8) / 4.4]].map(([n, v]) => [n, Math.max(0.06, Math.min(1, v))]); };
+
 export class Garage {
   // own = vrijgespeelde modellen, fresh = nog niet bekeken, pick = gekozen model per soort
   constructor(own = [], fresh = [], pick = {}) { this.own = new Set(own); this.fresh = new Set(fresh); this.pick = pick; }

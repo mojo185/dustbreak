@@ -32,11 +32,15 @@
     <div class="cars where" id="where" role="radiogroup" aria-label="Baan"></div>
     <ol id="rounds" aria-label="Races van het kampioenschap" hidden></ol>
     <p id="wdesc" class="desc"></p>
-    <div class="cars ride" id="cars" role="radiogroup" aria-label="Voertuig"></div>
-    <div class="cars models" id="models" role="radiogroup" aria-label="Model"></div>
-    <p id="desc" class="desc"></p>
-    <div class="bots" id="bots"><span id="botsl">Bots</span><button id="botmin" class="plain" aria-label="Een bot minder">−</button><output id="botn" aria-labelledby="botsl">7</output><button id="botplus" class="plain" aria-label="Een bot meer">+</button><button id="botcars" class="plain tekst">Voertuigen kiezen</button><label class="weer">Licht en weer<select id="light"></select></label></div>
-    <div class="go"><button id="start" class="big">Start race</button><button id="cupnew" class="plain" hidden>Opnieuw beginnen</button></div>
+    <div class="bots" id="bots"><span id="botsl">Bots</span><button id="botmin" class="plain" aria-label="Een bot minder">−</button><output id="botn" aria-labelledby="botsl">7</output><button id="botplus" class="plain" aria-label="Een bot meer">+</button><button id="botcars" class="plain tekst">Hun voertuigen</button><label class="weer">Licht en weer<select id="light"></select></label></div>
+    <div class="go"><button id="start" class="big">Start race</button><button id="auto"><span>Voertuig</span><b id="autonaam"></b><span id="autosoort"></span><i>Kiezen</i></button><button id="cupnew" class="plain" hidden>Opnieuw beginnen</button></div>
+  </div>
+  <div id="wagen" hidden>
+    <div class="info"><h2 id="wnaam"></h2><p id="wsoort"></p><p id="desc"></p><dl id="stats"></dl><p id="wnote"></p></div>
+    <div class="keuze">
+      <div class="onder"><div class="cars models" id="models" role="radiogroup" aria-label="Model"></div><button id="klaar" class="big">Klaar</button></div>
+      <div class="cars ride" id="cars" role="radiogroup" aria-label="Voertuig"></div>
+    </div>
   </div>
   <p class="keys" id="keys">Sturen <b>pijltjes</b> of <b>WASD</b>, boost <b>Shift</b>, handrem <b>spatie</b>, camera <b>C</b>, terug op de baan <b>R</b>, menu <b>P</b>, fps <b>F</b></p>
 </main>

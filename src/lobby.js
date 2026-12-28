@@ -10,7 +10,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const WAIT = 40000; // zo lang zoeken we naar de kamer
 
 export class Lobby {
-  // api: { name, type, model, models(), bots, botCars(), track, setName(t), setType(k, model), events (voor Room), lead (ms), opened(room), left(), tap() }
+  // api: { name, type, model, garage() (scherm om een voertuig te kiezen), bots, botCars(), track, setName(t), events (voor Room), lead (ms), opened(room), left(), tap() }
   constructor(root, api, connect = openLine) {
     this.root = root; this.api = api; this.connect = connect; this.room = null; this.code = ''; this.note = ''; this.busy = false; this.try = 0; this.body = root.querySelector('.rows');
     root.querySelector('.dicht').onclick = () => this.leave();
@@ -55,7 +55,7 @@ export class Lobby {
     const r = this.room, host = r.host, code = el('output', 'code', this.code), wait = r.players.filter((p) => !r.isReady(p)).length, alone = r.players.length < 2; code.setAttribute('aria-label', 'Code van de kamer');
     const l = [this.row('Code', 'Deel hem alleen met vrienden', code, this.button(navigator.share ? 'Delen' : 'Kopieer link', () => this.share()))], who = el('ul', 'spelers');
     for (const p of r.players) { const i = el('li', p.id === r.me.id ? 'me' : ''); i.append(el('b', '', p.name), el('span', '', p.model ? modelOf(p.type, p.model).name : SPECS[p.type].kind), el('span', '', r.isReady(p) ? 'klaar' : 'laadt de baan')); who.append(i); } l.push(who);
-    const mine = this.pick('Je voertuig', this.api.models().map((m) => [`${m.type} ${m.model}`, `${m.name}, ${SPECS[m.type].kind.toLowerCase()}`]), `${r.me.type} ${r.me.model}`, (v) => { const [k, n] = v.split(' '); this.api.setType(k, +n); r.setType(k, +n); }); mine.dataset.k = 'auto'; l.push(this.row('Je voertuig', '', mine));
+    const mine = this.button('Kiezen', () => this.api.garage(), 'groot'); mine.dataset.k = 'auto'; l.push(this.row('Je voertuig', `${modelOf(r.me.type, r.me.model).name}, ${SPECS[r.me.type].kind.toLowerCase()}`, mine));
     const track = this.pick('Baan', Object.entries(TRACKS).map(([k, t]) => [k, t.name]), r.track, (k) => r.setTrack(k), !host); track.dataset.k = 'baan';
     const laps = this.pick('Ronden', [1, 2, 3, 4, 5].map((n) => [n, `${n}`]), r.laps, (n) => r.setTrack(r.track, +n), !host); laps.dataset.k = 'ronden';
     const light = this.pick('Licht en weer', Object.keys(LIGHTS).map((k) => [k, lightName(k, TRACKS[r.track])]), r.light, (k) => r.setLight(k), !host); light.dataset.k = 'licht';
