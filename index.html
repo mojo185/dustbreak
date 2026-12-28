@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Dustbreak</title>
-<meta name="claude:search" content="Dustbreak is een 3D off-road racespel in de browser: tot twaalf rijders racen, ook online met vrienden, door een rode canyon, een witte zoutgroeve, een dicht oerwoud, langs een strand met branding, over een besneeuwde bergpas en over een vulkaaneiland met schansen, modder, stof en crashes. Kies een motor, quad, buggy, supercar, rallytruck, zware truck of monstertruck, rijd een losse race of een kampioenschap en speel met toetsenbord, gamepad of aanraakknoppen. Filmisch tegenlicht en stofwolken.">
+<meta name="claude:search" content="Dustbreak is een 3D off-road racespel in de browser: tot twaalf rijders racen, ook online met vrienden, door een rode canyon, een witte zoutgroeve, een dicht oerwoud, langs een strand met branding, over een besneeuwde bergpas en over een vulkaaneiland met schansen, modder, stof en crashes. Kies een motor, quad, buggy, supercar, rallytruck, zware truck of monstertruck, rijd vrij, online met vrienden of een toernooi, en speel met toetsenbord, gamepad of aanraakknoppen. Filmisch tegenlicht en stofwolken.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#1a0d07">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23b3200d'/><path d='M3 24l8-14 5 7 4-5 9 12z' fill='%23f2e4c8'/></svg>">
@@ -17,16 +17,26 @@
 <div id="load"><h1>Dustbreak</h1><div class="bar"><i id="bar"></i></div><p id="loadmsg">Baan uithakken</p></div>
 
 <main id="menu" hidden>
-  <h1>Dustbreak</h1>
-  <div class="pick">
-    <div class="cars where" id="where" role="radiogroup" aria-label="Baan of kampioenschap"></div>
+  <header class="top"><button id="terug" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3 6 12l10 9z"/></svg>Terug</button><h1 id="mtitle">Dustbreak</h1></header>
+  <div id="home">
+    <div class="modes">
+      <button id="vrij"><b>Vrij rijden</b><span>In je eentje. Kies zelf je baan, bots en weer.</span></button>
+      <button id="samen"><b>Multiplayer</b><span>Met vrienden, in je eigen kamer met een code.</span></button>
+      <button id="cup"><b>Toernooi</b><span id="cupinfo"></span></button>
+    </div>
+    <div class="go"><button class="plain beeld"></button><button class="plain snd"></button><button id="fpsb" class="plain">Toon fps</button><button id="inst" class="plain" hidden>Installeer als app</button></div>
+    <div class="vol"><label>Muziek<input type="range" min="0" max="100" step="5" data-vol="muziek"></label><label>Effecten<input type="range" min="0" max="100" step="5" data-vol="effecten"></label></div>
+    <p id="hnote" class="desc" role="status"></p>
+  </div>
+  <div class="pick" id="setup" hidden>
+    <div class="cars where" id="where" role="radiogroup" aria-label="Baan"></div>
+    <ol id="rounds" aria-label="Races van het kampioenschap" hidden></ol>
     <p id="wdesc" class="desc"></p>
     <div class="cars ride" id="cars" role="radiogroup" aria-label="Voertuig"></div>
     <div class="cars models" id="models" role="radiogroup" aria-label="Model"></div>
     <p id="desc" class="desc"></p>
     <div class="bots" id="bots"><span id="botsl">Bots</span><button id="botmin" class="plain" aria-label="Een bot minder">−</button><output id="botn" aria-labelledby="botsl">7</output><button id="botplus" class="plain" aria-label="Een bot meer">+</button><button id="botcars" class="plain tekst">Voertuigen kiezen</button><label class="weer">Licht en weer<select id="light"></select></label></div>
-    <div class="go"><button id="start" class="big">Start race</button><button id="samen" class="big">Samen racen</button><button id="cupnew" class="plain" hidden>Opnieuw beginnen</button><button class="plain beeld"></button><button class="plain snd"></button><button id="fpsb" class="plain">Toon fps</button><button id="inst" class="plain" hidden>Installeer als app</button></div>
-    <div class="vol"><label>Muziek<input type="range" min="0" max="100" step="5" data-vol="muziek"></label><label>Effecten<input type="range" min="0" max="100" step="5" data-vol="effecten"></label></div>
+    <div class="go"><button id="start" class="big">Start race</button><button id="cupnew" class="plain" hidden>Opnieuw beginnen</button></div>
   </div>
   <p class="keys" id="keys">Sturen <b>pijltjes</b> of <b>WASD</b>, boost <b>Shift</b>, handrem <b>spatie</b>, camera <b>C</b>, terug op de baan <b>R</b>, menu <b>P</b>, fps <b>F</b></p>
 </main>
@@ -48,9 +58,9 @@
   <div class="r"><button data-k="brake">Rem</button><button data-k="boost" class="bst">Boost</button></div>
 </div>
 <div id="tags" aria-hidden="true"></div>
-<div id="lobby" class="zij" role="dialog" aria-label="Samen racen" hidden><div class="kop"><h2>Samen racen</h2><button class="big dicht">Sluiten</button></div><div class="rows"></div></div>
+<div id="lobby" class="zij" role="dialog" aria-label="Multiplayer" hidden><div class="kop"><h2>Multiplayer</h2><button class="big dicht">Sluiten</button></div><div class="rows"></div></div>
 <div id="botpanel" class="zij" role="dialog" aria-label="Voertuigen van de bots" hidden><div class="kop"><h2>Voertuigen van de bots</h2><button class="big dicht">Klaar</button></div><div class="rows"></div></div>
-<div id="panel" hidden><div><h2 id="ptitle"></h2><div id="prize" role="status" hidden><div id="prizepic" aria-hidden="true"></div><div><span id="prizeinfo"></span><b id="prizename"></b></div></div><ol id="plist"></ol><p id="pnote"></p><div class="acts"><button id="pgo" class="big"></button><button id="preplay" hidden>Herhaling</button><button id="preset">Terug op de baan</button><button id="pagain">Herstart race</button><button id="pmenu">Hoofdmenu</button></div><div class="vol"><label>Muziek<input type="range" min="0" max="100" step="5" data-vol="muziek"></label><label>Effecten<input type="range" min="0" max="100" step="5" data-vol="effecten"></label></div><div class="go"><button class="plain beeld"></button><button class="plain snd"></button><button id="pfps" class="plain">Toon fps</button></div></div></div>
+<div id="panel" hidden><div><h2 id="ptitle"></h2><div id="prize" role="status" hidden><div id="prizepic" aria-hidden="true"></div><div><span id="prizeinfo"></span><b id="prizename"></b></div></div><ol id="plist"></ol><p id="pnote"></p><div class="acts"><button id="pgo" class="big"></button><button id="preplay" hidden>Herhaling</button><button id="preset">Terug op de baan</button><button id="pagain">Herstart race</button><button id="pmenu">Menu</button></div><div class="vol"><label>Muziek<input type="range" min="0" max="100" step="5" data-vol="muziek"></label><label>Effecten<input type="range" min="0" max="100" step="5" data-vol="effecten"></label></div><div class="go"><button class="plain beeld"></button><button class="plain snd"></button><button id="pfps" class="plain">Toon fps</button></div></div></div>
 <div id="opts" class="zij" role="dialog" aria-modal="true" aria-label="Beeld en snelheid" hidden><div class="kop"><h2>Beeld en snelheid</h2><p class="nu"></p><button class="big dicht">Klaar</button></div><div class="rows"></div></div>
 <div id="padhint" aria-hidden="true"></div>
 <div id="turn"><p>Draai je telefoon een kwartslag voor meer zicht.</p></div>

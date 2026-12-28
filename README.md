@@ -1,6 +1,6 @@
 # Dustbreak
 
-Off-road race in de browser: tot twaalf rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), zes banen, een klein kampioenschap, schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Bijna alles wordt in code gemaakt; alleen de rotsen en de grond gebruiken foto's.
+Off-road race in de browser: tot twaalf rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), zes banen, drie spelmodi (vrij rijden, multiplayer en toernooi), schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Bijna alles wordt in code gemaakt; alleen de rotsen en de grond gebruiken foto's.
 
 ## Spelen
 
@@ -16,6 +16,8 @@ Lokaal: `npm start` en open http://localhost:8080.
 | Menu (verder, herstarten, hoofdmenu) | P of Esc | Options / Start | knop Menu |
 | Door de menu's | Tab en Enter | pijltjes of linkerstick, kruisje kiest, rondje gaat terug / A en B | tikken |
 | Camera, geluid, fps | C, M, F | | in het menu (geluid, fps) |
+
+Het hoofdmenu heeft drie spelmodi. `Vrij rijden` is een losse race in je eentje: je kiest zelf de baan, de bots en het weer. `Multiplayer` is racen met vrienden in een kamer. `Toernooi` is nu één kampioenschap; je ziet er alle races met je uitslagen. Het spel onthoudt wat je het laatst koos.
 
 In het kampioenschap rijd je tien races van twee ronden: twee keer Rood Ravijn, Zoutgroeve, Lianenkloof en Vorstpas, en een keer Vuureiland en Schuimkust. In acht daarvan rijdt iedereen in dezelfde soort, of in een van twee soorten: supercars, motoren, quads tegen motoren, supercars tegen quads, supercars tegen rallytrucks, buggy's, zware trucks tegen rallytrucks en monstertrucks. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
 
@@ -57,6 +59,7 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/volcano.js`: het vulkaaneiland in beeld: basaltzuilen, verbrande stammen, bruggen, zee, rookpluim, lavafontein, as en vonken (`fume` en `ash` per beeldkwaliteit). `lava`, `bridges`, `cone` en `isle` in `src/tracks.js` bepalen waar alles ligt, `LAVA` in `src/vehicle.js` wat het met de boost doet, `look.lava` kiest de lavaversie van de shaders
 - `src/net.js`: samen racen. De kamer, een gelijke klok en auto's die op een ander toestel rijden. Elk toestel rekent zijn eigen auto uit, de host ook de bots. Verhoog `PROTO` als berichten of rijgedrag veranderen
 - `src/link.js`: de rechtstreekse verbinding (WebRTC). Alleen het kennismaken loopt, versleuteld, via openbare Nostr-doorgeefpunten
+- Het hoofdmenu staat in `src/main.js`: `part` is het deel dat open is (`home`, `vrij` of `cup`), `openPart()` wisselt. Wisselen laadt niets, `launch()` laadt zo nodig de baan bij het starten. Multiplayer is het scherm van `src/lobby.js`
 - `src/lobby.js`, `src/bots.js`: de schermen voor een kamer en voor de voertuigen van de bots
 - `src/race.js`: wedstrijdverloop, ronden en posities
 - `src/cup.js`: het kampioenschap: races en hun voertuigsoorten (`RACES`), punten, stand, startopstelling en prijzen
