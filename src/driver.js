@@ -1,5 +1,6 @@
 // Het brein van de tegenstanders: karakter, routekeuze, baanpositie, rammen, verdedigen en fouten maken. Geen three.js.
 import { clamp, lerp } from './noise.js';
+import { bikeSteer } from './vehicle.js';
 
 // skill = tempo, ram = agressie, fout = foutgevoeligheid, hoog = voorkeur voor de hoge route, blok = verdedigen,
 // wrok = hoe lang hij een klap onthoudt, lef = tot welke motorhitte hij durft te boosten, lijn = vaste voorkeur in de baan (+ = links)
@@ -155,7 +156,7 @@ export class Driver {
     if (this.err === 'wijd') lane = clamp(lane + clamp(Q.k[t] * 700, -5, 5), -lim - 2.5, lim + 2.5);
 
     const tx = Q.x[t] + Q.tz[t] * lane, tz = Q.z[t] - Q.tx[t] * lane, dx = tx - c.p[0], dz = tz - c.p[2], lx = dx * c.x[0] + dz * c.x[2], lz = dx * c.f[0] + dz * c.f[2];
-    const lim2 = c.spec.steer * lerp(1, 0.24, clamp((Math.abs(c.speed) - 4) / 38)), des = Math.atan2(-2 * lx * (c.spec.hf + c.spec.hr), lx * lx + lz * lz) * 1.35;
+    const lim2 = c.spec.bike ? bikeSteer(c, c.speed) : c.spec.steer * lerp(1, 0.24, clamp((Math.abs(c.speed) - 4) / 38)), des = Math.atan2(-2 * lx * (c.spec.hf + c.spec.hr), lx * lx + lz * lz) * 1.35;
     inp.steer = lz < 0 ? (lx > 0 ? -1 : 1) : clamp(des / lim2 + bias, -1, 1);
     if (this.err === 'zwieber') inp.steer = clamp(inp.steer + this.swing * Math.sin((0.8 - this.errT) * 7.85) * 0.7, -1, 1);
 

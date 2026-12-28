@@ -318,7 +318,7 @@ function moveCamera(dt) {
   }
   if (camMode !== 2 || film || crashT > 0 || state === 'menu') { const g = world.top(cam.p.x, cam.p.z) + 0.55; if (cam.p.y < g) cam.p.y = g; }
   cam.fov += (fov - cam.fov) * (state === 'menu' ? 1 : 1 - Math.exp(-dt * 5)); shake *= Math.exp(-dt * 4.5); const t = U.uTime.value, rumble = state === 'race' && c.ground ? smooth(12, 48, s) * 0.012 + (c.boosting ? 0.02 : 0) : 0, k = shake * 0.32 + rumble;
-  camera.position.copy(cam.p); camera.position.x += Math.sin(t * 47) * k; camera.position.y += Math.sin(t * 59 + 1) * k; camera.lookAt(cam.t.x + Math.sin(t * 41) * k, cam.t.y + Math.sin(t * 53) * k, cam.t.z); if (film) camera.rotateZ(film.roll || 0); else if (state === 'race' && !crashT) camera.rotateZ(-((c.steer || 0) + c.tug * 1.6) * smooth(5, 40, s) * 0.12); camera.fov = clamp(cam.fov, 20, 100); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  camera.position.copy(cam.p); camera.position.x += Math.sin(t * 47) * k; camera.position.y += Math.sin(t * 59 + 1) * k; camera.lookAt(cam.t.x + Math.sin(t * 41) * k, cam.t.y + Math.sin(t * 53) * k, cam.t.z); if (film) camera.rotateZ(film.roll || 0); else if (state === 'race' && !crashT) camera.rotateZ(c.spec.bike ? -c.bank * (camMode === 2 ? 0.4 : 0.05) : -((c.steer || 0) + c.tug * 1.6) * smooth(5, 40, s) * 0.12); camera.fov = clamp(cam.fov, 20, 100); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 }
 
 let warnT = 0, warns = 0, hudT = 0, lastSd = 0;
