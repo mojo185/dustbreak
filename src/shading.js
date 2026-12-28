@@ -162,11 +162,16 @@ export function makeTextures(n) {
     U.tSand.value = packTex(n, h, p, 3.0); }
   U.tTrack.value = trackTex();
 }
+// De modderkaart voor het beeld, over een paar meter uitgesmeerd. Bij een plas springt de echte kaart namelijk in een stap van droog naar nat; het rijden rekent met die echte kaart.
+function soften(A) {
+  for (const s of [1, W, 1, W]) { const O = A.slice(), e = s === 1 ? 2 : 2 * W; for (let o = e; o < A.length - e; o++) if (A[o] || A[o - 2 * s] || A[o + 2 * s]) O[o] = (A[o - 2 * s] + A[o - s] + A[o] + A[o + s] + A[o + 2 * s]) / 5; A = O; }
+  return A;
+}
 export function bakeTextures(world) {
-  const soft = LIGHTS[world.light].soft;
+  const soft = LIGHTS[world.light].soft, wet = soften(world.mud);
   const d = new Uint8Array(W * W * 4), hgt = new Uint16Array(W * W * 4), half = THREE.DataUtils.toHalfFloat; // hoogte, soort ondergrond, plek dwars op de baan, afstand tot de rand
   for (let o = 0; o < W * W; o++) {
-    d[o * 4] = (world.sun[o] + (1 - world.sun[o]) * soft) * 255; d[o * 4 + 1] = world.ao[o] * 255; d[o * 4 + 2] = world.mud[o] * 255; d[o * 4 + 3] = clamp((world.edge[o] + 16) / 40) * 255; hgt[o * 4] = half(world.H[o]); hgt[o * 4 + 1] = half(world.kind[o]); hgt[o * 4 + 2] = half(clamp(world.side[o], -60, 60)); hgt[o * 4 + 3] = half(Math.min(60, world.edge[o]));
+    d[o * 4] = (world.sun[o] + (1 - world.sun[o]) * soft) * 255; d[o * 4 + 1] = world.ao[o] * 255; d[o * 4 + 2] = wet[o] * 255; d[o * 4 + 3] = clamp((world.edge[o] + 16) / 40) * 255; hgt[o * 4] = half(world.H[o]); hgt[o * 4 + 1] = half(world.kind[o]); hgt[o * 4 + 2] = half(clamp(world.side[o], -60, 60)); hgt[o * 4 + 3] = half(Math.min(60, world.edge[o]));
   }
   U.tBake.value?.dispose(); U.tGround.value?.dispose();
   const mk = (a, f, ty) => { const t = new THREE.DataTexture(a, W, W, f, ty); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
@@ -337,10 +342,14 @@ const MUDC = { crustLo: '0.150,0.078,0.044', crustHi: '0.255,0.142,0.082', churn
 export const SOIL = /* glsl */ `
 vec4 soilPx(vec2 slot, vec2 g){ return textureLod(tSoil, (slot*${S.toFixed(1)}+g+0.5)/vec2(textureSize(tSoil,0)), 0.0); }
 float soilH(vec4 s){ return s.r*${SPAN.toFixed(3)}+(${LO.toFixed(3)}); }`;
+// Hoeveel modder er ligt: 0 = weg, 1 = modder. Grove vlekken maken de rand grillig, kluiten en kuiltjes maken hem rafelig.
+const MUDEDGE = /* glsl */ `
+float mudEdge(float b, vec4 dt, vec4 m, float fine){ float n = b+((dt.b-0.5)*0.55+(m.b-0.5)*0.35)*(1.0-smoothstep(0.60,0.95,b)); return smoothstep(0.0,0.34, (n-0.36)*1.15+(0.5-fine)*0.32*(1.0-smoothstep(0.70,0.95,b))); }`;
 // Kleur, helling en glans van modder. so = hoogte, omgewoeld, helling. Diepe sporen lopen vol water en spiegelen de lucht.
 const MUD = (own) => /* glsl */ `
 ${own ? PHOTO : ''}
 ${SOIL}
+${MUDEDGE}
 #ifdef SNOW
 // diepe sneeuw: dezelfde laag en dezelfde sporen als modder, maar wit, met blauwe schaduw in de geulen
 void mudLook(vec4 so, float k, vec3 N0, vec4 s1, vec4 dt, float mb, vec4 bake, inout vec3 col, inout vec3 nn, inout vec3 extra){
@@ -354,14 +363,14 @@ void mudLook(vec4 so, float k, vec3 N0, vec4 s1, vec4 dt, float mb, vec4 bake, i
   float deep = clamp(-rel*4.6,0.0,1.0), ridge = smoothstep(0.02,0.10,rel);
   float pool = max(smoothstep(0.50-0.045*uMirror.x,0.62-0.045*uMirror.x, mb*0.6+(1.0-dt.b)*0.42 - rel*0.9)*smoothstep(0.55,0.95,bake.b)*(1.0-ridge), smoothstep(0.50,0.74, deep+(mb-0.5)*1.1+(dt.b-0.5)*0.45)*step(0.02,churn));
   vec3 fresh = mix(vec3(${MUDC.crustLo}), vec3(${MUDC.crustHi}), s1.b), wet = mix(vec3(${MUDC.churnLo}), vec3(${MUDC.churnHi}), s1.b);
-  vec3 c = mix(fresh, wet, churn*(1.0-0.45*ridge))*matC; c = mix(c, vec3(${MUDC.pool}), pool); c *= 1.0-0.30*deep*(1.0-pool);
+  vec3 c = mix(fresh, wet, churn*(1.0-0.45*ridge))*matC; c *= 1.0-0.32*uLush; c = mix(c, vec3(${MUDC.pool}), pool); c *= 1.0-0.30*deep*(1.0-pool);
   col = mix(col, c, k);
   float near = 1.0-smoothstep(45.0,110.0,dist); vec2 sl = (so.ba-0.5)*2.0*${SOIL_SLOPE.toFixed(2)}*near;
   vec3 mn = normalize(N0 + vec3(sl.x,0.0,sl.y) + vec3(s1.r-0.5,0.0,s1.g-0.5)*(0.55+0.9*churn)*near);
   vec2 rip = vec2(sin(vWP.x*2.1+uTime*1.7+dt.r*5.0), cos(vWP.z*2.3-uTime*1.5+dt.g*5.0))*0.012;
   mn = normalize(mix(mn, vec3(rip.x,1.0,rip.y), pool*0.96)); nn = normalize(mix(nn, mn, k));
   vec3 V = normalize(vWP-cameraPosition), R = reflect(V, nn); R.y = max(R.y, 0.02);
-  float fr = 0.03+0.97*pow(1.0-max(dot(-V,nn),0.0),5.0), gl = mix(0.40,0.85,churn);
+  float fr = 0.03+0.97*pow(1.0-max(dot(-V,nn),0.0),5.0), gl = mix(0.22,0.85,churn);
   vec3 sk = textureLod(tSky, vec2(atan(R.z,R.x)/6.2831853+0.5, asin(R.y)/3.14159265+0.5), mix(4.0,0.0,pool)).rgb;
   sk *= mix(0.30,0.75,pool)*bake.g; if (pool*k > 0.08 && dist < 90.0) { vec4 mi = mirror(vWP, R); sk = mix(sk, mi.rgb, mi.a*pool); fr = mix(fr, max(fr, 0.10+0.90*pow(1.0-max(dot(-V,nn),0.0),3.5)), pool*uMirror.x); }
   float sp = pow(max(dot(R,uSun),0.0), mix(26.0,420.0,pool))*mix(0.8,16.0,pool);
@@ -434,7 +443,10 @@ export function terrainMaterial(far, lite = false) {
       dirt = mix(dirt, dirt*vec3(0.44,0.44,0.44), uLush); // natte, donkere bosgrond
       diffuseColor.rgb = mix(diffuseColor.rgb, dirt, road*0.94);
       #endif
-      float mud = smoothstep(0.25,0.75, bake.b + (dt.b-0.5)*0.5)*(1.0-rk*0.8);
+      #ifndef SNOW
+      { float damp = smoothstep(0.02,0.50, bake.b+(dt.b-0.5)*0.35+(m.b-0.5)*0.25)*step(0.004,bake.b)*(1.0-rk*0.8); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.50,0.44,0.41), damp); } // de grond is al vochtig voordat de modder begint
+      #endif
+      float mud = mudEdge(bake.b, dt, m, s1.b)*(1.0-rk*0.8);
       if (mud > 0.01) {
         #ifdef PHOTO
         { vec3 mn; matC = photoTop(5.0, vWP.xz, 0.42, length(vWP-cameraPosition), mn); matC = mix(vec3(1.0),matC,0.6); s1 = vec4(mn.xy*0.9+0.5, 0.3+0.4*mn.z, 0.0); }
@@ -454,7 +466,7 @@ export function terrainMaterial(far, lite = false) {
 }
 // De modderhuid dicht bij de camera: een fijn net dat de hoogte van de sporen volgt en aan de randen onder het zand verdwijnt.
 export function mudMaterial(fade) {
-  return patchFast(new THREE.MeshLambertMaterial(), {
+  return patchFast(new THREE.MeshLambertMaterial({ transparent: true }), { // doorzichtig aan de rand, zodat de modder in de weg overloopt
     tone: true, key: 'mud', uniforms: { uFade: { value: fade } }, vpars: `attribute vec4 iT; uniform vec2 uFade; uniform sampler2D tGround,tSoil; ${BAKE_UV} ${SOIL}`, vert: /* glsl */ `
     vec2 mg = position.xz, mp = iT.xy+mg*${(TILE / CELLS).toFixed(4)}; float e0 = ${CELL.toFixed(6)};
     float g0 = texture2D(tGround,bakeUv(mp)).r;
@@ -465,6 +477,7 @@ export function mudMaterial(fade) {
     #ifdef PHOTO
     { vec3 mn; photoStart(vWP); matC = photoTop(5.0, vWP.xz, 0.42, length(vWP-cameraPosition), mn); matC = mix(vec3(1.0),matC,0.6); s1 = vec4(mn.xy*0.9+0.5, 0.3+0.4*mn.z, 0.0); }
     #endif
+    diffuseColor.a = mudEdge(bake.b, dt, m, s1.b)*smoothstep(0.0,0.05,soilH(soilPx(floor(vG.xy+0.5), vG.zw))+0.02); if (diffuseColor.a < 0.004) discard;
     mudLook(soilPx(floor(vG.xy+0.5), vG.zw), 1.0, normalize(vWN), s1, dt, m.b, bake, diffuseColor.rgb, newN, extra);` });
 }
 export function rockMaterial(bias = 0, far = false) {

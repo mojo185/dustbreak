@@ -44,6 +44,7 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/vehicle.js`: rijgedrag, vering, botsingen en de eigenschappen per voertuig (`SPECS`)
   Een nieuw voertuig heeft een regel in `SPECS` nodig, een vorm in `shapes` en `PART` (`src/carmodels.js`) en een motorklank in `ENGINES` (`src/synth.js`)
 - `src/soil.js`: de modderlaag. Een raster van 25 cm boven op de hoogtekaart waar banden geulen in drukken die de hele race blijven liggen. Zware wagens drukken dieper, verse modder zuigt meer dan een vastgereden spoor
+  In beeld loopt de modder over in de weg: `mudEdge()` in `src/shading.js` maakt de rand doorzichtig en grillig, en de grond ernaast is al vochtig. Voor het rijden verandert dat niets
 - `src/world.js` legt ook de doorwaadbare plassen vast (`fords`)
 - `src/life.js`, `src/spectacle.js`: het leven op de baan. Het eerste bepaalt waar publiek en spullen staan, welke rotsen vallen en hoe de helikopters vliegen (zonder three.js), het tweede tekent dat en maakt er stof en geluid bij
 - `src/net.js`: samen racen. De kamer, een gelijke klok en auto's die op een ander toestel rijden. Elk toestel rekent zijn eigen auto uit, de host ook de bots. Verhoog `PROTO` als berichten of rijgedrag veranderen
