@@ -256,7 +256,7 @@ export function patchFast(mat, { tone = false, pars = '', color = '', vpars = ''
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); vec3 extra = vec3(0.0); float puddle = 0.0;\n${color}\n${tone ? 'diffuseColor.rgb *= 1.0+(1.0-bake.r)*clamp(dot(newN-normalize(vWN),vec3(uSun.x,0.0,uSun.z))*0.9,-0.45,0.5); /* ook schaduw krijgt licht van een kant, zo blijft er structuur */ diffuseColor.rgb = groundTone(diffuseColor.rgb, smoothstep(0.25,0.7,bake.b));' : ''}\n${rain ? WETNESS : ''}`)
       .replace('#include <normal_fragment_maps>', normal ? 'normal = normalize((viewMatrix*vec4(newN,0.0)).xyz);' : 'newN = normalize((vec4(normal,0.0)*viewMatrix).xyz);')
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= bake.r;')
-      .replace('#include <lights_fragment_maps>', '').replace('#include <aomap_fragment>', `${snow ? 'reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*vec3(0.27,0.39,0.56) + vec3(0.07,0.12,0.19)*uAmb*(1.0-bake.r))*mix(1.0,bake.g,0.85); totalEmissiveRadiance += extra+fireLight(vWP,newN)*diffuseColor.rgb*0.75; //' : ''}reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*0.35 + ${bounced ? 'bounceAt(vWP.xz)' : 'mix(vec3(0.26,0.145,0.075)*uDust, vec3(0.20,0.25,0.13), uLush)*uAmb*(1.0-bake.r)'})*bake.g; totalEmissiveRadiance += extra+fireLight(vWP,newN)*diffuseColor.rgb;`);
+      .replace('#include <lights_fragment_maps>', '').replace('#include <aomap_fragment>', `${snow ? `reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*vec3(0.27,0.39,0.56) + ${bounced ? 'bounceAt(vWP.xz)*0.45' : 'vec3(0.07,0.12,0.19)*uAmb*(1.0-bake.r)'})*mix(1.0,bake.g,0.85); totalEmissiveRadiance += extra+fireLight(vWP,newN)*diffuseColor.rgb*0.75; //` : ''}reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*0.35 + ${bounced ? 'bounceAt(vWP.xz)+uLush*vec3(0.10,0.125,0.065)*uAmb*(1.0-bake.r)' : 'mix(vec3(0.26,0.145,0.075)*uDust, vec3(0.20,0.25,0.13), uLush)*uAmb*(1.0-bake.r)'})*bake.g; totalEmissiveRadiance += extra+fireLight(vWP,newN)*diffuseColor.rgb;`);
   };
   mat.customProgramCacheKey = () => (snow ? 'fs' : rain ? 'fr' : 'f') + key + no + rk; return mat;
 }
@@ -294,46 +294,59 @@ ${STRATA}
 void earth(vec3 p, vec3 n, float slopeBias, vec4 m, out vec3 col, out vec3 nn, out float rk, out vec4 s1){
 #ifdef PHOTO
   photoStart(p); float dist = distance(p,cameraPosition), sx = abs(n.x) > abs(n.z)+(m.b-0.5)*0.25 ? 1.0 : 0.0, h = mix(p.x,p.z,sx); vec4 big = texture2D(tCliff, vec2(h, p.y*1.25)*0.021);
-  rk = 1.0-smoothstep(0.66,0.80, n.y + slopeBias + (big.b-0.5)*0.20 + (m.r-0.5)*0.22); vec3 rn = vec3(0.0,0.0,0.5), sn = vec3(0.0,0.0,0.5), rc = vec3(0.4), sc = rc; s1 = vec4(0.5,0.5,0.5,0.1);
-  if (rk > 0.01) {
+  rk = 1.0-smoothstep(0.66,0.80, n.y + slopeBias + (big.b-0.5)*0.20 + (m.r-0.5)*0.22);
+#ifdef SNOW
+  float seeR = step(n.y+slopeBias*0.42,1.02), seeS = step(0.12,n.y+slopeBias*0.42);
+#else
+  float seeR = step(0.01,rk), seeS = step(rk,0.99);
+#endif
+  vec3 tR = vec3(1.0), tS = tR, rn = vec3(0.0,0.0,0.5), sn = vec3(0.0,0.0,0.5), rc = vec3(0.4), sc = rc; s1 = vec4(0.5,0.5,0.5,0.1);
+  if (seeR > 0.5) {
     vec2 uv = vec2(h,p.y), a = vec2(mix(pX.x,pX.z,sx),pX.y), b = vec2(mix(pY.x,pY.z,sx),pY.y); vec3 c = textureGrad(tPhoto, uv*0.075, a*0.075, b*0.075).rgb*2.0;
     if (dist < 220.0) { rn = textureGrad(tPhotoN, vec3(uv*0.075,0.0), a*0.075, b*0.075).rgb; rn.xy = (rn.xy-0.5)*2.4; }
     ${far ? '' : 'if (dist < 60.0) { vec4 f = textureGrad(tPhotoN, vec3(uv*0.31,1.0), a*0.31, b*0.31); float fk = 1.0-smoothstep(25.0,60.0,dist); c *= mix(vec3(1.0),photoTone(f.a),fk*0.8); rn.xy += (f.xy-0.5)*1.8*fk; }'}
-    rc = strata(p.y + (m.r-0.5)*7.0 + (big.b-0.5)*3.5); float l = dot(rc,vec3(0.3,0.55,0.15)); rc = mix(rc, vec3(0.50,0.235,0.125)*(0.55+1.6*l), 0.45)*c*(0.62+0.60*rn.z)*(0.46+1.10*big.b); rc *= mix(vec3(1.0), vec3(0.42,0.34,0.33), m.a*0.45);
+    tR = c; rc = strata(p.y + (m.r-0.5)*7.0 + (big.b-0.5)*3.5); float l = dot(rc,vec3(0.3,0.55,0.15)); rc = mix(rc, vec3(0.50,0.235,0.125)*(0.55+1.6*l), 0.45)*c*(0.62+0.60*rn.z)*(0.46+1.10*big.b); rc *= mix(vec3(1.0), vec3(0.42,0.34,0.33), m.a*0.45);
   }
-  if (rk < 0.99 && hid < 0.5) { vec3 c = photoTop(2.0, p.xz, 0.27, dist, sn); s1 = vec4(sn.xy+0.5, 0.25+0.5*sn.z, 0.1); sc = mix(vec3(0.47,0.265,0.155), vec3(0.62,0.400,0.255), smoothstep(0.3,0.7,m.g))*(0.70+0.40*sn.z)*mix(vec3(1.0),c,1.25); }
-  col = max(mix(sc, rc, rk),vec3(0.0)); vec2 a = rn.xy + (big.rg-0.5)*3.0, b = sn.xy*2.6;
-  nn = normalize(n + rk*(sx*vec3(0.0,a.y,a.x) + (1.0-sx)*vec3(a.x,a.y,0.0)) + (1.0-rk)*vec3(b.x,0.0,b.y)); return;
+  if (seeS > 0.5 && hid < 0.5) { vec3 c = photoTop(2.0, p.xz, 0.27, dist, sn); tS = c; s1 = vec4(sn.xy+0.5, 0.25+0.5*sn.z, 0.1); sc = mix(vec3(0.47,0.265,0.155), vec3(0.62,0.400,0.255), smoothstep(0.3,0.7,m.g))*(0.70+0.40*sn.z)*mix(vec3(1.0),c,1.25); }
+#ifndef SNOW
+  if (uLush < 0.5) {
+    col = max(mix(sc, rc, rk),vec3(0.0)); vec2 a = rn.xy + (big.rg-0.5)*3.0, b = sn.xy*2.6;
+    nn = normalize(n + rk*(sx*vec3(0.0,a.y,a.x) + (1.0-sx)*vec3(a.x,a.y,0.0)) + (1.0-rk)*vec3(b.x,0.0,b.y)); return;
+  }
+#endif
+  // oerwoud en sneeuw kleuren hieronder, met de foto als reliëf en structuur
+  vec4 r = vec4(rn.xy/2.6+0.5, 0.25+0.5*rn.z, 0.5);
 #else
   float sx = abs(n.x) > abs(n.z) ? 1.0 : 0.0; float h = mix(p.x, p.z, sx);
   vec4 big = texture2D(tCliff, vec2(h, p.y*1.25)*0.021);
   ${far ? 'vec4 r = vec4(0.5,0.5,0.55,0.5); s1 = vec4(0.5,0.5,0.5,0.12);' : 'vec4 r = texture2D(tCliff, vec2(h+p.y*0.15, p.y*1.2)*0.093); s1 = texture2D(tSand, p.xz*0.21);'}
+  const vec3 tR = vec3(1.0), tS = tR; vec3 rc, sc;
+#endif
 #ifdef SNOW
   // besneeuwde bergen: donker graniet, met sneeuw op alles wat niet te steil is
   float ny = min(n.y, abs(normalize(cross(dFdx(p),dFdy(p))).y)+0.06); // ook de echte vlakken moeten schuin genoeg zijn, anders blijft sneeuw aan een steile wand hangen
   rk = 1.0-smoothstep(0.50,0.64, ny + slopeBias*0.42 + (r.b-0.5)*0.30 + (big.b-0.5)*0.42 + (m.r-0.5)*0.26);
-  vec3 gr = mix(vec3(0.075,0.080,0.092), vec3(0.265,0.260,0.265), smoothstep(0.30,0.75,m.a*0.4+big.b*0.6))*(0.35+1.25*r.b)*(0.45+1.05*big.b);
-  col = mix(vec3(0.80,0.855,0.93)*(0.86+0.22*s1.b)*(0.92+0.16*m.g), gr, rk);
+  vec3 gr = mix(vec3(0.075,0.080,0.092), vec3(0.265,0.260,0.265), smoothstep(0.30,0.75,m.a*0.4+big.b*0.6))*(0.35+1.25*r.b)*(0.45+1.05*big.b)*tR;
+  col = mix(vec3(0.80,0.855,0.93)*(0.86+0.22*s1.b)*(0.92+0.16*m.g)*mix(vec3(1.0),tS,0.5), gr, rk);
   vec2 sa = (r.rg-0.5)*${far ? '0.0' : '2.6'} + (big.rg-0.5)*3.0, sb = (s1.rg-0.5)*0.75; float ry = sin(dot(p.xz,vec2(1.3,2.2))+m.b*22.0+m.g*9.0);
   nn = normalize(n + rk*(sx*vec3(0.0,sa.y,sa.x) + (1.0-sx)*vec3(sa.x,sa.y,0.0)) + (1.0-rk)*vec3(sb.x+0.07*ry,0.0,sb.y+0.11*ry)); return; // winddriften
 #endif
   rk = 1.0-smoothstep(0.66,0.80, n.y + slopeBias + (r.b-0.5)*0.26 + (m.r-0.5)*0.22);
   float yy = p.y + (m.r-0.5)*7.0 + (big.b-0.5)*3.5;
-  vec3 rc = strata(yy)*(0.34+1.30*r.b)*(0.40+1.22*big.b);
+  rc = strata(yy)*(0.34+1.30*r.b)*(0.40+1.22*big.b);
   rc *= mix(vec3(1.0), vec3(0.42,0.34,0.33), m.a*0.55);
-  vec3 sc = mix(vec3(0.47,0.265,0.155), vec3(0.62,0.400,0.255), smoothstep(0.3,0.7,m.g))*(0.60+0.75*s1.b);
+  sc = mix(vec3(0.47,0.265,0.155), vec3(0.62,0.400,0.255), smoothstep(0.3,0.7,m.g))*(0.60+0.75*s1.b);
   sc = mix(sc, sc*vec3(0.92,0.80,0.74)*(0.55+0.9*fract(m.b*37.0+r.b*3.0)), s1.a*0.6);
   if (uLush > 0.5) { // oerwoud: donkere, bemoste rots en een bodem van gras, mos en dode bladeren
     float st = (0.30+1.35*r.b)*(0.40+1.15*big.b); rc = mix(vec3(0.105,0.100,0.088), vec3(0.235,0.215,0.180), smoothstep(0.35,0.7,m.a*0.5+big.b*0.5))*st*1.25;
     vec3 moss = mix(vec3(0.040,0.075,0.016), vec3(0.120,0.185,0.040), smoothstep(0.25,0.75,m.g*0.6+r.b*0.4))*(0.35+1.1*r.b);
-    rc = mix(rc, moss, smoothstep(0.42,0.66, n.y*0.55+m.r*0.42+(r.b-0.5)*0.35+m.b*0.12)*0.92);
+    rc *= tR; rc = mix(rc, moss*mix(vec3(1.0),tR,0.6), smoothstep(0.42,0.66, n.y*0.55+m.r*0.42+(r.b-0.5)*0.35+m.b*0.12)*0.92);
     vec3 grass = mix(vec3(0.045,0.085,0.018), vec3(0.135,0.200,0.048), smoothstep(0.3,0.75,m.g))*(0.45+1.0*s1.b), litter = mix(vec3(0.085,0.050,0.026), vec3(0.190,0.115,0.060), s1.b);
-    sc = mix(grass, litter, smoothstep(0.52,0.68,m.b*0.7+m.r*0.3+(s1.a-0.3)*0.12)*0.8);
+    sc = mix(grass, litter, smoothstep(0.52,0.68,m.b*0.7+m.r*0.3+(s1.a-0.3)*0.12)*0.8)*tS;
   }
   col = mix(sc, rc, rk);
   vec2 a = (r.rg-0.5)*${far ? '0.0' : '2.6'} + (big.rg-0.5)*3.0, b = (s1.rg-0.5)*2.3;
   nn = normalize(n + rk*(sx*vec3(0.0,a.y,a.x) + (1.0-sx)*vec3(a.x,a.y,0.0)) + (1.0-rk)*vec3(b.x,0.0,b.y));
-#endif
 }`;
 
 // ---------- modder ----------

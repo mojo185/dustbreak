@@ -7,11 +7,10 @@ import { clamp, lerp, smooth } from './noise.js';
 export const STRIDE = 3, BW = N / STRIDE + 1;
 const DIRS = 12, GAIN = 1.3 * 2 / DIRS, // 1,3: het licht dat nog een keer verder kaatst
   STEPS = [1, 2, 3, 4.5, 6.5, 9, 13, 18, 26, 38, 54]; // in vakjes van de hoogtekaart
-const ROCK = [0.46, 0.200, 0.110], GROUND = [0.50, 0.300, 0.185], MUD = [0.17, 0.090, 0.052]; // kleur van wand, zand en modder op Rood Ravijn
 
 // Geeft per vakje rgb: het licht dat er van andere vlakken binnenkomt, in dezelfde maat als het hemellicht in de shader.
 export function* bakeBounce(world, look) {
-  const { H, sun, mud } = world, L = LIGHTS[world.light], S = sunOf(world.light), color = L.color ?? look.sun ?? [1, 0.70, 0.41], at = (i, j) => H[clamp(j, 0, N) * W + clamp(i, 0, N)];
+  const { H, sun, mud } = world, { rock: ROCK, ground: GROUND, mud: MUD } = world.track.real, L = LIGHTS[world.light], S = sunOf(world.light), color = L.color ?? look.sun ?? [1, 0.70, 0.41], at = (i, j) => H[clamp(j, 0, N) * W + clamp(i, 0, N)];
   const nx = new Float32Array(W * W), ny = new Float32Array(W * W), nz = new Float32Array(W * W), glow = new Float32Array(W * W * 3), out = new Float32Array(BW * BW * 3);
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const o = j * W + i, a = at(i - 1, j) - at(i + 1, j), b = at(i, j - 1) - at(i, j + 1), l = 1 / Math.hypot(a, 2 * CELL, b); nx[o] = a * l; ny[o] = 2 * CELL * l; nz[o] = b * l;
