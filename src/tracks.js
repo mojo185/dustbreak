@@ -84,6 +84,7 @@ export const TRACKS = {
     name: 'Schuimkust', desc: 'Breed strand waar de golven over de baan spoelen, daarna duinen, slik en kliffen. Rijden door de branding koelt je boost.', best: 'best.strand', laps: 2,
     // sea: de zee ligt aan de kant van de grote z, zie coast.js. De punten op het strand liggen zo'n 23 m van de waterlijn; hun hoogte volgt het strand
     sea: true,
+    gale: [0.30, 0.86], // orkaan, zie gale.js: over de tweede keer langs het strand
     main: [
       [-230, 315, 1, 15, 0], [-120, 316, 1, 19, 0], [0, 334, 1, 24, 0], [110, 333, 1, 24, 0], [215, 335, 1, 22, 0], [303, 328, 1, 16, 0], [378, 278, 4, 12, 0.1], [405, 180, 9, 11, 0.4],
       [345, 85, 13, 10, 0.6], [240, 90, 10, 10, 0.4], [150, 165, 7, 11, 0.3], [40, 160, 8, 10, 0.5], [10, 50, 13, 10, 0.7], [100, -40, 10, 10, 0.6], [230, -55, 6, 11, 0.4], [345, -125, 5, 11, 0.5],

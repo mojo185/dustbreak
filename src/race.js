@@ -1,6 +1,7 @@
 // Wedstrijd: startopstelling, tegenstanders, ronden, posities en herstarten na een crash.
 import { Car, collideCars } from './vehicle.js';
 import { Driver, DRIVERS, CUP_BOTS } from './driver.js';
+import { downpour } from './gale.js';
 import { lerp, rng } from './noise.js';
 
 export class Race {
@@ -58,6 +59,7 @@ export class Race {
       if (!go) { c.rev = c.input.gas; c.input.gas = 0; c.input.brake = 0; c.input.boost = false; c.input.steer = 0; const h = Math.exp(-dt * 9); c.v[0] *= h; c.v[2] *= h; }
       else if (!c.remote && (!c.isPlayer || this.demo || c.finished)) c.ai.drive(dt); // remote: een ander toestel rijdt deze auto
       if (c.finished) { c.input.boost = false; if (c.speed > 24) c.input.gas = 0; }
+      if (this.world.track.gale) c.rain = downpour(this.world, c.total, this.laps);
       c.step(dt); this.track(c);
       if (go && !c.remote) {
         const far = c.dist > c.route.w[c.idx] + 16 || this.world.edgeAt(c.p[0], c.p[2]) > 40; c.off = far ? c.off + dt : 0;

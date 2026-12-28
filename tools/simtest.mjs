@@ -8,6 +8,7 @@ import { Garage, MODELS, PRIZES, botModels } from '../src/garage.js';
 const LIGHT_OF = (i) => { const c = new Cup(); c.log = Array(i).fill([]); return Object.hasOwn(LIGHTS, c.light) ? c.light : 'onbekend'; };
 import { readBots, botTypes } from '../src/bots.js';
 import { TRACKS } from '../src/tracks.js';
+import { downpour, spoutAt, swell } from '../src/gale.js';
 import { Car, SPECS, collideCars } from '../src/vehicle.js';
 const w = buildWorld(); for (const _ of bakeLight(w)); let bad = 0; const verbose = process.argv.includes('-v');
 const worlds = Object.keys(TRACKS).map((id) => { if (id === w.id) return w; const o = buildWorld(id); for (const _ of bakeLight(o)); return o; });
@@ -76,6 +77,11 @@ const check = (name, ok) => { if (!ok) bad++; console.log(name, ok ? 'ok' : 'FOU
   const s = worlds.find((o) => o.id === 'strand'), R = s.main, C = s.coast, at = (t) => C.water(60, C.shore(60) - 6, t), l = Array.from({ length: 200 }, (_, i) => at(i * 0.2)); check('golven zijn altijd hetzelfde', l.every((v, i) => v === at(i * 0.2)));
   const g = s.height(60, C.shore(60) - 6), wet = l.filter((v) => v > g).length; check('de branding komt en gaat', wet > 30 && wet < 170, wet); let wide = 0, open = 0, dry = 0; for (let i = 0; i < R.n; i++) { const d = C.d(R.x[i], R.z[i]); if (R.w[i] > 20) { open++; wide = Math.max(wide, R.w[i] * 2); if (d - R.w[i] < 8 && d > 14) dry++; } } check('open stuk strand is breed en raakt de zee', wide >= 44 && open * 0.5 > 60 && dry / open > 0.6, [wide.toFixed(0), open, dry].join());
   check('geen stenen op het strand', !s.rocks.some((k) => !k.hidden && C.d(k.x, k.z) < 55)); const heat = (z) => { const c = new Car('pickup', s); c.place(60, z, 1, 0); c.heat = 0.9; for (let i = 0; i < 120; i++) c.step(1 / 120); return c.heat; }; s.clock = 0; check('de zee koelt de boost', heat(C.shore(60) + 8) < heat(C.shore(60) - 40) - 0.05); }
+{ // orkaan: komt en gaat binnen de race, koelt de boost voor iedereen gelijk, en de waterhoos blijft op zee
+  const s = worlds.find((o) => o.id === 'strand'), g = s.track.gale, f = [0, 0.2, 0.4, 0.55, 0.7, 0.9, 1].map((x) => downpour(s, x * 2, 2)); check('de orkaan komt op en is voor de finish voorbij', f[0] === 0 && f[1] === 0 && f[3] === 1 && f[5] === 0 && f[6] === 0 && swell(g, 0.5) === 1);
+  check('andere banen hebben geen orkaan', worlds.every((o) => o === s || downpour(o, 1, 2) === 0)); let near = 1e9; for (let t = 0; t < 600; t += 0.5) { const [x, z] = spoutAt(t); for (const R of s.routes) for (let i = 0; i < R.n; i += 4) near = Math.min(near, Math.hypot(R.x[i] - x, R.z[i] - z)); } check('de waterhoos komt niet bij de baan', near > 60, near);
+  const r = new Race(s, 'pickup', 5, 2, null, null, 0), cool = (rain) => { const c = new Car('pickup', s); c.place(s.main.x[200], s.main.z[200], s.main.tx[200], s.main.tz[200]); c.rain = rain; c.heat = 0.9; for (let i = 0; i < 60; i++) c.step(1 / 120); return 0.9 - c.heat; }; r.time = 1; r.player.total = 1.1; r.step(1 / 120); check('regen van de orkaan koelt de boost', r.player.rain === 1 && cool(1) > 1.3 * cool(0));
+}
 { // modder: sporen blijven liggen, zwaar drukt dieper, een nieuwe race is weer glad, en de rand van een spoor geeft geen klap
   const R = w.main, i0 = R.mud.findIndex((m, i) => m > 0.95 && R.mud[R.at(i + 14)] > 0.95), S = w.soil, X = R.x[i0 + 6], Z = R.z[i0 + 6];
   const pass = (type, n) => { S.reset(); for (let k = 0; k < n; k++) { const c = put(type, i0, 20); c.input.gas = 1; for (let t = 0; t < 110; t++) c.step(1 / 120); } let lo = 9, hi = 0; for (let l = -2.5; l <= 2.5; l += 0.1) { const h = S.at(X - R.tz[i0 + 6] * l, Z + R.tx[i0 + 6] * l); lo = Math.min(lo, h); hi = Math.max(hi, h); } return [lo, hi]; };

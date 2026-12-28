@@ -7,6 +7,7 @@ import { U, propMaterial, BAKE_UV, HAZE, MIRROR, FIRELIGHT, noLamps } from './sh
 import { SURF, GAP, UP, shore, beach } from './coast.js';
 import { HALF } from './world.js';
 import { Field } from './culling.js';
+import { Hurricane } from './hurricane.js';
 
 const TAU = Math.PI * 2;
 const tint = (g, c) => { if (g.index) g = g.toNonIndexed(); const k = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); g.deleteAttribute('uv'); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
@@ -15,7 +16,7 @@ const box = (w, h, l, x, y, z, c) => tint(new THREE.BoxGeometry(w, h, l).transla
 // ---------- water ----------
 function seaMaterial() {
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: U, vertexShader: /* glsl */ `varying vec3 w; varying float vS; ${SURF}
-    void main(){ vec3 p=position; vS=p.z-shoreZ(p.x); p.y=seaLevel(p.x,-vS); w=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0); }`,
+    void main(){ vec3 p=position; vS=p.z-shoreZ(p.x); p.y=seaLevel(p.x,-vS); if(uSea.z>0.01) p.y+=uSea.z*smoothstep(45.0,120.0,vS)*(2.4*sin(p.z*0.085+uSea.x*1.1+0.6*sin(p.x*0.021))+1.2*sin(p.x*0.060+p.z*0.045+uSea.x*1.5)); /* orkaan: hoge deining, maar pas buiten de branding, zodat de golven op de baan voor iedereen gelijk blijven */ w=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0); }`,
   fragmentShader: /* glsl */ `varying vec3 w; varying float vS; uniform sampler2D tBake,tGround,tSand,tRock,tSky; uniform vec3 uSun,uSunC,uAmb; uniform float uTime; ${BAKE_UV} ${HAZE} ${MIRROR} ${SURF}
 ${noLamps()}${FIRELIGHT}
     void main(){ vec2 b=bakeUv(w.xz); float s=vS, bed = max(abs(w.x),abs(w.z)) < ${(HALF - 2).toFixed(1)} ? texture2D(tGround,b).r : beachY(-s), dep=w.y-bed; if(dep<0.003) discard;
@@ -23,19 +24,20 @@ ${noLamps()}${FIRELIGHT}
       vec4 n1=texture2D(tRock,w.xz*0.075+uTime*vec2(0.012,-0.022)), n2=texture2D(tSand,w.xz*0.19-uTime*vec2(0.015,0.020)), n3=texture2D(tRock,w.xz*0.013+uTime*vec2(0.004,-0.006));
       float f=waveAt(w.x), p=fract(f), g=f+max(s,0.0)/${GAP.toFixed(1)}, m=floor(g+0.5), u=g-m, tall=waveTall(max(s,0.0),m), calm=smoothstep(0.0,0.7,dep), dy=0.0;
       if (s > 0.0 && s < 170.0) dy=(seaLevel(w.x,-s-0.4)-seaLevel(w.x,-s+0.4))*1.25;
-      vec2 rp=((n1.rg-0.5)*0.42+(n2.rg-0.5)*0.26)*(0.30+0.70*calm)+(n3.rg-0.5)*0.30*calm; vec3 N=normalize(vec3(rp.x,1.0,rp.y-dy)), R=reflect(V,N); R.y=max(abs(R.y),0.03);
-      float fr=0.03+0.90*pow(1.0-max(dot(-V,N),0.0),5.0); vec3 sk=textureLod(tSky,vec2(atan(R.z,R.x)/6.2831853+0.5,asin(R.y)/3.14159265+0.5),2.5).rgb*(0.45+0.45*bk.g);
+      vec2 rp=((n1.rg-0.5)*0.42+(n2.rg-0.5)*0.26)*(0.30+0.70*calm)*(1.0+0.8*uSea.z)+(n3.rg-0.5)*0.30*calm; vec3 N=normalize(vec3(rp.x,1.0,rp.y-dy)), R=reflect(V,N); R.y=max(abs(R.y),0.03);
+      float fr=0.03+0.90*pow(1.0-max(dot(-V,N),0.0),5.0); vec3 sk=textureLod(tSky,vec2(atan(R.z,R.x)/6.2831853+0.5,asin(R.y)/3.14159265+0.5),2.5).rgb*(0.45+0.45*bk.g); sk=mix(sk,hazeColor(R)*vec3(0.62,0.62,0.58),uSea.z);
       #define CREST (tall*exp(-u*u*(u < 0.0 ? 420.0 : 60.0)))
-      vec3 lit=0.42*uAmb+1.15*bk.r*uSunC, body=mix(vec3(0.17,0.25,0.21),vec3(0.026,0.150,0.170),smoothstep(0.05,1.1,dep)); body=mix(body,vec3(0.008,0.062,0.098),smoothstep(0.9,7.0,dep)); body*=0.80+0.40*n3.b;
+      vec3 lit=0.42*uAmb+1.15*bk.r*uSunC, body=mix(vec3(0.17,0.25,0.21),vec3(0.026,0.150,0.170),smoothstep(0.05,1.1,dep)); body=mix(body,vec3(0.008,0.062,0.098),smoothstep(0.9,7.0,dep)); body=mix(body,vec3(0.060,0.078,0.070),uSea.z*0.75); body*=0.80+0.40*n3.b; // in de orkaan grauw en ondoorzichtig
       float back=pow(max(dot(V,uSun),0.0),3.0); body+=vec3(0.02,0.34,0.27)*CREST*(0.22+1.1*back); body*=lit; // licht door de dunne top van een golf
       // schuim: op de brekende kam, in slierten erachter, en als rand waar het water het strand op loopt
       float n=n1.b*0.55+n2.b*0.45, foam=0.0;
       if (s < 190.0) { float brk=1.0-smoothstep(34.0,64.0,s+(n3.b-0.5)*40.0), top=exp(-u*u*(u < 0.0 ? 700.0 : 190.0)); foam=top*brk*smoothstep(1.0,9.0,s)*(0.65+0.8*n);
         if (uSea.y > 0.5) { vec4 l1=texture2D(tRock,vec2(w.x*0.27+n1.r*0.16,w.z*0.36+s*0.02)); float lace=smoothstep(0.55,0.15,abs(l1.b-0.5+(n2.b-0.5)*0.35)*8.0-0.35*(1.0-p)); foam=max(foam,lace*brk*(u > 0.0 ? exp(-u*4.2) : 0.10)*0.85*smoothstep(-6.0,6.0,s)); foam=max(foam,lace*(1.0-smoothstep(2.0,20.0,s))*(1.0-0.75*p)*0.75); foam=max(foam,smoothstep(0.62,0.80,n3.b*0.6+n*0.5)*0.22*smoothstep(110.0,185.0,s)); }
         float lip=0.050+0.05*n; foam=max(foam,(1.0-smoothstep(lip*0.5,lip,dep))*(p < ${UP.toFixed(2)} ? 1.0 : 0.65*(1.0-p))*step(s,14.0)*smoothstep(0.25,0.55,n+0.12)); }
+      if(uSea.z>0.01){ vec4 l2=texture2D(tRock,vec2(w.x*0.045+w.z*0.012,w.z*0.013-w.x*0.004)+uTime*vec2(-0.010,-0.014)); foam=max(foam,uSea.z*smoothstep(8.0,45.0,s)*(smoothstep(0.56,0.74,l2.b*0.62+n*0.42)*0.75+smoothstep(0.50,0.66,l2.b*0.5+n1.b*0.5)*0.28)); } // schuimkoppen en slierten, uitgerekt met de wind
       foam=clamp(foam,0.0,1.0); if(uMirror.x > 0.5 && uSea.y > 0.5 && ds < 70.0 && s < 20.0 && foam < 0.6){ vec4 mi=mirror(w,R); sk=mix(sk,mi.rgb,mi.a); }
       float far=smoothstep(30.0,400.0,ds), gl=max(dot(R,uSun),0.0); vec3 c=mix(body,sk,fr)+vec3(1.0,0.80,0.55)*uSunC*(pow(gl,mix(300.0,60.0,far))*mix(8.0,1.5,far)+pow(gl,14.0)*0.10)*bk.r+fireLight(w,N)*(body+0.05);
-      c=mix(c,vec3(0.90,0.92,0.92)*(0.42*uAmb+0.95*bk.r*uSunC*(0.75+0.45*n))+fireLight(w,vec3(0.0,1.0,0.0))*0.6,foam*0.92);
+      c=mix(c,vec3(0.90,0.92,0.92)*(0.42*uAmb+0.95*bk.r*uSunC*(0.75+0.45*n))+fireLight(w,vec3(0.0,1.0,0.0))*0.6,foam*0.92); c*=mix(vec3(1.0),vec3(1.0,0.92,0.80),uSea.z);
       float a=clamp(smoothstep(0.0,1.3,dep)*0.92+0.10+fr*0.6+foam*0.9,0.0,1.0)*smoothstep(0.003,0.03,dep); c=mix(c,hazeColor(V),hazeAmount(v,cameraPosition.y)); gl_FragColor=vec4(c,a); }` });
 }
 // Een net dat de kustlijn volgt: fijn waar de golven breken, grof naar de horizon. Verre rijen eerst, zodat de voorste golf over de achterste valt.
@@ -101,7 +103,7 @@ const tuft = (n, w) => { const r = rng(61 + n), P = [], C = [], N = []; for (let
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return g; };
 function buildGrass(world, scene, q, r) {
   const n = q.high ? 15000 : 8000, l = [], d = new THREE.Object3D(), nn = [0, 0, 0]; for (let t = 0; t < n * 14 && l.length < n; t++) { const R = world.routes[r() < 0.85 ? 0 : 1], i = (r() * R.n) | 0, s = (r() < 0.5 ? -1 : 1) * (R.w[i] + Math.pow(r(), 1.7) * 40), x = R.x[i] - R.tz[i] * s + (r() - 0.5) * 3, z = R.z[i] + R.tx[i] * s + (r() - 0.5) * 3, e = world.edgeAt(x, z); if (e < 0.4 || Math.abs(x) > HALF - 14 || Math.abs(z) > HALF - 14 || world.coast.d(x, z) < 44 || vnoise(x * 0.06 + 5, z * 0.06) < 0.47 - Math.min(0.12, e * 0.006)) continue; world.normal(x, z, nn); if (nn[1] < 0.74) continue; const sc = (0.75 + r() * 0.75) * Math.min(1, 0.6 + e * 0.08); d.position.set(x, world.height(x, z) - 0.05, z); d.rotation.set(0, r() * 6.3, 0); d.scale.setScalar(sc); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: sc }); }
-  const mat = propMaterial({ vertexColors: true, side: THREE.DoubleSide }, { key: 'helm', vert: 'vec2 ho = instanceMatrix[3].xz; float hw = (sin(uTime*2.1+ho.x*0.13+ho.y*0.09)*0.6+sin(uTime*5.3+ho.x*1.7)*0.25+0.7)*0.16*transformed.y*transformed.y; transformed.xz += (vec4(-hw,0.0,-hw*0.5,0.0)*instanceMatrix).xz;', color: 'newN = vec3(0.0,1.0,0.0); { float bl = pow(max(dot(normalize(vWP-cameraPosition),uSun),0.0),4.0); diffuseColor.rgb *= 1.0+0.9*bl*bake.r; }' }); // zeewind, en licht dat door de halmen schijnt
+  const mat = propMaterial({ vertexColors: true, side: THREE.DoubleSide }, { key: 'helm', vpars: 'uniform vec3 uGale;', vert: 'vec2 ho = instanceMatrix[3].xz; float hw = (sin(uTime*2.1+ho.x*0.13+ho.y*0.09)*0.6+sin(uTime*5.3+ho.x*1.7)*0.25+0.7)*0.16*transformed.y*transformed.y*(1.0+2.4*uGale.z); transformed.xz += (vec4(-hw,0.0,-hw*0.5,0.0)*instanceMatrix).xz;', color: 'newN = vec3(0.0,1.0,0.0); { float bl = pow(max(dot(normalize(vWP-cameraPosition),uSun),0.0),4.0); diffuseColor.rgb *= 1.0+0.9*bl*bake.r; }' }); // zeewind, en licht dat door de halmen schijnt
   return new Field(scene, l, { geo: tuft(q.high ? 54 : 36, 0.017), lod: tuft(15, 0.042), lodAt: q.high ? 24 : 13, mat, max: () => 120 * q.view });
 }
 
@@ -120,5 +122,5 @@ export function buildCoast(world, scene, q, culler) {
   if (world.pier) buildPier(world, scene, r, culler, wood); if (world.wreck) buildWreck(world, scene, culler); if (world.tower) buildTower(world, scene, culler, wood);
   { const l = []; for (let x = -455; x < 470; x += 84) { if (Math.abs(x - (world.pier?.x ?? 1e4)) < 34 || Math.abs(x - (world.wreck?.x ?? 1e4)) < 46) continue; for (let s = 13, k = 0; s < 60; s += 1.5, k++) { const X = x + (r() - 0.5) * 0.35 + (k & 1) * 0.5, z = shore(x) + s, top = lerp(0.75, 0.15, clamp((s - 13) / 47)) + (r() - 0.5) * 0.25; d.position.set(X, top - 2.2, z); d.rotation.set((r() - 0.5) * 0.09, r() * 6, (r() - 0.5) * 0.09); d.scale.set(1, 1, 1); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: 3 }); } }
     fields.push(new Field(scene, l, { geo: tint(new THREE.CylinderGeometry(0.17, 0.2, 4.4, 7), 0x4a3c2e), mat: wood, max: () => 260 * q.view })); } // paalhoofden
-  const gulls = buildGulls(scene, world); fields.push({ update() { gulls.visible = q.surf; } }); return fields;
+  const gulls = buildGulls(scene, world); fields.push({ update() { gulls.visible = q.surf && U.uSea.value.z < 0.5; } }); if (world.track.gale) fields.push(new Hurricane(world, scene, q)); return fields; // in de orkaan schuilen de meeuwen
 }

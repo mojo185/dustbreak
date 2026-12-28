@@ -2,21 +2,21 @@
 import * as THREE from 'three';
 import { LIGHTS, sunOf } from './light.js';
 import { SUN, W, CELL, HALF } from './world.js';
-import { rng, clamp, smooth } from './noise.js';
+import { rng, clamp, lerp, smooth } from './noise.js';
 import { TILE, S, CELLS, LO, SPAN, THICK, SOIL_SLOPE } from './soil.js';
 import { BW } from './bounce.js';
 import { SURF, RUN, UP } from './coast.js';
 
 export const LAMPS = 8; // zoveel koplampen verlichten hooguit tegelijk de weg
 export const sunDir = new THREE.Vector3(...SUN);
-export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tTrack: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, tPhoto: { value: null }, tPhotoN: { value: null }, tBounce: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uSnow: { value: 0 }, uLava: { value: 0 }, uSea: { value: new THREE.Vector4(0, 1, 0, 0) }, /* klok van de golven, details aan, -, is er een kust */ uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) }, fogNear: { value: 0 }, fogFar: { value: 0 },
+export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tTrack: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, tPhoto: { value: null }, tPhotoN: { value: null }, tBounce: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uSnow: { value: 0 }, uLava: { value: 0 }, uSea: { value: new THREE.Vector4(0, 1, 0, 0) }, /* klok van de golven, details aan, orkaan, is er een kust */ uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) }, fogNear: { value: 0 }, fogFar: { value: 0 },
   // spiegelbeeld: het vorige beeld met de afstand in alfa, de camera waarmee het gemaakt is, en (aan, stappen, groei per stap, lak). uFire: vuur dat licht geeft, plaats en sterkte, sterkste eerst (zie blast.js)
   tMir: { value: null }, uMirVP: { value: new THREE.Matrix4() }, uMirror: { value: new THREE.Vector4(0, 16, 1.6, 0) },
   // licht en weer, zie light.js: zon en hemel als verhouding tot de dag, nevel, nacht, regen, bliksem (richting en felheid) en koplampen (per lamp: plek en kracht, richting en bundel, dwarsrichting en halve afstand tussen de twee lampen)
-  uSunC: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(1, 1, 1) }, uHaze: { value: new Float32Array(20) }, uNight: { value: 0 }, uRain: { value: 0 }, uBolt: { value: new THREE.Vector4(1, 0, 0, 0) }, uLampN: { value: 0 }, uLamp: { value: Array.from({ length: LAMPS * 3 }, () => new THREE.Vector4()) }, uFire: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, -999, 0, 0)) } }; // fogNear, fogFar: zandstorm, zie weather.js
+  uSunC: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(1, 1, 1) }, uHaze: { value: new Float32Array(20) }, uNight: { value: 0 }, uRain: { value: 0 }, uBolt: { value: new THREE.Vector4(1, 0, 0, 0) }, uGale: { value: new THREE.Vector3() }, /* orkaan, zie weather.js */ uLampN: { value: 0 }, uLamp: { value: Array.from({ length: LAMPS * 3 }, () => new THREE.Vector4()) }, uFire: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, -999, 0, 0)) } }; // fogNear, fogFar: zandstorm, zie weather.js
 let lit = false; // branden de koplampen in deze race?
 // Sfeer van een baan: kleurtoon van de grond, kleur van de nevel en van het stof. De nevelkleur loopt via scene.fog, dan krijgt elk materiaal hem vanzelf.
-export function setLook(look, scene, light = 'dag') { sunDir.set(...sunOf(light)); U.uNight.value = LIGHTS[light].night; U.uRain.value = LIGHTS[light].rain; lit = LIGHTS[light].lamps > 0; shine(light); U.uTone.value.set(...look.tone); U.uLush.value = look.lush || 0; U.uSnow.value = look.snow || 0; U.uLava.value = look.lava || 0; U.uSea.value.w = look.sea || 0; U.uDust.value.set(...look.dust); U.fogColor.value.setRGB(...look.haze); scene.fog.color.copy(U.fogColor.value); }
+export function setLook(look, scene, light = 'dag') { sunDir.set(...sunOf(light)); U.uNight.value = LIGHTS[light].night; U.uRain.value = LIGHTS[light].rain; lit = LIGHTS[light].lamps > 0; dark = 0; grey = false; shine(light); U.uTone.value.set(...look.tone); U.uLush.value = look.lush || 0; U.uSnow.value = look.snow || 0; U.uLava.value = look.lava || 0; U.uSea.value.w = look.sea || 0; U.uDust.value.set(...look.dust); U.fogColor.value.setRGB(...look.haze); scene.fog.color.copy(U.fogColor.value); }
 
 // Foto's als ondergrond (zie textures.js) en weerkaatst licht (zie bounce.js). Net als sneeuw zijn dit eigen versies van de shaders, dus wie ze uitzet betaalt er niets voor. Aanroepen voordat de materialen van een baan ontstaan.
 let photos = false, bounced = false;
@@ -28,9 +28,16 @@ export function setReal(pair, world) {
 const realKey = () => (photos ? 'P' : '') + (bounced ? 'B' : ''), realDefs = () => `${photos ? '#define PHOTO\n' : ''}${bounced ? '#define BOUNCE\nuniform sampler2D tBounce;\nvec3 bounceAt(vec2 p){ return texture2D(tBounce, ((p+' + HALF.toFixed(1) + ')/' + (HALF * 2).toFixed(1) + '*' + (BW - 1).toFixed(1) + '+0.5)/' + BW.toFixed(1) + ').rgb; }\n' : ''}`;
 
 // Zonlicht, hemellicht en nevel van dit moment. f = bliksem: alles licht even blauwwit op.
+// In een orkaan schuift het licht naar dat van onweer, behalve waar het al donkerder is. dark = hoe ver, grey = de stormnevel is grijs in plaats van bruin.
+let dark = 0, grey = false, now = ['dag', 0];
+export function gloom(k, on) { if (Math.abs(k - dark) < 0.002 && (k > 0 || !dark) && on === grey) return; dark = k; grey = on; shine(...now); }
+export function duller(L, k) {
+  if (!k) return L; const O = LIGHTS.onweer, dim = (a, b) => a.map((v, i) => lerp(v, Math.min(v, b[i]), k)), H = L.haze, h = O.haze;
+  return { ...L, sunC: dim(L.sunC, O.sunC), amb: dim(L.amb, O.amb), power: lerp(L.power, Math.min(L.power, O.power), k), expo: L.night > 0.5 ? L.expo : L.expo.map((v, i) => lerp(v, O.expo[i] * 0.95, k)), haze: [dim(H[0], h[0]), dim(H[1], h[1]), dim(H[2], h[2]), dim(H[3], h[3]), H[4], lerp(H[5], L.night > 0.5 ? 0.10 : 0.40, k)] };
+}
 export function shine(light, f = 0) {
-  const L = LIGHTS[light], h = U.uHaze.value, [a, b, c, d, dens, storm] = L.haze, k = 1 + f * 2.6; U.uSunC.value.set(...L.sunC); U.uAmb.value.set(L.amb[0] + f * 1.0, L.amb[1] + f * 1.2, L.amb[2] + f * 1.6);
-  h.set([sunDir.x, sunDir.y, sunDir.z, dens, ...a.map((v) => v * k), storm * k, ...b.map((v) => v * k), 0, ...c, 0, ...d, 0]);
+  now = [light, f]; const L = duller(LIGHTS[light], dark), h = U.uHaze.value, [a, b, c, d, dens, storm] = L.haze, k = 1 + f * 2.6; U.uSunC.value.set(...L.sunC); U.uAmb.value.set(L.amb[0] + f * 1.0, L.amb[1] + f * 1.2, L.amb[2] + f * 1.6);
+  h.set([sunDir.x, sunDir.y, sunDir.z, dens, ...a.map((v) => v * k), storm * k, ...b.map((v) => v * k), grey ? 1 : 0, ...c, 0, ...d, 0]);
 }
 // ---------- nevel met gloed richting de zon ----------
 export const HAZE = /* glsl */ `
@@ -42,13 +49,13 @@ vec3 hazeColor(vec3 d){
   float s = max(dot(d, uHaze[0].xyz), 0.0);
   vec3 c = mix(uHaze[1].rgb, uHaze[2].rgb, clamp(-dot(d.xz, normalize(uHaze[0].xz))*0.6+0.35,0.0,1.0));
   vec3 o = c*fogColor + uHaze[3].rgb*pow(s,4.0) + uHaze[4].rgb*pow(s,32.0);
-  if (fogNear > 0.001) o = mix(o, mix(vec3(0.50,0.275,0.125), vec3(0.92,0.56,0.28), 0.35+0.35*d.y+0.3*s)*fogColor*uHaze[1].w + vec3(1.0,0.56,0.22)*pow(s,5.0)*0.9*uHaze[1].w, fogNear); // in de storm: bruin en gedempt, de zon een doffe vlek
+  if (fogNear > 0.001) o = uHaze[2].w > 0.5 ? mix(o, mix(vec3(0.36,0.41,0.44),vec3(0.52,0.57,0.59),0.4+0.4*d.y+0.2*s)*uHaze[1].w, fogNear) : mix(o, mix(vec3(0.50,0.275,0.125), vec3(0.92,0.56,0.28), 0.35+0.35*d.y+0.3*s)*fogColor*uHaze[1].w + vec3(1.0,0.56,0.22)*pow(s,5.0)*0.9*uHaze[1].w, fogNear); // in de zandstorm: bruin en gedempt, de zon een doffe vlek; in de orkaan grijs
   return o;
 }
 float hazeAmount(vec3 v, float camY){
   float d = length(v); float dy = v.y;
   float k = 0.016; float a = exp(-max(camY,0.0)*k); float b = abs(dy) > 0.5 ? (1.0-exp(-clamp(dy*k,-3.0,20.0)))/(dy*k) : 1.0;
-  float t = max(d-14.0,0.0)*0.0030*uHaze[0].w*a*b; if (fogNear > 0.001) t += fogNear*(0.0135*max(d-fogFar-6.0,0.0) + 0.0022*max(d-14.0,0.0))*exp(-max(dy,0.0)*0.006);
+  float t = max(d-14.0,0.0)*0.0030*uHaze[0].w*a*b; if (fogNear > 0.001) t += fogNear*(uHaze[2].w > 0.5 ? 0.0038*max(d-fogFar-20.0,0.0) : 0.0135*max(d-fogFar-6.0,0.0) + 0.0022*max(d-14.0,0.0))*exp(-max(dy,0.0)*0.006);
   return 1.0 - exp(-t);
 }`;
 // ---------- echte spiegeling: volg de teruggekaatste straal door het vorige beeld ----------
@@ -254,12 +261,12 @@ export function patchFast(mat, { tone = false, pars = '', color = '', vpars = ''
         #endif
         vWP = (modelMatrix*wq).xyz; vWN = mat3(modelMatrix)*wn;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${snow ? '#define SNOW' : ''}\n${rain ? '#define RAIN' : ''}\n${lava ? '#define LAVA' : ''}\n${sea ? `#define COAST\n#define RUNT ${RUN.toFixed(3)}\n#define UPT ${UP.toFixed(3)}\n${SURF}` : ''}\n${real}\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tCliff,tGround,tTrack,tMix,tSky,tSoil,tSoilIx; uniform vec3 uSun,uDust; uniform float uLush; uniform vec4 uTone; vec3 groundTone(vec3 c, float mud){ float l=dot(c,vec3(0.35,0.5,0.15)); return mix(c,uTone.rgb*(l/(l+0.2))*mix(vec3(1.0),vec3(0.40,0.36,0.33),mud),uTone.a); } varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${no}${FIRELIGHT}\n${MIRROR}\n${rain ? RINGS : ''}\nuniform float uNight,uRain;\n${pars}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); vec3 extra = vec3(0.0); float puddle = 0.0;\n${color}\n${tone ? 'diffuseColor.rgb *= 1.0+(1.0-bake.r)*clamp(dot(newN-normalize(vWN),vec3(uSun.x,0.0,uSun.z))*0.9,-0.45,0.5); /* ook schaduw krijgt licht van een kant, zo blijft er structuur */ diffuseColor.rgb = groundTone(diffuseColor.rgb, smoothstep(0.25,0.7,bake.b));' : ''}\n${rain ? WETNESS : ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); vec3 extra = vec3(0.0); float puddle = 0.0;\n${color}\n${tone ? 'diffuseColor.rgb *= 1.0+(1.0-bake.r)*clamp(dot(newN-normalize(vWN),vec3(uSun.x,0.0,uSun.z))*0.9,-0.45,0.5); /* ook schaduw krijgt licht van een kant, zo blijft er structuur */ diffuseColor.rgb = groundTone(diffuseColor.rgb, smoothstep(0.25,0.7,bake.b));' : ''}\n${rain ? WETNESS : sea ? 'diffuseColor.rgb *= 1.0-0.45*uRain*smoothstep(-0.3,0.7,vWN.y); extra += hazeColor(vec3(0.0,1.0,0.0))*uRain*0.05*smoothstep(0.3,0.9,vWN.y)*bake.g; // nat van de orkaan' : ''}`)
       .replace('#include <normal_fragment_maps>', normal ? 'normal = normalize((viewMatrix*vec4(newN,0.0)).xyz);' : 'newN = normalize((vec4(normal,0.0)*viewMatrix).xyz);')
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= bake.r;')
       .replace('#include <lights_fragment_maps>', '').replace('#include <aomap_fragment>', `${snow ? `reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*vec3(0.27,0.39,0.56) + ${bounced ? 'bounceAt(vWP.xz)*0.45' : 'vec3(0.07,0.12,0.19)*uAmb*(1.0-bake.r)'})*mix(1.0,bake.g,0.85); totalEmissiveRadiance += extra+fireLight(vWP,newN)*diffuseColor.rgb*0.75; //` : ''}reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*0.35 + ${bounced ? 'bounceAt(vWP.xz)+uLush*vec3(0.10,0.125,0.065)*uAmb*(1.0-bake.r)' : 'mix(vec3(0.26,0.145,0.075)*uDust, vec3(0.20,0.25,0.13), uLush)*uAmb*(1.0-bake.r)'})*bake.g; totalEmissiveRadiance += extra+fireLight(vWP,newN)*diffuseColor.rgb;`);
   };
-  mat.customProgramCacheKey = () => (snow ? 'fs' : rain ? 'fr' : 'f') + (lava ? 'l' : '') + key + no + rk; return mat;
+  mat.customProgramCacheKey = () => (snow ? 'fs' : rain ? 'fr' : 'f') + (lava ? 'l' : '') + (sea ? 's' : '') + key + no + rk; return mat;
 }
 
 const STRATA = /* glsl */ `
@@ -479,7 +486,7 @@ export function terrainMaterial(far, lite = false) {
           float rip = sin(vWP.z*3.1+sin(vWP.x*0.21+dt.r*5.0)*1.6+dt.b*7.0)*(1.0-damp*0.8)*(1.0-0.7*pk)*(1.0-smoothstep(18.0,55.0,distance(vWP,cameraPosition))); newN = normalize(newN+vec3(0.02,0.0,0.15)*rip*on);
           float gl = on*max(film, damp*0.16)*(1.0-0.35*pk);
           if (gl > 0.02) { vec3 V = normalize(vWP-cameraPosition), wN = normalize(normalize(vWN)+vec3(s1.r-0.5,0.0,s1.g-0.5)*0.10), R = reflect(V,wN); R.y = max(R.y,0.02); float fr = 0.03+0.97*pow(1.0-max(dot(-V,wN),0.0),4.0);
-            vec3 sk = textureLod(tSky, vec2(atan(R.z,R.x)/6.2831853+0.5, asin(R.y)/3.14159265+0.5), mix(4.0,1.0,film)).rgb*0.8*bake.g; if (film > 0.2 && uSea.y > 0.5) { vec4 mi = mirror(vWP, R); sk = mix(sk, mi.rgb, mi.a); }
+            vec3 sk = textureLod(tSky, vec2(atan(R.z,R.x)/6.2831853+0.5, asin(R.y)/3.14159265+0.5), mix(4.0,1.0,film)).rgb*0.8*bake.g; sk = mix(sk, hazeColor(R), uSea.z*0.9); if (film > 0.2 && uSea.y > 0.5) { vec4 mi = mirror(vWP, R); sk = mix(sk, mi.rgb, mi.a); }
             extra += (sk*fr + vec3(1.0,0.80,0.55)*uSunC*pow(max(dot(R,uSun),0.0),mix(40.0,240.0,film))*mix(0.5,5.0,film)*bake.r)*gl; newN = normalize(mix(newN, wN, gl)); }
           float left = exp(-pow((y-hi+0.035)/0.020,2.0))*step(UPT,p)*(1.0-p)*smoothstep(0.40,0.62,s1.b*0.4+dt.b*0.7); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95), left*on*0.8); // schuimrandje dat de golf achterlaat
         } }
@@ -510,7 +517,7 @@ export function terrainMaterial(far, lite = false) {
     #endif
     if (fogNear > 0.01 && fogFar < 200.0) { // storm: slierten zand die laag over de grond jagen
       vec2 wv = vec2(dot(vWP.xz,vec2(-0.89,0.45)), dot(vWP.xz,vec2(0.45,0.89))); float q1 = texture2D(tRock, vec2(wv.x*0.012-uTime*0.21, wv.y*0.085+sin(wv.x*0.07)*0.03)).b, q2 = texture2D(tRock, vec2(wv.x*0.03-uTime*0.42, wv.y*0.19)).b;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.70,0.47,0.29), smoothstep(0.50,0.80,q1*0.65+q2*0.45)*0.62*fogNear*(1.0-fogFar/200.0)*smoothstep(0.55,0.85,vWN.y));
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.70,0.47,0.29),vec3(0.50,0.52,0.50),uHaze[2].w), smoothstep(0.50,0.80,q1*0.65+q2*0.45)*0.62*fogNear*(1.0-fogFar/200.0)*smoothstep(0.55,0.85,vWN.y));
     }` });
 }
 // De modderhuid dicht bij de camera: een fijn net dat de hoogte van de sporen volgt en aan de randen onder het zand verdwijnt.
@@ -709,8 +716,8 @@ export function makeSky(renderer, size, light = 'dag') {
   small.texture.mapping = THREE.EquirectangularReflectionMapping;
   const pm = new THREE.PMREMGenerator(renderer), envRt = pm.fromEquirectangular(small.texture), env = envRt.texture; small.dispose(); pm.dispose(); quad.geometry.dispose(); quad.material.dispose(); U.tSky.value = big.texture;
   // koepel: uit de gebakken textuur, met een scherpe zonneschijf in de shader
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(3000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: big.texture }, uSun: U.uSun, uHaze: U.uHaze, uBolt: U.uBolt, fogColor: U.fogColor, fogNear: U.fogNear, fogFar: U.fogFar, uTime: U.uTime }, vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0); gl_Position=p.xyww; }',
-    fragmentShader: `varying vec3 d; uniform sampler2D t; uniform vec3 uSun; uniform vec4 uBolt; uniform float uTime; ${HAZE} void main(){ vec3 n=normalize(d); vec2 uv=vec2(atan(n.z,n.x)/6.2831853+0.5, asin(clamp(n.y,-1.0,1.0))/3.14159265+0.5); vec3 c=textureLod(t,uv,0.0).rgb; if(n.y<0.004) c=hazeColor(n); float s=dot(n,uSun); float veil=0.0; if(fogNear>0.001){ float az=atan(n.z,n.x), top=130.0/(fogFar+70.0)*(1.0+0.16*sin(az*7.0+uTime*0.10)+0.10*sin(az*17.0-uTime*0.17)+0.06*sin(az*39.0+uTime*0.3)); veil=fogNear*(1.0-smoothstep(top*0.72,top*1.12+0.03,n.y))*mix(1.0,0.90,clamp(n.y,0.0,1.0)); c=mix(c,hazeColor(n)*(0.86+0.14*sin(az*23.0+n.y*31.0+uTime*0.25)*(1.0-smoothstep(0.0,300.0,300.0-fogFar))),veil); } /* de stofwand groeit boven de horizon uit */ if(uBolt.w>0.001) c+=(c*5.0+vec3(0.05,0.06,0.09))*uBolt.w*(0.30+1.7*pow(max(dot(n,normalize(uBolt.xyz)),0.0),5.0)); /* bliksem: de wolken gloeien op van binnenuit */ ${disc} gl_FragColor=vec4(c,1.0); }` }));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(3000, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: big.texture }, uSun: U.uSun, uHaze: U.uHaze, uBolt: U.uBolt, tRock: U.tRock, fogColor: U.fogColor, fogNear: U.fogNear, fogFar: U.fogFar, uTime: U.uTime }, vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0); gl_Position=p.xyww; }',
+    fragmentShader: `varying vec3 d; uniform sampler2D t,tRock; uniform vec3 uSun; uniform vec4 uBolt; uniform float uTime; ${HAZE} void main(){ vec3 n=normalize(d); vec2 uv=vec2(atan(n.z,n.x)/6.2831853+0.5, asin(clamp(n.y,-1.0,1.0))/3.14159265+0.5); vec3 c=textureLod(t,uv,0.0).rgb; if(n.y<0.004) c=hazeColor(n); float s=dot(n,uSun); float veil=0.0; if(fogNear>0.001){ float az=atan(n.z,n.x), top=130.0/(fogFar+70.0)*(1.0+0.16*sin(az*7.0+uTime*0.10)+0.10*sin(az*17.0-uTime*0.17)+0.06*sin(az*39.0+uTime*0.3)); veil=fogNear*(1.0-smoothstep(top*0.72,top*1.12+0.03,n.y))*mix(1.0,0.90,clamp(n.y,0.0,1.0)); c=mix(c,hazeColor(n)*(0.86+0.14*sin(az*23.0+n.y*31.0+uTime*0.25)*(1.0-smoothstep(0.0,300.0,300.0-fogFar))),veil); if(uHaze[2].w>0.5&&n.y>0.0){ /* orkaan: wolkenbanden die om je heen draaien, met een scherpe donkere onderrand */ float y=n.y+0.16, w=uTime*0.022; vec2 q=n.xz/y*0.05; float ro=length(q); w+=1.6*exp(-ro*9.0); q=mat2(cos(w),-sin(w),sin(w),cos(w))*q; float c1=textureLod(tRock,q+0.3,2.0).b, c2=textureLod(tRock,q*2.7+c1*0.22+uTime*0.004,1.0).b, cl=smoothstep(0.30,0.72,c1*0.62+c2*0.38); c=mix(c,hazeColor(n)*mix(0.26,1.25,cl),veil*smoothstep(0.0,0.20,n.y)*0.92); veil=min(1.0,veil*1.4); /* de zon is helemaal weg */ } } /* de stofwand groeit boven de horizon uit */ if(uBolt.w>0.001) c+=(c*5.0+vec3(0.05,0.06,0.09))*uBolt.w*(0.30+1.7*pow(max(dot(n,normalize(uBolt.xyz)),0.0),5.0)); /* bliksem: de wolken gloeien op van binnenuit */ ${disc} gl_FragColor=vec4(c,1.0); }` }));
   dome.frustumCulled = false; dome.renderOrder = 5;
   return { env, dome, dispose() { dome.removeFromParent(); dome.geometry.dispose(); dome.material.dispose(); big.dispose(); envRt.dispose(); } };
 }
