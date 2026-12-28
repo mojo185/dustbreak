@@ -24,7 +24,7 @@ export class Life {
   gap(R, i, k) { const d = Math.abs(i - k); return (R.closed ? Math.min(d, R.n - d) : d) * R.step; }
   free(R, i, room = 0) { return !this.busy.some(([Q, k, m]) => Q === R && this.gap(R, i, k) < m + room); }
   side(R, i, s) { return [R.x[i] - R.tz[i] * s, R.z[i] + R.tx[i] * s]; } // s meter naar rechts van het midden
-  clear(x, z, room) { return !inFalls(this.w.falls, x, z, 9 + room) && !(this.w.log && Math.hypot(this.w.log.x - x, this.w.log.z - z) < this.w.log.half + room) && !this.w.rocks.some((k) => (k.x - x) ** 2 + (k.z - z) ** 2 < (k.r + room) ** 2) && !this.w.trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < (t.trunk + room) ** 2); }
+  clear(x, z, room) { if ((this.w.hotAt && this.w.hotAt(x, z) < 6 + room) || (this.w.sea !== undefined && this.w.height(x, z) < this.w.sea + 1.5)) return false; return !inFalls(this.w.falls, x, z, 9 + room) && !(this.w.log && Math.hypot(this.w.log.x - x, this.w.log.z - z) < this.w.log.half + room) && !this.w.rocks.some((k) => (k.x - x) ** 2 + (k.z - z) ** 2 < (k.r + room) ** 2) && !this.w.trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < (t.trunk + room) ** 2); }
 
   // ---------- vallende rotsen ----------
   // Zoek steile wanden waar een losse steen vanzelf op de baan terechtkomt, en laat hem voor de zekerheid proefrollen.

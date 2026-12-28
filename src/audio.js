@@ -117,7 +117,7 @@ export class Sound {
     this.bumpT = (this.bumpT || 0) - dt * slow; if (e.comp && dt > 0) { let b = 0; p.wheels.forEach((w, i) => { if (w.ground) b = Math.max(b, (w.comp - e.comp[i]) / Math.max(dt * slow, 0.004)); }); if (play && b > 1.5 && this.bumpT <= 0 && !p.wrecked) { this.play('land' + pick(2), { v: Math.min(0.3, (b - 1.5) * 0.11), rate: 1.45 * big }); this.bumpT = 0.11; } } e.comp = p.wheels.map((w) => w.comp);
     // een wagen die het water in duikt; brand en schurend staal van het dichtstbijzijnde wrak
     let wr = null, wd = 70; for (const c of race.cars) { const st = this.state.get(c), d = c === p && !me ? 6 : Math.hypot(c.p[0] - cam.position.x, c.p[2] - cam.position.z); if (st) { const w = c.inWater > 0.06; if (w && !st.wet && Math.abs(c.speed) > 5) this.play('plons', { v: clamp(Math.abs(c.speed) / 26) * 0.9, at: [...c.p] }); st.wet = w; } if ((c.wrecked || c.u[1] < 0.2) && d < wd) { wd = d; wr = c; } }
-    if (wr) { const q = this.spot(...wr.p), ws = Math.hypot(...wr.v), low = wr.p[1] - race.world.height(wr.p[0], wr.p[2]) < 1.5; loop('vuur', wr.wrecked ? 0.75 * q.v : 0, 1, q.pan); loop('schraap', low ? 0.5 * q.v * clamp((ws - 2) / 16) : 0, 0.7 + 0.4 * clamp(ws / 30), q.pan); } else { loop('vuur', 0); loop('schraap', 0); }
+    if (wr) { const q = this.spot(...wr.p), ws = Math.hypot(...wr.v), low = wr.p[1] - race.world.height(wr.p[0], wr.p[2]) < 1.5; loop('vuur', wr.wrecked ? 0.75 * q.v : 0, 1, q.pan); loop('schraap', low ? 0.5 * q.v * clamp((ws - 2) / 16) : 0, 0.7 + 0.4 * clamp(ws / 30), q.pan); } else { loop('vuur', p.near > 0.02 ? 0.30 * p.near : 0, 0.55); /* dof gebrom van lava in de buurt */ loop('schraap', 0); }
   }
 
   // ---- muziek ----

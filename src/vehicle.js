@@ -3,6 +3,8 @@
 import { clamp, lerp, smooth } from './noise.js';
 
 export const G = 13.5;
+// Lava: hoeveel sneller de boost verhit en hoeveel trager hij afkoelt vlak naast lava, en hoeveel hitte erbij komt per seconde met alle wielen erin
+export const LAVA = { boost: 0.7, cool: 0.7, touch: 0.6 };
 const LEAN = 0.19; // vanaf deze dwarshelling bij het loskomen slaat de auto om zijn as; de auto zelf moet dan ook echt scheef hangen
 // view: camera-afstand, schaal voor de camera, ooghoogte op de kap, en voor de filmische start de plek van het hoofd en de hoek waaruit gefilmd wordt.
 // thud en tone: hoe laag landingen en klappen klinken. dust: maat van de stofwolken. paint: hoogte van livrei en opspattende modder op de carrosserie. tower: bovenkant van de veerpoten, als de standaard door het plaatwerk zou steken.
@@ -39,7 +41,7 @@ export class Car {
     this.input = { steer: 0, gas: 0, brake: 0, hand: false, boost: false };
     this.steer = 0; this.heat = 0; this.boosting = false; this.wrecked = 0; this.dirt = 0; this.air = 0; this.landed = 0; this.hit = 0; this.upside = 0; this.assist = 1;
     this.events = []; this.speed = 0; this.inMud = 0; this.dead = false; this.ghost = 0;
-    this.tumble = 0; this.roll = 0; this.damage = 0; this.lean = 0; this.fling = 0; this.inWater = 0; this.wade = 0; this.tug = 0; this.kind = 0.45; this.sink = 0; this.sv = 0; this.hold = 1.25; this.bank = 0; this.lift = 0; this.wob = 0; this.wobV = 0; // alleen de motor: sv = snelheid van het stuur, hold = grip onder de banden, bank = hoe ver hij in de bocht hangt, lift = voorwiel omhoog, wob = wiebelen na een stootje
+    this.tumble = 0; this.roll = 0; this.damage = 0; this.lean = 0; this.fling = 0; this.inWater = 0; this.wade = 0; this.tug = 0; this.kind = 0.45; this.near = 0; this.inLava = 0; this.sink = 0; this.sv = 0; this.hold = 1.25; this.bank = 0; this.lift = 0; this.wob = 0; this.wobV = 0; // alleen de motor: sv = snelheid van het stuur, hold = grip onder de banden, bank = hoe ver hij in de bocht hangt, lift = voorwiel omhoog, wob = wiebelen na een stootje
     // tumble > 0: de auto is uit balans geslagen en de rijhulp laat hem rollen, tug = ruk aan het stuur door een spoor, wade = waterdiepte, sink = hoeveel losse modder er onder de wielen ligt
     this.load = clamp((Math.log2(s.mass) - 9.4) / 2.7); this.grab = 0.05 + 0.24 * Math.min(1.6, s.mudDrag);
   }
@@ -104,8 +106,10 @@ export class Car {
     // boost en motorhitte
     this.boosting = alive && input.boost && input.gas > 0.1;
     const rain = this.world.rain || 0; // regen koelt de motor, ook tijdens de boost: die houdt het een kwart langer vol. Hangt aan het gekozen weer en niet aan de beeldinstelling, zodat het voor iedereen gelijk is
-    if (this.boosting) this.heat += dt * (0.2 - 0.04 * rain); else this.heat -= dt * (0.115 + rain * 0.115 + this.inMud * 0.22 + this.inWater * 0.75 + (this.air > 0.25 ? 0.12 : 0));
-    this.heat = Math.max(0, this.heat); if (this.heat >= 1) { this.wreck('oververhit'); this.heat = 1; }
+    const near = this.near = world.heatAt ? world.heatAt(p[0], p[2]) : 0; // bij lava loopt de hitte sneller op en koelt de motor trager af; water blijft gewoon koelen
+    if (this.boosting) this.heat += dt * (0.2 - 0.04 * rain) * (1 + LAVA.boost * near); else this.heat -= dt * ((0.115 + rain * 0.115 + this.inMud * 0.22 + (this.air > 0.25 ? 0.12 : 0)) * (1 - LAVA.cool * near) + this.inWater * 0.75);
+    this.heat += dt * LAVA.touch * this.inLava;
+    this.heat = Math.max(0, this.heat); if (this.heat >= 1) { this.wreck(this.inLava > 0.2 ? 'lava' : 'oververhit'); this.heat = 1; }
     const bo = this.boosting ? 1 : 0, vmax = s.vmax * this.assist * (1 + 0.24 * bo);
     let drive = 0;
     if (alive) {
@@ -114,7 +118,7 @@ export class Car {
       if (input.brake > 0) { if (vf > 1.5) drive -= input.brake * 15; else drive = -input.brake * 6.5 * clamp((11 + vf) / 4); }
     }
     if (this.tumble > 0) this.tumble -= dt; const loose = this.tumble > 0;
-    let ground = 0, mudS = 0, watS = 0, lean = 0, wade = 0, tug = 0, sink = 0, kindS = 0, muS = 0; const soil = world.soil;
+    let ground = 0, lavaS = 0, mudS = 0, watS = 0, lean = 0, wade = 0, tug = 0, sink = 0, kindS = 0, muS = 0; const soil = world.soil;
     const st = this.steer + this.tug, cd = Math.cos(st), sd = -Math.sin(st), k = (m * G) / 4 / s.sag, c = 2 * Math.sqrt((k * m) / 4);
     if (!this.wrecked || this.wrecked < 0.02) for (const wh of this.wheels) {
       const rx0 = x[0] * wh.x + u[0] * wh.y + f[0] * wh.z, ry0 = x[1] * wh.x + u[1] * wh.y + f[1] * wh.z, rz0 = x[2] * wh.x + u[2] * wh.y + f[2] * wh.z;
@@ -141,7 +145,7 @@ export class Car {
         const vl = px * dx + py * dy + pz * dz, vs = px * lx + py * ly + pz * lz;
         const md = world.mudAt(ex, ez); lean -= n3[0] * x[0] + n3[2] * x[2]; mudS += md; wh.mud = md; const wd = world.waterAt ? Math.max(0, world.waterAt(ex, ez) - wh.bed) : 0; wh.water = wd; watS += Math.min(1, wd * 4); wade += wd;
         // modder: vers en dik zuigt en glijdt, een vastgereden spoor rolt lichter. De wanden van een spoor duwen het wiel terug.
-        const soft = clamp(wh.bed / 0.26), kd = world.kindAt ? world.kindAt(ex, ez) : 0.45, sand = 1 - smooth(0.2, 0.4, kd); kindS += kd; let wall = 0, slipK = 0; sink += soft * md;
+        const soft = clamp(wh.bed / 0.26), kd = world.kindAt ? world.kindAt(ex, ez) : 0.45, sand = 1 - smooth(0.2, 0.4, kd); kindS += kd; if (world.lavaAt) lavaS += wh.lava = world.lavaAt(ex, ez); let wall = 0, slipK = 0; sink += soft * md;
         if (soil && md > 0.05) {
           wall = clamp((soil.at(mx - lx * 0.3, mz - lz * 0.3) - soil.at(mx + lx * 0.3, mz + lz * 0.3)) * 3.2, -0.55, 0.55) * smooth(1, 6, Math.abs(vl)) * md; if (wh.front) tug -= wall;
           if (wh.gx !== null && !wh.twin) { const gx = mx - wh.gx, gz = mz - wh.gz, ds = Math.hypot(gx, gz) + Math.abs(wh.whirl) * dt * 0.12; if (ds < 2.5) soil.press(mx, mz, dx, dz, s.tread ?? 0.18, this.load, ds); }
@@ -171,7 +175,7 @@ export class Car {
       wh.spin += wh.om * dt;
     }
     if (alive && ground > 1) { const g = DOWN(spd) * dt; v[0] -= u[0] * g; v[1] -= u[1] * g; v[2] -= u[2] * g; } // neerwaartse druk: op de grond blijven, los bij een schansrand
-    this.inMud = mudS / 4; this.inWater = watS / 4; this.wade = wade / 4; this.sink = sink / 4; if (ground) this.kind = kindS / ground;
+    this.inMud = mudS / 4; this.inLava = lavaS / 4; this.inWater = watS / 4; this.wade = wade / 4; this.sink = sink / 4; if (ground) this.kind = kindS / ground;
     this.tug += (clamp(tug * 0.07, -0.05, 0.05) * lerp(1, 0.5, this.load) - this.tug) * Math.min(1, dt * 9); this.ground = ground;
     if (s.bike) { if (ground) this.hold += (muS / ground - this.hold) * Math.min(1, dt * 8); this.ride(dt, (this.steer * vf * Math.abs(vf)) / ((s.hf + s.hr) * G)); }
     if (ground) this.lean += (lean / ground - this.lean) * Math.min(1, dt * 25); // dwarshelling van de grond onder de wielen, + = links hoger

@@ -126,7 +126,7 @@ export class Driver {
     // nadenken
     this.think -= dt; this.rest -= dt;
     if (this.think <= 0) {
-      this.think += THINK; let want = d.lijn + Math.sin(this.t * 0.35 + c.id * 2) - clamp(Q.k[t] * 260, -3.5, 3.5), chased = null, cd = 18;
+      this.think += THINK; let want = d.lijn * Math.max(1, (Q.w[t] - 6) / 8) /* op een breed stuk waaieren ze uit */ + Math.sin(this.t * 0.35 + c.id * 2) - clamp(Q.k[t] * 260, -3.5, 3.5), chased = null, cd = 18;
       for (const o of race.cars) { if (o === c || o.wrecked || o.route !== c.route) continue; const fw = (o.p[0] - c.p[0]) * c.f[0] + (o.p[2] - c.p[2]) * c.f[2]; if (fw < -3 && -fw < cd && o.speed > c.speed - 3) { cd = -fw; chased = o; } }
       this.pressure = clamp(this.pressure + (chased && cd < 13 ? 0.06 : -0.1));
       // verdedigen: op het rechte stuk voor de achtervolger gaan rijden
@@ -171,7 +171,7 @@ export class Driver {
     if (brakeFor > 0.15 && !this.err) { inp.gas *= 1 - brakeFor; if (brakeFor > 0.5) inp.brake = Math.max(inp.brake, brakeFor * 0.6); }
 
     // boosten: op rechte stukken, bij het rammen, en extra lang als er water aankomt om te koelen
-    const wet = race.world.fords.some((f) => { if (f.R !== c.route) return false; const a = (f.i - c.idx + f.R.n) % f.R.n; return a > 0 && a * f.R.step < 110; }), max = wet ? Math.max(d.lef, 0.93) : d.lef, straight = vt > 32 && Math.abs(inp.steer) < 0.4;
+    const wet = race.world.fords.some((f) => { if (f.R !== c.route) return false; const a = (f.i - c.idx + f.R.n) % f.R.n; return a > 0 && a * f.R.step < 110; }), near = c.near, max = (wet ? Math.max(d.lef, 0.93) : d.lef) - 0.2 * near /* bij lava eerder van de boost af */, straight = vt > 32 && Math.abs(inp.steer) < 0.4;
     if (this.err === 'heet') inp.boost = true;
     else if (this.boost > 0 || (chase && c.heat < max - 0.15)) { this.boost -= dt; inp.boost = c.heat < max && straight; }
     else { inp.boost = false; if (race.time > 3 && vt > 40 && c.heat < (wet ? 0.6 : 0.3) && this.r() < dt * (0.12 + 0.2 * d.lef * (wet ? 3 : 1) + 0.35 * Math.max(0, rb))) this.boost = 1.2 + this.r() * 2; }

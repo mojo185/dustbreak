@@ -8,14 +8,14 @@ import { BW } from './bounce.js';
 
 export const LAMPS = 8; // zoveel koplampen verlichten hooguit tegelijk de weg
 export const sunDir = new THREE.Vector3(...SUN);
-export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tTrack: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, tPhoto: { value: null }, tPhotoN: { value: null }, tBounce: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uSnow: { value: 0 }, uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) }, fogNear: { value: 0 }, fogFar: { value: 0 },
+export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tTrack: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, tPhoto: { value: null }, tPhotoN: { value: null }, tBounce: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uSnow: { value: 0 }, uLava: { value: 0 }, uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) }, fogNear: { value: 0 }, fogFar: { value: 0 },
   // spiegelbeeld: het vorige beeld met de afstand in alfa, de camera waarmee het gemaakt is, en (aan, stappen, groei per stap, lak). uFire: vuur dat licht geeft, plaats en sterkte, sterkste eerst (zie blast.js)
   tMir: { value: null }, uMirVP: { value: new THREE.Matrix4() }, uMirror: { value: new THREE.Vector4(0, 16, 1.6, 0) },
   // licht en weer, zie light.js: zon en hemel als verhouding tot de dag, nevel, nacht, regen, bliksem (richting en felheid) en koplampen (per lamp: plek en kracht, richting en bundel, dwarsrichting en halve afstand tussen de twee lampen)
   uSunC: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(1, 1, 1) }, uHaze: { value: new Float32Array(20) }, uNight: { value: 0 }, uRain: { value: 0 }, uBolt: { value: new THREE.Vector4(1, 0, 0, 0) }, uLampN: { value: 0 }, uLamp: { value: Array.from({ length: LAMPS * 3 }, () => new THREE.Vector4()) }, uFire: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, -999, 0, 0)) } }; // fogNear, fogFar: zandstorm, zie weather.js
 let lit = false; // branden de koplampen in deze race?
 // Sfeer van een baan: kleurtoon van de grond, kleur van de nevel en van het stof. De nevelkleur loopt via scene.fog, dan krijgt elk materiaal hem vanzelf.
-export function setLook(look, scene, light = 'dag') { sunDir.set(...sunOf(light)); U.uNight.value = LIGHTS[light].night; U.uRain.value = LIGHTS[light].rain; lit = LIGHTS[light].lamps > 0; shine(light); U.uTone.value.set(...look.tone); U.uLush.value = look.lush || 0; U.uSnow.value = look.snow || 0; U.uDust.value.set(...look.dust); U.fogColor.value.setRGB(...look.haze); scene.fog.color.copy(U.fogColor.value); }
+export function setLook(look, scene, light = 'dag') { sunDir.set(...sunOf(light)); U.uNight.value = LIGHTS[light].night; U.uRain.value = LIGHTS[light].rain; lit = LIGHTS[light].lamps > 0; shine(light); U.uTone.value.set(...look.tone); U.uLush.value = look.lush || 0; U.uSnow.value = look.snow || 0; U.uLava.value = look.lava || 0; U.uDust.value.set(...look.dust); U.fogColor.value.setRGB(...look.haze); scene.fog.color.copy(U.fogColor.value); }
 
 // Foto's als ondergrond (zie textures.js) en weerkaatst licht (zie bounce.js). Net als sneeuw zijn dit eigen versies van de shaders, dus wie ze uitzet betaalt er niets voor. Aanroepen voordat de materialen van een baan ontstaan.
 let photos = false, bounced = false;
@@ -241,7 +241,7 @@ const WETNESS = /* glsl */ `{
   extra += sk*fr*mix(0.40*wu,0.95,puddle); }`;
 // Goedkoop materiaal voor alles wat geen lak is: diffuus zonlicht x gebakken zon, plus omgevingslicht.
 export function patchFast(mat, { tone = false, pars = '', color = '', vpars = '', vert = '', vary = '', uniforms = {}, key = '', normal = true } = {}) {
-  const snow = U.uSnow.value > 0, rain = !snow && U.uRain.value > 0, no = noLamps(), real = realDefs(), rk = realKey(); // sneeuw is een eigen versie van de shader, zodat de andere banen er niets van merken
+  const snow = U.uSnow.value > 0, lava = U.uLava.value > 0, rain = !snow && U.uRain.value > 0, no = noLamps(), real = realDefs(), rk = realKey(); // sneeuw is een eigen versie van de shader, zodat de andere banen er niets van merken
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, uniforms); vpars += vary; pars = vary + pars; vary = '';
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${vpars}`)
@@ -252,13 +252,13 @@ export function patchFast(mat, { tone = false, pars = '', color = '', vpars = ''
           wq = instanceMatrix*wq; wn = mat3(instanceMatrix)*wn;
         #endif
         vWP = (modelMatrix*wq).xyz; vWN = mat3(modelMatrix)*wn;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${snow ? '#define SNOW' : ''}\n${rain ? '#define RAIN' : ''}\n${real}\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tCliff,tGround,tTrack,tMix,tSky,tSoil,tSoilIx; uniform vec3 uSun,uDust; uniform float uLush; uniform vec4 uTone; vec3 groundTone(vec3 c, float mud){ float l=dot(c,vec3(0.35,0.5,0.15)); return mix(c,uTone.rgb*(l/(l+0.2))*mix(vec3(1.0),vec3(0.40,0.36,0.33),mud),uTone.a); } varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${no}${FIRELIGHT}\n${MIRROR}\n${rain ? RINGS : ''}\nuniform float uNight,uRain;\n${pars}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${snow ? '#define SNOW' : ''}\n${rain ? '#define RAIN' : ''}\n${lava ? '#define LAVA' : ''}\n${real}\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tCliff,tGround,tTrack,tMix,tSky,tSoil,tSoilIx; uniform vec3 uSun,uDust; uniform float uLush; uniform vec4 uTone; vec3 groundTone(vec3 c, float mud){ float l=dot(c,vec3(0.35,0.5,0.15)); return mix(c,uTone.rgb*(l/(l+0.2))*mix(vec3(1.0),vec3(0.40,0.36,0.33),mud),uTone.a); } varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${no}${FIRELIGHT}\n${MIRROR}\n${rain ? RINGS : ''}\nuniform float uNight,uRain;\n${pars}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); vec3 extra = vec3(0.0); float puddle = 0.0;\n${color}\n${tone ? 'diffuseColor.rgb *= 1.0+(1.0-bake.r)*clamp(dot(newN-normalize(vWN),vec3(uSun.x,0.0,uSun.z))*0.9,-0.45,0.5); /* ook schaduw krijgt licht van een kant, zo blijft er structuur */ diffuseColor.rgb = groundTone(diffuseColor.rgb, smoothstep(0.25,0.7,bake.b));' : ''}\n${rain ? WETNESS : ''}`)
       .replace('#include <normal_fragment_maps>', normal ? 'normal = normalize((viewMatrix*vec4(newN,0.0)).xyz);' : 'newN = normalize((vec4(normal,0.0)*viewMatrix).xyz);')
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= bake.r;')
       .replace('#include <lights_fragment_maps>', '').replace('#include <aomap_fragment>', `${snow ? `reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*vec3(0.27,0.39,0.56) + ${bounced ? 'bounceAt(vWP.xz)*0.45' : 'vec3(0.07,0.12,0.19)*uAmb*(1.0-bake.r)'})*mix(1.0,bake.g,0.85); totalEmissiveRadiance += extra+fireLight(vWP,newN)*diffuseColor.rgb*0.75; //` : ''}reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*0.35 + ${bounced ? 'bounceAt(vWP.xz)+uLush*vec3(0.10,0.125,0.065)*uAmb*(1.0-bake.r)' : 'mix(vec3(0.26,0.145,0.075)*uDust, vec3(0.20,0.25,0.13), uLush)*uAmb*(1.0-bake.r)'})*bake.g; totalEmissiveRadiance += extra+fireLight(vWP,newN)*diffuseColor.rgb;`);
   };
-  mat.customProgramCacheKey = () => (snow ? 'fs' : rain ? 'fr' : 'f') + key + no + rk; return mat;
+  mat.customProgramCacheKey = () => (snow ? 'fs' : rain ? 'fr' : 'f') + (lava ? 'l' : '') + key + no + rk; return mat;
 }
 
 const STRATA = /* glsl */ `
@@ -483,6 +483,14 @@ export function terrainMaterial(far, lite = false) {
     #ifdef RAIN
     { vec4 d2 = ${far ? 'vec4(0.5)' : 'texture2D(tSand, vWP.xz*0.055+0.37)'}; puddle = smoothstep(0.86,0.97,normalize(vWN).y)*(1.0-rk)*smoothstep(0.505,0.565, m.g*0.34+m.b*0.28+(1.0-d2.b)*0.42)*(1.0-smoothstep(0.2,0.5,bake.b)); }
     #endif
+    #ifdef LAVA
+    { float lk = texture2D(tGround, bakeUv(vWP.xz)).g; if (lk > 0.95) { // gloeiende stroom: donkere korst die met de helling mee drijft, met witheet gesteente in de scheuren
+      vec2 fd = normalize(vWN).xz; float st = length(fd); fd = st > 0.015 ? fd/st : vec2(0.8,0.6); float sp = 3.0+min(st*45.0,11.0), p1 = fract(uTime*0.10), p2 = fract(uTime*0.10+0.5); vec2 q = vWP.xz;
+      float c1 = texture2D(tRock,(q-fd*sp*(p1-0.5))*0.085).b, c2 = texture2D(tRock,(q-fd*sp*(p2-0.5))*0.085+0.37).b, crust = mix(c1,c2,abs(p1*2.0-1.0)), slow = texture2D(tRock,q*0.021+uTime*0.0015).b, fine = texture2D(tRock,q*0.31).b;
+      float k = smoothstep(1.10,1.38, lk+(fine-0.5)*0.30), core = smoothstep(1.45,2.0,lk), T = clamp(smoothstep(0.66,0.30,crust+(fine-0.5)*0.22)*(0.45+0.65*core)+(slow-0.46)*1.5*core,0.0,1.0);
+      vec3 gl = mix(vec3(0.10,0.006,0.0), vec3(2.6,0.36,0.018), smoothstep(0.06,0.45,T)); gl = mix(gl, vec3(5.2,1.55,0.15), smoothstep(0.50,1.0,T)); gl *= 0.92+0.08*sin(uTime*1.7+slow*20.0);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05)*(0.4+fine), k); extra = mix(extra, gl, k); puddle *= 1.0-k; newN = normalize(mix(newN, vWN+vec3(crust-0.5,0.0,fine-0.5)*0.8, k)); } }
+    #endif
     if (fogNear > 0.01 && fogFar < 200.0) { // storm: slierten zand die laag over de grond jagen
       vec2 wv = vec2(dot(vWP.xz,vec2(-0.89,0.45)), dot(vWP.xz,vec2(0.45,0.89))); float q1 = texture2D(tRock, vec2(wv.x*0.012-uTime*0.21, wv.y*0.085+sin(wv.x*0.07)*0.03)).b, q2 = texture2D(tRock, vec2(wv.x*0.03-uTime*0.42, wv.y*0.19)).b;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.70,0.47,0.29), smoothstep(0.50,0.80,q1*0.65+q2*0.45)*0.62*fogNear*(1.0-fogFar/200.0)*smoothstep(0.55,0.85,vWN.y));
@@ -588,12 +596,12 @@ export function carMaterial(opts, { dirt, wet, rinse, wh, liv, pose, bones, key,
 // Ondiep water: spiegelt de geschilderde lucht, bruin en doorzichtig aan de rand, met schuim en rimpels.
 export function waterMaterial() {
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: U, vertexShader: 'varying vec3 w; void main(){ vec4 p=modelMatrix*vec4(position,1.0); w=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }',
-    fragmentShader: /* glsl */ `varying vec3 w; uniform sampler2D tBake,tGround,tSand,tRock,tSky; uniform vec3 uSun,uSunC,uAmb; uniform float uTime,uLush,uSnow; ${BAKE_UV} ${HAZE} ${MIRROR}
+    fragmentShader: /* glsl */ `varying vec3 w; uniform sampler2D tBake,tGround,tSand,tRock,tSky; uniform vec3 uSun,uSunC,uAmb; uniform float uTime,uLush,uSnow,uLava; ${BAKE_UV} ${HAZE} ${MIRROR}
 ${noLamps()}${FIRELIGHT}
     void main(){ vec2 b=bakeUv(w.xz); float dep=w.y-texture2D(tGround,b).r; if(dep<0.004) discard; vec4 bk=texture2D(tBake,b); vec3 v=w-cameraPosition; float ds=length(v); vec3 V=v/ds;
       vec4 n1=texture2D(tRock,w.xz*0.10+uTime*vec2(0.020,0.013)), n2=texture2D(tSand,w.xz*0.23-uTime*vec2(0.017,0.026)); vec2 rp=((n1.rg-0.5)*0.34+(n2.rg-0.5)*0.22)*mix(1.0,0.42,uMirror.x); vec3 N=normalize(vec3(rp.x,1.0,rp.y)); vec3 R=reflect(V,N); R.y=max(abs(R.y),0.03);
       float fr=mix(0.04,0.08,uMirror.x)+0.92*pow(1.0-max(dot(-V,N),0.0),mix(5.0,3.6,uMirror.x)); vec3 sk=textureLod(tSky,vec2(atan(R.z,R.x)/6.2831853+0.5,asin(R.y)/3.14159265+0.5),2.0).rgb;
-      vec3 body=mix(vec3(0.30,0.19,0.11),vec3(0.075,0.085,0.065),smoothstep(0.0,0.5,dep))*(0.35*uAmb+1.5*bk.r*uSunC); body=mix(body,mix(vec3(0.13,0.095,0.045),vec3(0.030,0.060,0.040),smoothstep(0.0,0.45,dep))*(0.35*uAmb+1.2*bk.r*uSunC),uLush); body=mix(body,mix(vec3(0.13,0.24,0.28),vec3(0.018,0.065,0.085),smoothstep(0.0,0.45,dep))*(0.4*uAmb+1.2*bk.r*uSunC),uSnow); sk*=1.0-0.62*uLush; // in het oerwoud spiegelt vooral het bladerdak
+      vec3 body=mix(vec3(0.30,0.19,0.11),vec3(0.075,0.085,0.065),smoothstep(0.0,0.5,dep))*(0.35*uAmb+1.5*bk.r*uSunC); body=mix(body,mix(vec3(0.13,0.095,0.045),vec3(0.030,0.060,0.040),smoothstep(0.0,0.45,dep))*(0.35*uAmb+1.2*bk.r*uSunC),uLush); body=mix(body,mix(vec3(0.13,0.24,0.28),vec3(0.018,0.065,0.085),smoothstep(0.0,0.45,dep))*(0.4*uAmb+1.2*bk.r*uSunC),uSnow); body=mix(body,mix(vec3(0.42,0.36,0.10),vec3(0.035,0.24,0.23),smoothstep(0.0,0.35,dep))*(0.4*uAmb+1.0*bk.r*uSunC),uLava); /* warme bron: turkoois met een gele zwavelrand */ sk*=1.0-0.62*uLush; // in het oerwoud spiegelt vooral het bladerdak
       float foam=smoothstep(0.10,0.0,dep)*smoothstep(0.45,0.62,n1.b*0.6+n2.b*0.4+0.10*sin(uTime*1.3+w.x)); 
       sk*=0.30+0.42*bk.g; if(ds<160.0){ vec4 mi=mirror(w,R); sk=mix(sk,mi.rgb,mi.a); }
       vec3 c=mix(body,sk,fr)+fireLight(w,N)*(body+0.05)+vec3(1.0,0.76,0.48)*uSunC*pow(max(dot(R,uSun),0.0),260.0)*9.0*bk.r; c=mix(c,vec3(0.85,0.74,0.62)*(0.3*uAmb+0.9*bk.r*uSunC),foam*0.55);

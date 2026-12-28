@@ -35,7 +35,7 @@ export class Race {
     c.wrong = c.v[0] * c.route.tx[i] + c.v[2] * c.route.tz[i] < -4;
   }
   respawn(c) {
-    const R = c.route; let i = R.at(c.idx - 2), best = 0;
+    const R = c.route; let i = R.at(c.idx - 2), best = 0; const lava = this.world.lavaAt; if (lava) for (let k = 0; k < 30 && [0, 6, 14].some((d) => lava(R.x[R.at(i + d)], R.z[R.at(i + d)]) > 0.1); k++) i = R.at(i + 1); // niet in de lava terugzetten, maar erachter
     // vrije plek kiezen
     for (const s of [0, 3, -3, 5, -5]) { const x = R.x[i] + R.tz[i] * s, z = R.z[i] - R.tx[i] * s; if (!this.cars.some((o) => o !== c && Math.hypot(o.p[0] - x, o.p[2] - z) < 5) && !this.world.life?.near(x, z, 3)) { best = s; break; } }
     c.place(R.x[i] + R.tz[i] * best, R.z[i] - R.tx[i] * best, R.tx[i], R.tz[i]);

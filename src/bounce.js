@@ -10,12 +10,13 @@ const DIRS = 12, GAIN = 1.3 * 2 / DIRS, // 1,3: het licht dat nog een keer verde
 
 // Geeft per vakje rgb: het licht dat er van andere vlakken binnenkomt, in dezelfde maat als het hemellicht in de shader.
 export function* bakeBounce(world, look) {
-  const { H, sun, mud } = world, { rock: ROCK, ground: GROUND, mud: MUD } = world.track.real, L = LIGHTS[world.light], S = sunOf(world.light), color = L.color ?? look.sun ?? [1, 0.70, 0.41], at = (i, j) => H[clamp(j, 0, N) * W + clamp(i, 0, N)];
+  const { H, sun, mud, kind, lavaAt } = world, { rock: ROCK, ground: GROUND, mud: MUD } = world.track.real, L = LIGHTS[world.light], S = sunOf(world.light), color = L.color ?? look.sun ?? [1, 0.70, 0.41], at = (i, j) => H[clamp(j, 0, N) * W + clamp(i, 0, N)];
   const nx = new Float32Array(W * W), ny = new Float32Array(W * W), nz = new Float32Array(W * W), glow = new Float32Array(W * W * 3), out = new Float32Array(BW * BW * 3);
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const o = j * W + i, a = at(i - 1, j) - at(i + 1, j), b = at(i, j - 1) - at(i, j + 1), l = 1 / Math.hypot(a, 2 * CELL, b); nx[o] = a * l; ny[o] = 2 * CELL * l; nz[o] = b * l;
     const direct = L.power / Math.PI * Math.max(0, nx[o] * S[0] + ny[o] * S[1] + nz[o] * S[2]) * sun[o], rock = 1 - smooth(0.62, 0.82, ny[o]), wet = smooth(0.25, 0.75, mud[o]);
     for (let c = 0; c < 3; c++) glow[o * 3 + c] = lerp(lerp(GROUND[c], ROCK[c], rock), MUD[c], wet) * (direct * color[c] + 0.32 * L.amb[c] * world.ao[o]);
+    if (lavaAt && kind[o] > 1) { const l = kind[o] - 1; glow[o * 3] += 2.6 * l; glow[o * 3 + 1] += 0.46 * l; glow[o * 3 + 2] += 0.03 * l; } // lava geeft zelf licht
   }
   yield 0.2;
   for (let j = 0; j < BW; j++) {
