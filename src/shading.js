@@ -296,7 +296,8 @@ void earth(vec3 p, vec3 n, float slopeBias, vec4 m, out vec3 col, out vec3 nn, o
   photoStart(p); float dist = distance(p,cameraPosition), sx = abs(n.x) > abs(n.z)+(m.b-0.5)*0.25 ? 1.0 : 0.0, h = mix(p.x,p.z,sx); vec4 big = texture2D(tCliff, vec2(h, p.y*1.25)*0.021);
   rk = 1.0-smoothstep(0.66,0.80, n.y + slopeBias + (big.b-0.5)*0.20 + (m.r-0.5)*0.22);
 #ifdef SNOW
-  float seeR = step(n.y+slopeBias*0.42,1.02), seeS = step(0.12,n.y+slopeBias*0.42);
+  // ruim geschat waar straks rots en sneeuw te zien zijn, zodat bijna overal maar een van de twee foto's nodig is
+  float ny = min(n.y, abs(normalize(cross(pX,pY)).y)+0.06), q = ny + slopeBias*0.42 + (big.b-0.5)*0.42 + (m.r-0.5)*0.26, seeR = step(q,0.715), seeS = step(0.425,q);
 #else
   float seeR = step(0.01,rk), seeS = step(rk,0.99);
 #endif
@@ -305,7 +306,10 @@ void earth(vec3 p, vec3 n, float slopeBias, vec4 m, out vec3 col, out vec3 nn, o
     vec2 uv = vec2(h,p.y), a = vec2(mix(pX.x,pX.z,sx),pX.y), b = vec2(mix(pY.x,pY.z,sx),pY.y); vec3 c = textureGrad(tPhoto, uv*0.075, a*0.075, b*0.075).rgb*2.0;
     if (dist < 220.0) { rn = textureGrad(tPhotoN, vec3(uv*0.075,0.0), a*0.075, b*0.075).rgb; rn.xy = (rn.xy-0.5)*2.4; }
     ${far ? '' : 'if (dist < 60.0) { vec4 f = textureGrad(tPhotoN, vec3(uv*0.31,1.0), a*0.31, b*0.31); float fk = 1.0-smoothstep(25.0,60.0,dist); c *= mix(vec3(1.0),photoTone(f.a),fk*0.8); rn.xy += (f.xy-0.5)*1.8*fk; }'}
-    tR = c; rc = strata(p.y + (m.r-0.5)*7.0 + (big.b-0.5)*3.5); float l = dot(rc,vec3(0.3,0.55,0.15)); rc = mix(rc, vec3(0.50,0.235,0.125)*(0.55+1.6*l), 0.45)*c*(0.62+0.60*rn.z)*(0.46+1.10*big.b); rc *= mix(vec3(1.0), vec3(0.42,0.34,0.33), m.a*0.45);
+    tR = c;
+#ifndef SNOW
+    rc = strata(p.y + (m.r-0.5)*7.0 + (big.b-0.5)*3.5); float l = dot(rc,vec3(0.3,0.55,0.15)); rc = mix(rc, vec3(0.50,0.235,0.125)*(0.55+1.6*l), 0.45)*c*(0.62+0.60*rn.z)*(0.46+1.10*big.b); rc *= mix(vec3(1.0), vec3(0.42,0.34,0.33), m.a*0.45);
+#endif
   }
   if (seeS > 0.5 && hid < 0.5) { vec3 c = photoTop(2.0, p.xz, 0.27, dist, sn); tS = c; s1 = vec4(sn.xy+0.5, 0.25+0.5*sn.z, 0.1); sc = mix(vec3(0.47,0.265,0.155), vec3(0.62,0.400,0.255), smoothstep(0.3,0.7,m.g))*(0.70+0.40*sn.z)*mix(vec3(1.0),c,1.25); }
 #ifndef SNOW
@@ -324,7 +328,10 @@ void earth(vec3 p, vec3 n, float slopeBias, vec4 m, out vec3 col, out vec3 nn, o
 #endif
 #ifdef SNOW
   // besneeuwde bergen: donker graniet, met sneeuw op alles wat niet te steil is
-  float ny = min(n.y, abs(normalize(cross(dFdx(p),dFdy(p))).y)+0.06); // ook de echte vlakken moeten schuin genoeg zijn, anders blijft sneeuw aan een steile wand hangen
+#ifndef PHOTO
+  float ny = min(n.y, abs(normalize(cross(dFdx(p),dFdy(p))).y)+0.06);
+#endif
+  // ook de echte vlakken moeten schuin genoeg zijn, anders blijft sneeuw aan een steile wand hangen
   rk = 1.0-smoothstep(0.50,0.64, ny + slopeBias*0.42 + (r.b-0.5)*0.30 + (big.b-0.5)*0.42 + (m.r-0.5)*0.26);
   vec3 gr = mix(vec3(0.075,0.080,0.092), vec3(0.265,0.260,0.265), smoothstep(0.30,0.75,m.a*0.4+big.b*0.6))*(0.35+1.25*r.b)*(0.45+1.05*big.b)*tR;
   col = mix(vec3(0.80,0.855,0.93)*(0.86+0.22*s1.b)*(0.92+0.16*m.g)*mix(vec3(1.0),tS,0.5), gr, rk);
@@ -396,6 +403,10 @@ export function terrainMaterial(far, lite = false) {
     tone: true, key: 'terrain' + far + lite, pars: earth(far) + MUD(false), color: /* glsl */ `
     float rk; vec4 m = texture2D(tMix, bakeUv(vWP.xz)); vec4 s1;
     float edge = bake.a*40.0-16.0; vec4 gd; hid = step(edge,-8.5);
+    #ifdef SNOW
+    hid = 0.0; // de sneeuwweg gebruikt juist de foto van de grond
+    #endif
+   
     earth(vWP, normalize(vWN), 0.0, m, diffuseColor.rgb, newN, rk, s1);
     #ifdef SNOW
     gd = texture2D(tGround, bakeUv(vWP.xz)); if (edge < 7.0 || gd.g > 0.7) { // het ijs van het meer loopt door naast de baan
@@ -421,7 +432,7 @@ export function terrainMaterial(far, lite = false) {
       ${far ? `vec3 gritC = vec3(0.33,0.225,0.165), rockC = vec3(0.40,0.205,0.125);` : `
       vec4 gt = ${lite ? 's1' : 'texture2D(tSand, vWP.xz*0.43+0.19)'}, rt = texture2D(tRock, vWP.xz*0.085); // lite: grind gebruikt de zandtextuur die er al is
       stone = max(stone, gt.a*grit*(1.0-pack*0.6));
-      #ifdef PHOTO
+      #if defined(PHOTO) && !defined(SNOW)
       { vec3 n1; float ds = length(vWP-cameraPosition), g1 = grit*(1.0-pack*0.5); if (road > 0.01 && bake.b+(dt.b-0.5)*0.5 < 0.74) { // onder volle modder is de weg niet te zien
         vec3 dc = photoTop(3.0, vWP.xz, 0.30, ds, n1); dirt = mix(vec3(0.33,0.185,0.112), vec3(0.50,0.315,0.200), smoothstep(0.25,0.75,dt.b))*dc*(0.62+0.42*n1.z)*big; stone = 0.0; if (hid > 0.5) { s1 = vec4(n1.xy+0.5, 0.25+0.5*n1.z, 0.1); sandC = mix(vec3(0.55,0.350,0.205), vec3(0.74,0.520,0.330), smoothstep(0.25,0.75,dt.b))*(0.70+0.40*n1.z)*mix(vec3(1.0),dc,0.6)*big; } vec2 pn = n1.xy*(1.0-0.45*pack);
         if (g1 > 0.02) { vec3 n2, c2 = photoTop(4.0, vWP.xz, 0.34, ds, n2); gt = vec4(n2.xy*0.7+0.5, 0.3+0.4*n2.z, 0.0); s1.b = gt.b; matC = mix(vec3(1.0),c2,0.7); }
@@ -429,7 +440,7 @@ export function terrainMaterial(far, lite = false) {
       #endif
       vec3 gritC = matC*mix(vec3(0.255,0.160,0.108), vec3(0.385,0.262,0.186), smoothstep(0.3,0.7,dt.b))*(0.38+1.05*mix(s1.b,gt.b,0.6))*big;
       vec3 rockC = mix(vec3(0.27,0.120,0.068), vec3(0.56,0.315,0.195), rt.b)*(0.45+0.95*rt.b);
-      #ifdef PHOTO
+      #if defined(PHOTO) && !defined(SNOW)
       if (rock*road > 0.01) { vec3 n3; rockC = mix(vec3(0.40,0.20,0.12), rockC, 0.5)*photoTop(1.0, vWP.xz, 0.21, length(vWP-cameraPosition), n3); rt.rg = mix(rt.rg, n3.xy+0.5, 0.6); }
       matC = vec3(1.0);
       #endif
@@ -461,7 +472,7 @@ export function terrainMaterial(far, lite = false) {
       #endif
       float mud = mudEdge(bake.b, dt, m, s1.b)*(1.0-rk*0.8);
       if (mud > 0.01) {
-        #ifdef PHOTO
+        #if defined(PHOTO) && !defined(SNOW)
         { vec3 mn; matC = photoTop(5.0, vWP.xz, 0.42, length(vWP-cameraPosition), mn); matC = mix(vec3(1.0),matC,0.6); s1 = vec4(mn.xy*0.9+0.5, 0.3+0.4*mn.z, 0.0); }
         #endif
         vec4 so = vec4((${THICK.toFixed(2)}*smoothstep(0.2,0.85,bake.b)-(${LO.toFixed(3)}))/${SPAN.toFixed(3)},0.0,0.5,0.5);

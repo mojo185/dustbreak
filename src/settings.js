@@ -16,7 +16,7 @@ export const OPTIONS = [
   { key: 'shadow', name: 'Schaduwen', hint: 'Van wagens en decor in de buurt', pick: [['Uit', { shadow: 0, box: 22 }], ['Grof', { shadow: 512, box: 22 }], ['Gewoon', { shadow: 1024, box: 28 }], ['Scherp', { shadow: 2048, box: 28 }], ['Ver', { shadow: 2048, box: 42 }]] },
   { key: 'ao', name: 'Diepteschaduw', hint: 'Donkere hoeken en randen onder wagens', pick: [['Uit', { ao: false }], ['Aan', { ao: true }]] },
   { key: 'light', name: 'Zonlicht in het stof', pick: [['Uit', { light: false }], ['Aan', { light: true }]] },
-  { key: 'bounce', name: 'Weerkaatst licht', hint: 'Rode wanden kleuren de schaduw. Wisselt in het hoofdmenu', pick: [['Uit', { bounce: false }], ['Aan', { bounce: true }]] },
+  { key: 'bounce', name: 'Weerkaatst licht', hint: 'Rotsen en grond kleuren de schaduw. Wisselt in het hoofdmenu', pick: [['Uit', { bounce: false }], ['Aan', { bounce: true }]] },
   { key: 'mirror', name: 'Spiegelingen', hint: 'Rotsen, wagens en vuur in water, natte modder en ijs', pick: [['Uit', { mirror: 0 }], ['Water en ijs', { mirror: 1 }], ['Ook in de lak', { mirror: 2 }]] },
   { key: 'glow', name: 'Gloed en zonnestralen', pick: [['Uit', { glow: false }], ['Aan', { glow: true }]] },
   { key: 'blur', name: 'Bewegingsonscherpte', pick: [['Uit', { blur: 0 }], ['Eenvoudig', { blur: 1 }], ['Per wagen', { blur: 2 }]] },
@@ -27,7 +27,7 @@ export const OPTIONS = [
   { key: 'dust', name: 'Stof, rook en modder', pick: [['Minimaal', { rate: 0.2, parts: 400 }], ['Weinig', { rate: 0.5, parts: 650 }], ['Gewoon', { rate: 0.75, parts: 1200 }], ['Veel', { rate: 1, parts: 2200 }]] },
   { key: 'blast', name: 'Explosies', hint: 'Zwaar: vuur verlicht de omgeving, met vonkenregens en lange rookpluimen', pick: [['Gewoon', { blast: false }], ['Zwaar', { blast: true }]] },
   { key: 'lod', name: 'Terrein', pick: [['Grof', { lod: 0.5, fine: false }], ['Gewoon', { lod: 0.8, fine: false }], ['Fijn', { lod: 1.2, fine: true }], ['Heel fijn', { lod: 1.5, fine: true }]] },
-  { key: 'photo', name: 'Fototexturen', hint: 'Echte foto\'s van rots, zand en modder. Wisselt in het hoofdmenu', pick: [['Uit', { photo: false }], ['Aan', { photo: true }]] },
+  { key: 'photo', name: 'Fototexturen', hint: 'Echte foto\'s van rots, grond en modder. Wisselt in het hoofdmenu', pick: [['Uit', { photo: false }], ['Aan', { photo: true }]] },
   { key: 'view', name: 'Zicht op stenen en planten', pick: [['Dichtbij', { view: 0.6 }], ['Gewoon', { view: 0.8 }], ['Ver', { view: 1.4 }]] },
   { key: 'folk', name: 'Publiek', pick: [['Uit', { folk: false }], ['Aan', { folk: true }]] },
 ];
