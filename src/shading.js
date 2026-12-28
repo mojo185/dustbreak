@@ -5,17 +5,18 @@ import { SUN, W, CELL, HALF } from './world.js';
 import { rng, clamp, smooth } from './noise.js';
 import { TILE, S, CELLS, LO, SPAN, THICK, SOIL_SLOPE } from './soil.js';
 import { BW } from './bounce.js';
+import { SURF, RUN, UP } from './coast.js';
 
 export const LAMPS = 8; // zoveel koplampen verlichten hooguit tegelijk de weg
 export const sunDir = new THREE.Vector3(...SUN);
-export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tTrack: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, tPhoto: { value: null }, tPhotoN: { value: null }, tBounce: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uSnow: { value: 0 }, uLava: { value: 0 }, uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) }, fogNear: { value: 0 }, fogFar: { value: 0 },
+export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tTrack: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, tPhoto: { value: null }, tPhotoN: { value: null }, tBounce: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uSnow: { value: 0 }, uLava: { value: 0 }, uSea: { value: new THREE.Vector4(0, 1, 0, 0) }, /* klok van de golven, details aan, -, is er een kust */ uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) }, fogNear: { value: 0 }, fogFar: { value: 0 },
   // spiegelbeeld: het vorige beeld met de afstand in alfa, de camera waarmee het gemaakt is, en (aan, stappen, groei per stap, lak). uFire: vuur dat licht geeft, plaats en sterkte, sterkste eerst (zie blast.js)
   tMir: { value: null }, uMirVP: { value: new THREE.Matrix4() }, uMirror: { value: new THREE.Vector4(0, 16, 1.6, 0) },
   // licht en weer, zie light.js: zon en hemel als verhouding tot de dag, nevel, nacht, regen, bliksem (richting en felheid) en koplampen (per lamp: plek en kracht, richting en bundel, dwarsrichting en halve afstand tussen de twee lampen)
   uSunC: { value: new THREE.Vector3(1, 1, 1) }, uAmb: { value: new THREE.Vector3(1, 1, 1) }, uHaze: { value: new Float32Array(20) }, uNight: { value: 0 }, uRain: { value: 0 }, uBolt: { value: new THREE.Vector4(1, 0, 0, 0) }, uLampN: { value: 0 }, uLamp: { value: Array.from({ length: LAMPS * 3 }, () => new THREE.Vector4()) }, uFire: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, -999, 0, 0)) } }; // fogNear, fogFar: zandstorm, zie weather.js
 let lit = false; // branden de koplampen in deze race?
 // Sfeer van een baan: kleurtoon van de grond, kleur van de nevel en van het stof. De nevelkleur loopt via scene.fog, dan krijgt elk materiaal hem vanzelf.
-export function setLook(look, scene, light = 'dag') { sunDir.set(...sunOf(light)); U.uNight.value = LIGHTS[light].night; U.uRain.value = LIGHTS[light].rain; lit = LIGHTS[light].lamps > 0; shine(light); U.uTone.value.set(...look.tone); U.uLush.value = look.lush || 0; U.uSnow.value = look.snow || 0; U.uLava.value = look.lava || 0; U.uDust.value.set(...look.dust); U.fogColor.value.setRGB(...look.haze); scene.fog.color.copy(U.fogColor.value); }
+export function setLook(look, scene, light = 'dag') { sunDir.set(...sunOf(light)); U.uNight.value = LIGHTS[light].night; U.uRain.value = LIGHTS[light].rain; lit = LIGHTS[light].lamps > 0; shine(light); U.uTone.value.set(...look.tone); U.uLush.value = look.lush || 0; U.uSnow.value = look.snow || 0; U.uLava.value = look.lava || 0; U.uSea.value.w = look.sea || 0; U.uDust.value.set(...look.dust); U.fogColor.value.setRGB(...look.haze); scene.fog.color.copy(U.fogColor.value); }
 
 // Foto's als ondergrond (zie textures.js) en weerkaatst licht (zie bounce.js). Net als sneeuw zijn dit eigen versies van de shaders, dus wie ze uitzet betaalt er niets voor. Aanroepen voordat de materialen van een baan ontstaan.
 let photos = false, bounced = false;
@@ -65,7 +66,7 @@ vec4 mirror(vec3 p, vec3 R){
   return vec4(min((textureLod(tMir,uv+h,0.0).rgb+textureLod(tMir,uv-h,0.0).rgb+textureLod(tMir,uv+vec2(h.x,-h.y),0.0).rgb+textureLod(tMir,uv+vec2(-h.x,h.y),0.0).rgb)*0.25,vec3(9.0)), e.x*e.y);
 }`;
 // Licht van explosies en brandende wrakken. Overdag gaan de koplampen er bij het vertalen al uit (NOLAMPS), zodat ze dan niets kosten.
-const noLamps = () => (lit ? '' : '#define NOLAMPS\n');
+export const noLamps = () => (lit ? '' : '#define NOLAMPS\n');
 export const FIRELIGHT = /* glsl */ `
 uniform vec4 uFire[4]; uniform int uLampN; uniform vec4 uLamp[${LAMPS * 3}];
 // Koplampen: twee bundels per wagen, breed en laag. Een ronde bundel (uLamp[1].w > 0) is het zoeklicht van de helikopter.
@@ -168,10 +169,10 @@ function soften(A) {
   return A;
 }
 export function bakeTextures(world) {
-  const soft = LIGHTS[world.light].soft, wet = soften(world.mud);
+  const soft = LIGHTS[world.light].soft, wet = soften(world.mud), seen = world.seen || world; // seen: onder een brug zie je de geul, de auto's voelen het dek
   const d = new Uint8Array(W * W * 4), hgt = new Uint16Array(W * W * 4), half = THREE.DataUtils.toHalfFloat; // hoogte, soort ondergrond, plek dwars op de baan, afstand tot de rand
   for (let o = 0; o < W * W; o++) {
-    d[o * 4] = (world.sun[o] + (1 - world.sun[o]) * soft) * 255; d[o * 4 + 1] = world.ao[o] * 255; d[o * 4 + 2] = wet[o] * 255; d[o * 4 + 3] = clamp((world.edge[o] + 16) / 40) * 255; hgt[o * 4] = half(world.H[o]); hgt[o * 4 + 1] = half(world.kind[o]); hgt[o * 4 + 2] = half(clamp(world.side[o], -60, 60)); hgt[o * 4 + 3] = half(Math.min(60, world.edge[o]));
+    d[o * 4] = (world.sun[o] + (1 - world.sun[o]) * soft) * 255; d[o * 4 + 1] = world.ao[o] * 255; d[o * 4 + 2] = wet[o] * 255; d[o * 4 + 3] = clamp((world.edge[o] + 16) / 40) * 255; hgt[o * 4] = half(seen.H[o]); hgt[o * 4 + 1] = half(seen.kind[o]); hgt[o * 4 + 2] = half(clamp(world.side[o], -60, 60)); hgt[o * 4 + 3] = half(Math.min(60, world.edge[o]));
   }
   U.tBake.value?.dispose(); U.tGround.value?.dispose();
   const mk = (a, f, ty) => { const t = new THREE.DataTexture(a, W, W, f, ty); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
@@ -241,7 +242,7 @@ const WETNESS = /* glsl */ `{
   extra += sk*fr*mix(0.40*wu,0.95,puddle); }`;
 // Goedkoop materiaal voor alles wat geen lak is: diffuus zonlicht x gebakken zon, plus omgevingslicht.
 export function patchFast(mat, { tone = false, pars = '', color = '', vpars = '', vert = '', vary = '', uniforms = {}, key = '', normal = true } = {}) {
-  const snow = U.uSnow.value > 0, lava = U.uLava.value > 0, rain = !snow && U.uRain.value > 0, no = noLamps(), real = realDefs(), rk = realKey(); // sneeuw is een eigen versie van de shader, zodat de andere banen er niets van merken
+  const snow = U.uSnow.value > 0, lava = U.uLava.value > 0, sea = U.uSea.value.w > 0, rain = !snow && U.uRain.value > 0, no = noLamps(), real = realDefs(), rk = realKey(); // sneeuw is een eigen versie van de shader, zodat de andere banen er niets van merken
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, uniforms); vpars += vary; pars = vary + pars; vary = '';
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${vpars}`)
@@ -252,7 +253,7 @@ export function patchFast(mat, { tone = false, pars = '', color = '', vpars = ''
           wq = instanceMatrix*wq; wn = mat3(instanceMatrix)*wn;
         #endif
         vWP = (modelMatrix*wq).xyz; vWN = mat3(modelMatrix)*wn;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${snow ? '#define SNOW' : ''}\n${rain ? '#define RAIN' : ''}\n${lava ? '#define LAVA' : ''}\n${real}\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tCliff,tGround,tTrack,tMix,tSky,tSoil,tSoilIx; uniform vec3 uSun,uDust; uniform float uLush; uniform vec4 uTone; vec3 groundTone(vec3 c, float mud){ float l=dot(c,vec3(0.35,0.5,0.15)); return mix(c,uTone.rgb*(l/(l+0.2))*mix(vec3(1.0),vec3(0.40,0.36,0.33),mud),uTone.a); } varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${no}${FIRELIGHT}\n${MIRROR}\n${rain ? RINGS : ''}\nuniform float uNight,uRain;\n${pars}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${snow ? '#define SNOW' : ''}\n${rain ? '#define RAIN' : ''}\n${lava ? '#define LAVA' : ''}\n${sea ? `#define COAST\n#define RUNT ${RUN.toFixed(3)}\n#define UPT ${UP.toFixed(3)}\n${SURF}` : ''}\n${real}\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tCliff,tGround,tTrack,tMix,tSky,tSoil,tSoilIx; uniform vec3 uSun,uDust; uniform float uLush; uniform vec4 uTone; vec3 groundTone(vec3 c, float mud){ float l=dot(c,vec3(0.35,0.5,0.15)); return mix(c,uTone.rgb*(l/(l+0.2))*mix(vec3(1.0),vec3(0.40,0.36,0.33),mud),uTone.a); } varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${no}${FIRELIGHT}\n${MIRROR}\n${rain ? RINGS : ''}\nuniform float uNight,uRain;\n${pars}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); vec3 extra = vec3(0.0); float puddle = 0.0;\n${color}\n${tone ? 'diffuseColor.rgb *= 1.0+(1.0-bake.r)*clamp(dot(newN-normalize(vWN),vec3(uSun.x,0.0,uSun.z))*0.9,-0.45,0.5); /* ook schaduw krijgt licht van een kant, zo blijft er structuur */ diffuseColor.rgb = groundTone(diffuseColor.rgb, smoothstep(0.25,0.7,bake.b));' : ''}\n${rain ? WETNESS : ''}`)
       .replace('#include <normal_fragment_maps>', normal ? 'normal = normalize((viewMatrix*vec4(newN,0.0)).xyz);' : 'newN = normalize((vec4(normal,0.0)*viewMatrix).xyz);')
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= bake.r;')
@@ -466,6 +467,22 @@ export function terrainMaterial(far, lite = false) {
       dirt *= mix(vec3(1.0), vec3(0.66,0.62,0.60)*(1.0-0.22*tr.a), pack*(1.0-rock*0.6)); dirt *= 1.0+0.22*berm; dirt = mix(dirt, dirt*mix(vec3(0.62,0.60,0.62), vec3(1.50,1.44,1.38), fract(stone*7.3+0.2)), smoothstep(0.15,0.5,stone)*0.75);
       dirt = mix(dirt, dirt*vec3(0.44,0.44,0.44), uLush); // natte, donkere bosgrond
       diffuseColor.rgb = mix(diffuseColor.rgb, dirt, road*0.94);
+      #endif
+      #ifdef COAST
+      { // strand: ribbels in het droge zand, donker en glad waar de golven komen, en een spiegelend laagje water vlak na een golf
+        float sd = shoreZ(vWP.x)-vWP.z, on = 1.0-smoothstep(50.0,76.0,sd+(m.g-0.5)*16.0);
+        if (on > 0.01) { float y = vWP.y+(dt.b-0.5)*0.12+(m.b-0.5)*0.10, f = waveAt(vWP.x), n = floor(f), p = f-n, hi = p < UPT ? runUp(f) : waveSize(n)*RUNT, was = waveSize(n-1.0)*RUNT;
+          float damp = 1.0-smoothstep(0.66,1.02,y), film = max((1.0-smoothstep(hi-0.07,hi,y))*(p < UPT ? 1.0 : 1.0-0.80*(p-UPT)/(1.0-UPT)), (1.0-smoothstep(was-0.08,was,y))*0.22*(1.0-0.6*p)), pk = pack*(1.0-film);
+          vec3 sC = vec3(0.60,0.49,0.35)*(0.62+0.52*s1.b)*big*(1.0-0.24*pk)*(1.0+0.10*berm); sC *= mix(vec3(1.0), vec3(0.19,0.20,0.22), damp);
+          float shell = smoothstep(0.80,0.90,texture2D(tSand, vWP.xz*0.71).a)*smoothstep(0.25,0.0,abs(y-0.80))*(1.0-pk); sC = mix(sC, vec3(0.72,0.66,0.58), shell*0.55); // vloedlijn met schelpen
+          diffuseColor.rgb = mix(diffuseColor.rgb, sC, on);
+          float rip = sin(vWP.z*3.1+sin(vWP.x*0.21+dt.r*5.0)*1.6+dt.b*7.0)*(1.0-damp*0.8)*(1.0-0.7*pk)*(1.0-smoothstep(18.0,55.0,distance(vWP,cameraPosition))); newN = normalize(newN+vec3(0.02,0.0,0.15)*rip*on);
+          float gl = on*max(film, damp*0.16)*(1.0-0.35*pk);
+          if (gl > 0.02) { vec3 V = normalize(vWP-cameraPosition), wN = normalize(normalize(vWN)+vec3(s1.r-0.5,0.0,s1.g-0.5)*0.10), R = reflect(V,wN); R.y = max(R.y,0.02); float fr = 0.03+0.97*pow(1.0-max(dot(-V,wN),0.0),4.0);
+            vec3 sk = textureLod(tSky, vec2(atan(R.z,R.x)/6.2831853+0.5, asin(R.y)/3.14159265+0.5), mix(4.0,1.0,film)).rgb*0.8*bake.g; if (film > 0.2 && uSea.y > 0.5) { vec4 mi = mirror(vWP, R); sk = mix(sk, mi.rgb, mi.a); }
+            extra += (sk*fr + vec3(1.0,0.80,0.55)*uSunC*pow(max(dot(R,uSun),0.0),mix(40.0,240.0,film))*mix(0.5,5.0,film)*bake.r)*gl; newN = normalize(mix(newN, wN, gl)); }
+          float left = exp(-pow((y-hi+0.035)/0.020,2.0))*step(UPT,p)*(1.0-p)*smoothstep(0.40,0.62,s1.b*0.4+dt.b*0.7); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95), left*on*0.8); // schuimrandje dat de golf achterlaat
+        } }
       #endif
       #ifndef SNOW
       { float damp = smoothstep(0.02,0.50, bake.b+(dt.b-0.5)*0.35+(m.b-0.5)*0.25)*step(0.004,bake.b)*(1.0-rk*0.8); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.50,0.44,0.41), damp); } // de grond is al vochtig voordat de modder begint

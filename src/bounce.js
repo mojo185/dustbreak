@@ -10,7 +10,7 @@ const DIRS = 12, GAIN = 1.3 * 2 / DIRS, // 1,3: het licht dat nog een keer verde
 
 // Geeft per vakje rgb: het licht dat er van andere vlakken binnenkomt, in dezelfde maat als het hemellicht in de shader.
 export function* bakeBounce(world, look) {
-  const { H, sun, mud, kind, lavaAt } = world, { rock: ROCK, ground: GROUND, mud: MUD } = world.track.real, L = LIGHTS[world.light], S = sunOf(world.light), color = L.color ?? look.sun ?? [1, 0.70, 0.41], at = (i, j) => H[clamp(j, 0, N) * W + clamp(i, 0, N)];
+  const { sun, mud, lavaAt } = world, { H, kind } = world.seen || world, { rock: ROCK, ground: GROUND, mud: MUD } = world.track.real, L = LIGHTS[world.light], S = sunOf(world.light), color = L.color ?? look.sun ?? [1, 0.70, 0.41], at = (i, j) => H[clamp(j, 0, N) * W + clamp(i, 0, N)];
   const nx = new Float32Array(W * W), ny = new Float32Array(W * W), nz = new Float32Array(W * W), glow = new Float32Array(W * W * 3), out = new Float32Array(BW * BW * 3);
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const o = j * W + i, a = at(i - 1, j) - at(i + 1, j), b = at(i, j - 1) - at(i, j + 1), l = 1 / Math.hypot(a, 2 * CELL, b); nx[o] = a * l; ny[o] = 2 * CELL * l; nz[o] = b * l;

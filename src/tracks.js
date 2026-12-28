@@ -80,6 +80,31 @@ export const TRACKS = {
     look: { tone: [1, 1, 1, 0], haze: [0.66, 1.06, 1.12], dust: [0.72, 0.80, 0.82], expo: 0.92, lush: 1 },
     real: { photos: ['mosrots', 'rots', 'bladeren', 'bosgrond', 'grind', 'modder'], rock: [0.17, 0.18, 0.10], ground: [0.12, 0.14, 0.05], mud: [0.12, 0.070, 0.040] },
   },
+  strand: {
+    name: 'Schuimkust', desc: 'Breed strand waar de golven over de baan spoelen, daarna duinen, slik en kliffen. Rijden door de branding koelt je boost.', best: 'best.strand', laps: 2,
+    // sea: de zee ligt aan de kant van de grote z, zie coast.js. De punten op het strand liggen zo'n 23 m van de waterlijn; hun hoogte volgt het strand
+    sea: true,
+    main: [
+      [-230, 315, 1, 15, 0], [-120, 316, 1, 19, 0], [0, 334, 1, 24, 0], [110, 333, 1, 24, 0], [215, 335, 1, 22, 0], [303, 328, 1, 16, 0], [378, 278, 4, 12, 0.1], [405, 180, 9, 11, 0.4],
+      [345, 85, 13, 10, 0.6], [240, 90, 10, 10, 0.4], [150, 165, 7, 11, 0.3], [40, 160, 8, 10, 0.5], [10, 50, 13, 10, 0.7], [100, -40, 10, 10, 0.6], [230, -55, 6, 11, 0.4], [345, -125, 5, 11, 0.5],
+      [352, -255, 8, 10, 0.8], [240, -335, 14, 10, 0.9], [100, -300, 20, 10, 0.7], [0, -200, 24, 10, 0.5], [-110, -155, 22, 10, 0.6], [-160, -265, 18, 10, 0.8], [-270, -340, 12, 11, 0.7], [-385, -270, 8, 10, 0.8],
+      [-380, -140, 6, 10, 0.7], [-270, -60, 5, 10, 0.5], [-160, 10, 8, 10, 0.6], [-175, 120, 12, 10, 0.7], [-290, 150, 10, 10, 0.5], [-400, 205, 5, 11, 0.3], [-375, 285, 2, 13, 0.1], [-310, 316, 1, 15, 0],
+    ],
+    branch: [[-376, -62, 12, 7, 0.5], [-318, -8, 21, 7, 0.4], [-293, 52, 26, 7, 0.4], [-346, 82, 27, 7, 0.4], [-398, 60, 26, 7, 0.4], [-425, 82, 22, 7, 0.4], [-414, 130, 16, 7, 0.4], [-396, 162, 11, 7, 0.5]],
+    fork: 24, merge: 29,
+    // half: 1 = alleen de helft aan de landkant, zodat je kunt kiezen tussen de schans en het water
+    jumps: [
+      [0, [52, 334], 2.6, 30, 9, 0, 1], [0, [404, 215], 2.6, 26, 7], [0, [290, 84], 2.8, 26, 7, 1], [0, [14, 100], 2.6, 24, 7], [0, [170, -52], 2.4], [0, [172, -318], 3.2, 28, 8, -1],
+      [0, [52, -250], 2.6, 26, 7], [0, [-136, -205], 2.4], [0, [-325, -100], 2.8, 26, 7, 1], [0, [-164, 70], 2.6, 26, 7], [1, [-328, 82], 2.0, 20, 6],
+    ],
+    mud: [[[196, 128], [92, 168]], [[300, -88], [356, -190]], [[-330, -320], [-388, -205]], [[-196, 132], [-272, 147]]], // langs de laatste modder loopt de hoge route
+    paths: [{ mud: 0, side: 1, off: 22, ease: 66 }, { mud: 1, side: -1, off: 22, ease: 66 }, { mud: 2, side: -1, off: 22, ease: 66 }],
+    fords: [[[-60, -170], 14], [[-215, -27], 15]],
+    arch: [298, -304], pier: [165, 334], tower: [432, 262], wreck: [-62, 356], // natuurlijke boog, pier over het strand, vuurtoren en een gestrand schip
+    land: { mesa: 0.02, tall: 0.5, dune: 1.35, step: 8, rocks: 420, bush: 0.7, kinds: 0.5, dust: 0.8 },
+    look: { tone: [1.0, 0.90, 0.72, 0.9], haze: [0.72, 1.12, 1.62], dust: [1.2, 1.62, 2.1], expo: 0.74, sea: 1 },
+    real: { photos: ['zoutwand', 'rots', 'strand', 'strand', 'grind', 'modder'], rock: [0.42, 0.37, 0.29], ground: [0.55, 0.47, 0.35], mud: [0.15, 0.12, 0.09] },
+  },
   sneeuw: {
     name: 'Vorstpas', desc: 'Besneeuwde bergpas met diepe sneeuw, ijsplekken en een bevroren meer.', best: 'best.sneeuw2', laps: 2,
     main: [
@@ -118,23 +143,28 @@ export const TRACKS = {
       [-340, 40, 13, 10, 0.8], [-392, 145, 11, 10, 0.7], [-315, 232, 9, 10, 0.8], [-320, 325, 7, 11, 0.5], [-205, 358, 6, 12, 0.2],
     ],
     // de hoge route klimt over de flank van de vulkaan
-    branch: [[-308, -202, 20, 7, 0.6], [-250, -160, 27, 7, 0.3], [-254, -75, 32, 7, 0.3], [-236, -8, 34, 7, 0.2], [-264, 45, 31, 7, 0.3], [-229, 98, 27, 7, 0.3], [-262, 152, 20, 7, 0.5]],
+    branch: [[-308, -202, 20, 7, 0.6], [-250, -160, 27, 7, 0.3], [-254, -75, 32, 7, 0.3], [-240, -8, 34, 7, 0.2], [-260, 45, 31, 7, 0.3], [-235, 98, 27, 7, 0.3], [-262, 152, 20, 7, 0.5]],
     fork: 15, merge: 20,
     jumps: [
-      [0, [135, 368], 2.6, 28, 8], [0, [330, 142], 2.6, 26, 7, 1], [0, [372, -42], 3.2, 30, 7], [0, [372, -260], 2.6, 26, 7, -1],
-      [0, [20, -386], 2.8, 30, 9], [0, [-345, -302], 2.6, 26, 7], [0, [-392, -78], 3.2, 30, 7], [0, [-365, 95], 2.6, 26, 7, 1], [1, [-243, -46], 2.6, 24, 7], [1, [-240, 74], 2.2, 20, 6],
+      [0, [135, 368], 2.6, 28, 8], [0, [330, 142], 2.6, 26, 7, 1], [0, [372, -260], 2.6, 26, 7, -1],
+      [0, [20, -386], 2.8, 30, 9], [0, [-345, -302], 2.6, 26, 7], [0, [-365, 95], 2.6, 26, 7, 1], [1, [-240, 74], 2.2, 20, 6],
     ],
     mud: [[[225, 338], [303, 262]], [[347, -128], [388, -190]], [[-322, 306], [-262, 350]]],
     paths: [{ mud: 0, side: -1, off: 21 }, { mud: 1, side: 1 }, { mud: 2, side: -1, pre: 50, ease: 60 }],
     // warme bronnen: hier koelt de motor af, steeds kort na een stuk met lava
     fords: [[[332, -88], 15], [[-255, -345], 16], [[-347, 25], 15], [[-185, 360], 16]],
+    // bruggen over de lavastromen: route en plek
+    bridges: [[0, [373, -57]], [0, [-397, -61]], [1, [-247, -28]]],
     arch: [292, 225],
     // vulkaan in het midden: x, z, straal van de voet, hoogte, straal van de krater
-    cone: [10, -15, 235, 128, 34], sea: -1.5,
-    // lava: line = stroom (halve breedte w, up = hoeveel breder boven op de berg), at = meer. Wie ernaast rijdt koelt slechter af, wie erdoorheen rijdt verhit snel
+    cone: [10, -15, 235, 128, 34], isle: -1.5,
+    // lava: line = stroom (halve breedte w, up = hoeveel breder boven op de berg), at = meer. De weg zelf blijft vrij, een stroom gaat onder een brug door. Wie ernaast rijdt koelt slechter af, wie van de weg raakt en erin belandt verhit snel
     lava: [
       { at: [10, -15], w: 27, crater: true }, { line: [[36, -12], [120, -30], [215, -8], [300, -36], [372, -57], [440, -58], [500, -80]], w: 4.6, up: 5 }, { line: [[-16, -15], [-100, -40], [-170, -20], [-262, -30], [-330, -62], [-398, -61], [-500, -70]], w: 4.6, up: 5 },
-      { line: [[12, -42], [35, -130], [10, -215], [45, -290], [28, -322]], w: 4.2, up: 5 }, { at: [25, -334], w: 15 }, { line: [[16, 12], [60, 110], [25, 205], [40, 300]], w: 4, up: 5 }, { at: [35, 322], w: 13 }, { at: [335, 200], w: 11 }, { at: [150, -336], w: 12 }, { at: [-112, -416], w: 11 },
+      { line: [[12, -42], [35, -130], [10, -215], [45, -290], [28, -322]], w: 4.2, up: 5 }, { at: [25, -334], w: 15 }, { line: [[16, 12], [60, 110], [25, 205], [40, 300]], w: 4, up: 5 }, { at: [35, 322], w: 13 }, { at: [335, 200], w: 11 },
+      // langs de weg: gloeiende geulen naast de berm, zodat je de lava ziet zonder erdoorheen te rijden
+      { line: [[338, 118], [352, 75], [366, 35], [372, -5], [356, -42]], w: 5, ditch: true }, { line: [[-358, -103], [-374, -80], [-377, -48], [-352, -12]], w: 5, ditch: true },
+      { at: [150, -336], w: 12 }, { at: [-112, -416], w: 11 },
     ],
     land: { mesa: 0.0, tall: 0.62, dune: 0.8, step: 9, rocks: 900, bush: 0.22, stumps: 170, dust: 1.1 },
     look: { tone: [0.066, 0.065, 0.071, 0.96], haze: [0.80, 0.84, 0.92], dust: [0.25, 0.375, 0.56], expo: 1.12, sun: [1.0, 0.77, 0.52], lava: 1 },

@@ -1,6 +1,6 @@
 # Dustbreak
 
-Off-road race in de browser: tot twaalf rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), vijf banen, een klein kampioenschap, schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Bijna alles wordt in code gemaakt; alleen de rotsen en de grond gebruiken foto's.
+Off-road race in de browser: tot twaalf rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), zes banen, een klein kampioenschap, schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Bijna alles wordt in code gemaakt; alleen de rotsen en de grond gebruiken foto's.
 
 ## Spelen
 
@@ -16,7 +16,7 @@ Lokaal: `npm start` en open http://localhost:8080.
 | Menu (verder, herstarten, hoofdmenu) | P of Esc | Start | knop Menu |
 | Camera, geluid, fps | C, M, F | | in het menu (geluid, fps) |
 
-In het kampioenschap rijd je negen races van twee ronden: twee keer Rood Ravijn, Zoutgroeve, Lianenkloof en Vorstpas, en een keer Vuureiland. In zeven daarvan rijdt iedereen in dezelfde soort, of in een van twee soorten: supercars, motoren, quads tegen motoren, supercars tegen quads, buggy's, zware trucks tegen rallytrucks en monstertrucks. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
+In het kampioenschap rijd je tien races van twee ronden: twee keer Rood Ravijn, Zoutgroeve, Lianenkloof en Vorstpas, en een keer Vuureiland en Schuimkust. In acht daarvan rijdt iedereen in dezelfde soort, of in een van twee soorten: supercars, motoren, quads tegen motoren, supercars tegen quads, supercars tegen rallytrucks, buggy's, zware trucks tegen rallytrucks en monstertrucks. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
 
 Van elke soort zijn er twee extra modellen om vrij te spelen, veertien in totaal. Ze rijden precies hetzelfde als het gewone model en zien er alleen anders uit. Soms staat erbij wat je kunt winnen (dan moet je eerste worden), soms alleen dat er iets te winnen is, en soms staat er niets en krijg je toch iets. Bij die laatste twee is een plek bij de eerste drie genoeg. De kampioen krijgt er nog een bij.
 
@@ -30,7 +30,9 @@ Onder `Licht en weer` kies je dag, zonsondergang, nacht of onweer (op Vorstpas e
 
 Na de finish zie je met `Herhaling` de mooiste crashes en sprongen van de race terug, deels in slow motion en vanuit filmische standpunten. Een tik of spatie gaat naar het volgende moment, `Stop` of Esc naar de uitslag. Na een race met vrienden kan dat zodra iedereen binnen is.
 
-Op Vuureiland maakt lava de boost gevaarlijker: vlakbij loopt de balk tot 70% sneller vol en koelt de motor tot 70% trager af. De balk gloeit dan oranje. Wie door de lava rijdt, verhit heel snel en ontploft. Na elke lavasprong ligt een warme bron, en die koelt net zo hard als ander water. Op de asvlakte is de weg twee keer zo breed.
+Op Vuureiland maakt lava de boost gevaarlijker: vlakbij loopt de balk tot 70% sneller vol en koelt de motor tot 70% trager af. De balk gloeit dan oranje. Je rijdt nooit door de lava: waar de weg een stroom kruist ligt een brug met leuning, en alleen wie ernaast belandt verhit heel snel en ontploft. Na elke lavastroom langs de weg ligt een warme bron, en die koelt net zo hard als ander water. Op de asvlakte is de weg twee keer zo breed.
+
+Op Schuimkust rijd je langs zee over een breed strand. Elke acht seconden spoelt er een golf over de baan. Door de branding rijden remt wat af, maar koelt je boost; aan de landkant is het droog en ligt een schans.
 
 Op Vorstpas zuigt de diepe sneeuw zoals modder, en ook daar blijven je sporen liggen. Op blauw ijs, zoals het bevroren meer, heb je veel minder grip: stuur en rem er vroeg.
 
@@ -40,6 +42,8 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 
 - `src/tracks.js`: de gegevens per baan: route, schansen, modder, water, landschap en kleuren
 - `src/jungle.js`, `src/foliage.js`: het oerwoud. Het eerste bepaalt waar bomen staan (ook voor botsingen) en welke schaduw ze geven (daarna ook `tools/build-pvs.mjs` draaien), het tweede tekent bomen, planten, lianen, de tempelpoort en de waterval
+- `src/coast.js`: de zee als gegevens: kustlijn, strandhelling en golven. Alles volgt uit de klok van de race, dus iedereen in een kamer en elke herhaling ziet dezelfde golven. De natuurkunde en de shaders (`SURF`) gebruiken dezelfde formules: wijzig ze samen
+- `src/sea.js`: de kust in beeld: water, schuim, pier, gestrand schip, vuurtoren, helmgras en meeuwen. Alleen op een baan met `sea: true`; `look.sea` kiest het natte zand. De details gaan uit met `q.surf` (instelling Zee)
 - `src/winter.js`: de sneeuwbaan in beeld: sparren, ijspegels, ijsboog, berghutten, stoeltjeslift en vallende sneeuw (`flakes` per beeldkwaliteit in `src/main.js`). Waar bomen en hutten staan, bepalen `src/jungle.js` en `src/world.js`. `look.snow` kiest de sneeuwversie van de shaders, `land.slick` het gripverlies op ijs
 - `src/world.js`: maakt van die gegevens een wereld: routes, hoogtekaart, schansen, modder en vooraf berekend zonlicht
   Rotsruggen die afsnijden voorkomen staan in `ridges`. Droge paden staan per baan in `paths` in `src/tracks.js`: welk modderstuk, aan welke kant en hoe ver van de baan. `node tools/paths.mjs` meet per pad hoeveel seconden elk voertuig er wint of verliest
@@ -49,7 +53,7 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
   In beeld loopt de modder over in de weg: `mudEdge()` in `src/shading.js` maakt de rand doorzichtig en grillig, en de grond ernaast is al vochtig. Voor het rijden verandert dat niets
 - `src/world.js` legt ook de doorwaadbare plassen vast (`fords`)
 - `src/life.js`, `src/spectacle.js`: het leven op de baan. Het eerste bepaalt waar publiek en spullen staan, welke rotsen vallen en hoe de helikopters vliegen (zonder three.js), het tweede tekent dat en maakt er stof en geluid bij
-- `src/volcano.js`: het vulkaaneiland in beeld: basaltzuilen, verbrande stammen, zee, rookpluim, lavafontein, as en vonken (`fume` en `ash` per beeldkwaliteit). `lava`, `cone` en `sea` in `src/tracks.js` bepalen waar alles ligt, `LAVA` in `src/vehicle.js` wat het met de boost doet, `look.lava` kiest de lavaversie van de shaders
+- `src/volcano.js`: het vulkaaneiland in beeld: basaltzuilen, verbrande stammen, bruggen, zee, rookpluim, lavafontein, as en vonken (`fume` en `ash` per beeldkwaliteit). `lava`, `bridges`, `cone` en `isle` in `src/tracks.js` bepalen waar alles ligt, `LAVA` in `src/vehicle.js` wat het met de boost doet, `look.lava` kiest de lavaversie van de shaders
 - `src/net.js`: samen racen. De kamer, een gelijke klok en auto's die op een ander toestel rijden. Elk toestel rekent zijn eigen auto uit, de host ook de bots. Verhoog `PROTO` als berichten of rijgedrag veranderen
 - `src/link.js`: de rechtstreekse verbinding (WebRTC). Alleen het kennismaken loopt, versleuteld, via openbare Nostr-doorgeefpunten
 - `src/lobby.js`, `src/bots.js`: de schermen voor een kamer en voor de voertuigen van de bots
@@ -83,4 +87,4 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 
 `node tools/simtest.mjs --baan=zout` rijdt alleen de races op een baan. `npm test` controleert de klanken, rijdt volledige races zonder beeld en kijkt of alle wagens finishen. `node tools/rivals.mjs` meet per tegenstander hoe vaak hij ramt, fouten maakt, crasht en welke route hij kiest.
 
-De map `vendor/` bevat three.js 0.186 (MIT), het lettertype Anton (OFL) en Trystero 0.27.0 (MIT) voor samen racen. De foto's in `textures/` zijn van Poly Haven (CC0): cliff_side, rock_face_03, sandy_gravel_02, red_laterite_soil_stones, terrain_red_01, brown_mud_03, marble_cliff_06, mud_cracked_dry_03, mud_cracked_dry_riverbed_002, mossy_rock, forest_leaves_03, forest_ground_04, marble_cliff_02, snow_02 en dark_rock_02. Trystero opnieuw bundelen: `npm i trystero@0.27.0 esbuild`, een bestand met `export { joinRoom } from 'trystero'`, en dan `esbuild --bundle --format=esm --minify --target=es2022`.
+De map `vendor/` bevat three.js 0.186 (MIT), het lettertype Anton (OFL) en Trystero 0.27.0 (MIT) voor samen racen. De foto's in `textures/` zijn van Poly Haven (CC0): cliff_side, rock_face_03, sandy_gravel_02, red_laterite_soil_stones, terrain_red_01, brown_mud_03, marble_cliff_06, mud_cracked_dry_03, mud_cracked_dry_riverbed_002, mossy_rock, forest_leaves_03, forest_ground_04, marble_cliff_02, snow_02, aerial_beach_01 en dark_rock_02. Trystero opnieuw bundelen: `npm i trystero@0.27.0 esbuild`, een bestand met `export { joinRoom } from 'trystero'`, en dan `esbuild --bundle --format=esm --minify --target=es2022`.

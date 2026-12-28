@@ -42,7 +42,7 @@ function buildSea(world, scene) {
       vec3 body = mix(vec3(0.045,0.105,0.115), vec3(0.008,0.030,0.050), smoothstep(0.0,6.0,dep))*(0.6*uAmb+1.1*uSunC);
       vec3 o = mix(body, sk*0.75, min(fr,0.75)) + vec3(1.0,0.76,0.48)*uSunC*pow(max(dot(R,uSun),0.0),180.0)*5.0;
       float surf = sin(dep*2.3+uTime*0.9+a.b*5.0)*0.5+0.5, foam = smoothstep(3.4,0.0,dep)*smoothstep(0.42,0.62,b.b*0.55+a.b*0.30+surf*0.24); o = mix(o, vec3(0.72,0.75,0.77)*(0.35*uAmb+0.75*uSunC), clamp(foam,0.0,0.9));
-      gl_FragColor = vec4(mix(o, hazeColor(V), hazeAmount(v,cameraPosition.y)), smoothstep(0.0,0.35,dep)); }` })); m.position.y = world.sea; m.renderOrder = 2; m.frustumCulled = false; scene.add(m);
+      gl_FragColor = vec4(mix(o, hazeColor(V), hazeAmount(v,cameraPosition.y)), smoothstep(0.0,0.35,dep)); }` })); m.position.y = world.isle; m.renderOrder = 2; m.frustumCulled = false; scene.add(m);
 }
 
 // ---------- rook, damp en de lavafontein ----------
@@ -53,7 +53,7 @@ class Fumes {
     const r = rng(808), list = [], [X, Z, , high] = world.track.cone, add = (x, y, z, size, soort, life, rise) => list.push([x, y, z, size, soort, r(), life, rise]);
     for (let i = 0; i < 26; i++) add(X + (r() - 0.5) * 24, high - 10, Z + (r() - 0.5) * 24, 34 + r() * 22, 0, 38, 190 + r() * 40);
     for (let i = 0; i < 70; i++) add(X + (r() - 0.5) * 18, high - 14, Z + (r() - 0.5) * 18, 0.7 + r() * 1.3, 3, 5.2 + r() * 1.6, 25 + r() * 13);
-    for (const { pts } of world.flows) for (let i = 0; i < pts.n; i += 9) { const x = pts.x[i], z = pts.z[i], y = world.height(x, z); if (Math.hypot(x - X, z - Z) < 60) continue; if (y < world.sea + 0.5) { if (y > world.sea - 7) for (let k = 0; k < 3; k++) add(x + (r() - 0.5) * 9, world.sea, z + (r() - 0.5) * 9, 7 + r() * 5, 2, 8, 26); } else for (let k = pts.n === 1 ? 5 : 1; k--;) add(x + (r() - 0.5) * 9, y, z + (r() - 0.5) * 9, 2.4 + r() * 2, 1, 6 + r() * 3, 9 + r() * 5); }
+    for (const { pts } of world.flows) for (let i = 0; i < pts.n; i += 9) { const x = pts.x[i], z = pts.z[i], y = world.height(x, z); if (Math.hypot(x - X, z - Z) < 60) continue; if (y < world.isle + 0.5) { if (y > world.isle - 7) for (let k = 0; k < 3; k++) add(x + (r() - 0.5) * 9, world.isle, z + (r() - 0.5) * 9, 7 + r() * 5, 2, 8, 26); } else for (let k = pts.n === 1 ? 5 : 1; k--;) add(x + (r() - 0.5) * 9, y, z + (r() - 0.5) * 9, 2.4 + r() * 2, 1, 6 + r() * 3, 9 + r() * 5); }
     for (const f of world.fords) for (let k = 0; k < 7; k++) add(f.x + (r() - 0.5) * 24, f.y, f.z + (r() - 0.5) * 24, 1.8 + r() * 1.6, 2, 5 + r() * 3, 4 + r() * 3);
     for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } // door elkaar, dan blijft er bij "weinig" overal iets over
     const n = this.n = list.length, g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -96,9 +96,32 @@ class Ash {
   update(cu) { const t = U.uTime.value, dt = t - this.t, v = this.vel.value; if (dt > 0.001) { const k = 1 / dt; this.v.set((cu.x - this.p.x) * k, (cu.y - this.p.y) * k, (cu.z - this.p.z) * k); if (this.v.length() < 90) v.lerp(this.v, 0.3); else v.set(0, 0, 0); this.p.set(cu.x, cu.y, cu.z); this.t = t; } }
 }
 
-export function buildVolcano(world, scene, q) {
+// ---------- bruggen ----------
+// Houten dek op stalen liggers over een lavageul. De planken volgen het dek waar de wielen op rijden; de leuning loopt door tot voor en na de brug.
+const tint = (g, c) => { if (g.index) g = g.toNonIndexed(); const k = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; };
+function buildBridges(world, scene, culler) {
+  const mat = propMaterial({ vertexColors: true }, { key: 'brug', color: /* glsl */ `vec4 b1 = texture2D(tRock, vec2((vWP.x+vWP.z)*0.31, vWP.y*0.4+vWP.x*0.05)), b2 = texture2D(tSand, vWP.xz*0.35); diffuseColor.rgb *= 0.45+0.9*b1.b+0.3*b2.b;
+    extra = vec3(1.5,0.30,0.02)*smoothstep(-0.35,-1.0,vWN.y)*0.35; // gloed van de lava op de onderkant` });
+  const r = rng(77), m4 = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(), WOOD = [0x4a3b30, 0x574638, 0x3d3129, 0x63503f], STEEL = 0x2b2a2c, RUST = 0x5a3322;
+  for (const b of world.bridges) {
+    const R = b.R, gs = [], at = (a) => { const f = b.i + a / R.step, i = R.at(Math.floor(f)), j = R.at(Math.floor(f) + 1), k = f - Math.floor(f), tx = R.tx[i] + (R.tx[j] - R.tx[i]) * k, tz = R.tz[i] + (R.tz[j] - R.tz[i]) * k, l = Math.hypot(tx, tz); return { x: R.x[i] + (R.x[j] - R.x[i]) * k, z: R.z[i] + (R.z[j] - R.z[i]) * k, tx: tx / l, tz: tz / l }; };
+    // blok op plek a langs, s dwars en y hoog, gedraaid met de weg mee
+    const put = (w, h, l, a, s, y, c, geo) => { const o = at(a); X.set(-o.tz, 0, o.tx); Z.set(o.tx, 0, o.tz).negate(); m4.makeBasis(X, Y, Z).setPosition(o.x - o.tz * s - b.x, y - b.y, o.z + o.tx * s - b.z); gs.push(tint((geo || new THREE.BoxGeometry(w, h, l)).applyMatrix4(m4), c)); };
+    const ground = (a, s) => { const o = at(a); return world.height(o.x - o.tz * s, o.z + o.tx * s); }, W = b.w + 0.7;
+    for (let a = -b.half - 0.6; a <= b.half + 0.6; a += 0.52) put(W * 2 + (r() - 0.5) * 0.35, 0.16, 0.47, a, (r() - 0.5) * 0.1, b.y - 0.045 + (r() - 0.5) * 0.02, WOOD[(r() * 4) | 0]);
+    for (let a = -b.half; a < b.half; a += 2) { for (const s of [-W + 0.25, -W / 2, 0, W / 2, W - 0.25]) put(0.3, 0.55, 2.1, a + 1, s, b.y - 0.42, STEEL); }
+    for (let a = -b.half; a <= b.half; a += 4) put(W * 2, 0.3, 0.26, a, 0, b.y - 0.75, RUST);
+    for (const a of [-b.half + 4.2, b.half - 4.2]) for (const s of [-W + 0.6, 0, W - 0.6]) put(0, 0, 0, a, s, b.y - 3.4, 0x201d1d, new THREE.CylinderGeometry(0.45, 0.65, 5.6, 8)); // pijlers op de rand van de geul
+    for (const side of [-1, 1]) { const s = side * (b.w + 0.45), top = (a) => (Math.abs(a) <= b.half + 0.5 ? b.y : ground(a, s));
+      for (let a = -b.rail; a <= b.rail; a += 2.5) { const y = top(a), end = Math.abs(a) > b.rail - 1; put(0.2, end ? 2.1 : 1.35, 0.2, a, s, y + (end ? 0.7 : 0.45), end ? 0xc8371b : RUST); if (end) put(0.24, 0.3, 0.24, a, s, y + 1.35, 0xe8dcc4); }
+      for (let a = -b.rail; a < b.rail - 0.1; a += 1.25) { const y = (top(a) + top(a + 1.25)) / 2; put(0.1, 0.24, 1.32, a + 0.625, s, y + 0.95, 0x6d6a68); put(0.1, 0.16, 1.32, a + 0.625, s, y + 0.5, 0x6d6a68); } }
+    const m = new THREE.Mesh(mergeGeometries(gs), mat); m.position.set(b.x, b.y, b.z); m.castShadow = m.receiveShadow = true; scene.add(m); culler.prop(m, 700);
+  }
+}
+
+export function buildVolcano(world, scene, q, culler) {
   const fields = [], d = new THREE.Object3D(), V = q.view, mat = propMaterial({ color: 0x1b1715 }, { key: 'kool', color: 'vec4 kb = texture2D(tRock, vec2(vLP.x+vLP.z, vLP.y*0.4)*0.9); diffuseColor.rgb *= 0.5+1.2*kb.b;' });
-  buildSea(world, scene);
+  buildSea(world, scene); buildBridges(world, scene, culler);
   for (const v of [0, 1]) { const l = world.stumps.filter((o) => o.v === v).map((o) => { d.position.set(o.x, o.y, o.z); d.rotation.set(o.tilt, o.rot, 0); d.scale.setScalar(o.s); d.updateMatrix(); return { m: d.matrix.clone(), r: 5 * o.s }; }); if (l.length) fields.push(new Field(scene, l, { geo: stumpGeo(40 + v), mat, max: () => 210 * V, cast: true })); }
   for (const f of [new Fumes(world, scene), new Ash(scene)]) { f.tune(q); fields.push(f); } return fields;
 }

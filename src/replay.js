@@ -153,7 +153,7 @@ export class Replay {
     if (L) { L.events.length = 0; L.things.forEach((o, i) => { if ((rec.broken.get(i) ?? 1e9) > t) L.stand(o); }); for (const h of L.heli) h.new = true; this.roll(); }
   }
   pose(c, dt) {
-    const s = this.rec.at(c.id, this.t, c.at), { B, I } = s.block, o = s.o * NB, n = s.o * NI, S = c.spec, w = c.world, k = B[o]; for (let i = 0; i < 3; i++) { c.p[i] = s.p[i]; c.v[i] = s.v[i]; c.w[i] = s.w[i]; } for (let i = 0; i < 4; i++) c.q[i] = s.q[i]; c.axes(); const { p, x, u, f } = c;
+    this.race.world.clock = this.t; const s = this.rec.at(c.id, this.t, c.at), { B, I } = s.block, o = s.o * NB, n = s.o * NI, S = c.spec, w = c.world, k = B[o]; for (let i = 0; i < 3; i++) { c.p[i] = s.p[i]; c.v[i] = s.v[i]; c.w[i] = s.w[i]; } for (let i = 0; i < 4; i++) c.q[i] = s.q[i]; c.axes(); const { p, x, u, f } = c;
     c.speed = c.v[0] * f[0] + c.v[1] * f[1] + c.v[2] * f[2]; c.boosting = !!(k & 16); c.input.brake = k & 32 ? 1 : 0; c.input.hand = !!(k & 64); c.input.gas = k & 128 ? 1 : 0; c.steer = (B[o + 1] - 128) / 180; c.damage = B[o + 12] / 255; c.wrecked = c.wreckAt === null ? 0 : Math.max(0.0001, this.t - c.wreckAt); let ground = 0, mud = 0, wat = 0, wade = 0;
     c.wheels.forEach((h, i) => {
       h.comp = (B[o + 2 + i] / 255) * S.L; h.slip = B[o + 6 + i] / 10; h.carry = B[o + 10] / 255; h.whirl = B[o + 11] / 8; h.om = I[n + 10 + i] / 64; h.spin += h.om * dt; h.ground = !!(k & (1 << i)); if (!h.ground) return; ground++;
@@ -181,5 +181,5 @@ export class Replay {
   scars(id, t) { let l = []; for (const x of this.rec.events) { if (x.T > t) break; if (x.id !== id) continue; if (x.e.t === 'respawn') l = []; else if (x.e.t === 'hit' || x.e.t === 'wreck') l.push(x); } return l; }
   view(aspect) { const v = this.dir.view(this.t, aspect); v.cut = v.n !== this.shot; this.shot = v.n; return v; }
   // De echte race terugzetten
-  close() { const { L } = this; if (!L) return; L.events.length = 0; L.boulders = this.old.boulders; L.active = this.old.active; L.things.forEach((o, i) => { if (this.old.broken[i] && !o.broken) { o.broken = true; for (const p of o.pieces) p.p[1] = -60; } else if (!this.old.broken[i] && o.broken) L.stand(o); }); for (const h of L.heli) h.new = true; }
+  close() { this.race.world.clock = this.real.time; const { L } = this; if (!L) return; L.events.length = 0; L.boulders = this.old.boulders; L.active = this.old.active; L.things.forEach((o, i) => { if (this.old.broken[i] && !o.broken) { o.broken = true; for (const p of o.pieces) p.p[1] = -60; } else if (!this.old.broken[i] && o.broken) L.stand(o); }); for (const h of L.heli) h.new = true; }
 }

@@ -15,7 +15,8 @@ SETS = {'wand': ('cliff_side', 0.25), 'rots': ('rock_face_03', 0.6), 'zand': ('s
         'zoutwand': ('marble_cliff_06', 0.5), 'zout': ('mud_cracked_dry_03', 0.8), 'zoutweg': ('mud_cracked_dry_riverbed_002', 0.8),
         'mosrots': ('mossy_rock', 0.5), 'bladeren': ('forest_leaves_03', 0.8), 'bosgrond': ('forest_ground_04', 0.8),
         'bergwand': ('marble_cliff_02', 0.5), 'sneeuw': ('snow_02', 0.9),
-        'lavawand': ('dark_rock_02', 0.6)}
+        'lavawand': ('dark_rock_02', 0.6),
+        'strand': ('aerial_beach_01', 0.9)}
 COLOR = {'wand', 'zoutwand', 'mosrots', 'bergwand', 'lavawand'}  # de grote wanden houden hun kleur
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'textures')
 

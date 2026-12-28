@@ -203,9 +203,10 @@ export class Car {
     }
     const dmp = Math.exp(-dt * (this.wrecked ? 0.25 : loose ? 0.35 : ground ? 1.5 : 1.3)); w[0] *= dmp; w[1] *= dmp; w[2] *= dmp;
     const dr = Math.exp(-dt * (0.004 + spd * 0.0006)); v[0] *= dr; v[2] *= dr;
+    if (world.coast && this.wade > 0.12) { const k = Math.exp(-dt * Math.min(1.1, (this.wade - 0.12) * 1.8)); v[0] *= k; v[2] *= k; } // de zee remt zodra het dieper wordt dan een dun laagje
     if (alive && ground > 2 && !input.gas && !input.brake && spd < 1.5) { const h = Math.exp(-dt * 7); v[0] *= h; v[2] *= h; }
     this.body(dt);
-    this.rocks();
+    this.rocks(); if (world.bridges?.length) this.rails();
     const wm = Math.hypot(w[0], w[1], w[2]); const wx = this.wrecked ? 12 : 9; if (wm > wx) { w[0] *= wx / wm; w[1] *= wx / wm; w[2] *= wx / wm; }
     p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;
     const q = this.q, h = dt * 0.5, [a, b, cc, d] = q;
@@ -235,6 +236,16 @@ export class Car {
     if (tl > 0.05) { tx /= tl; ty /= tl; tz /= tl; const jt = Math.min(mu * j, tl / this.invMass(rx, ry, rz, tx, ty, tz)); this.impulse(rx, ry, rz, -tx * jt, -ty * jt, -tz * jt); }
     if (-vn > 3) { this.hit = Math.max(this.hit, Math.min(1, -vn / 16)); this.events.push({ t: 'hit', a: -vn, x: p[0] + rx, y: p[1] + ry, z: p[2] + rz, n: [nx, ny, nz] }); }
     if (-vn > 9 && ny < 0.75) this.topple(-vn * 0.05); if (-vn > 5 && ny < 0.8) this.damage = Math.min(1, this.damage + (-vn - 5) * 0.022); if (-vn > limit * (1 - 0.3 * this.damage)) this.wreck(why);
+  }
+  // Brugleuning: houdt de wagen op het dek, ook als hij schuin ertegenaan komt of laag springt
+  rails() {
+    const { p, v, f, spec: s } = this;
+    for (const b of this.world.bridges) {
+      const q = b.at(p[0], p[2]); if (!q || Math.abs(q.a) > b.rail || p[1] > b.y + 5) continue;
+      const side = Math.sign(q.s) || 1, room = b.w - 0.25 - s.box[0] * Math.abs(f[0] * q.nz * -1 + f[2] * q.nx) - s.box[2] * Math.abs(f[0] * q.nx + f[2] * q.nz), over = Math.abs(q.s) - Math.max(1, room); if (over <= 0 || over > 4) continue;
+      p[0] -= q.nx * side * over; p[2] -= q.nz * side * over; const out = (v[0] * q.nx + v[2] * q.nz) * side; if (out <= 0) continue;
+      v[0] -= q.nx * side * out * 1.15; v[2] -= q.nz * side * out * 1.15; if (out > 3) { this.hit = Math.max(this.hit, Math.min(1, out / 16)); this.damage = Math.min(1, this.damage + (out - 3) * 0.012); this.events.push({ t: 'hit', a: out, x: p[0] + q.nx * side * s.box[0], y: p[1], z: p[2] + q.nz * side * s.box[0], n: [-q.nx * side, 0, -q.nz * side] }); }
+    }
   }
   rocks() {
     const { p, f, spec: s } = this;
