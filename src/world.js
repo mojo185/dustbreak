@@ -6,6 +6,7 @@ import { Soil } from './soil.js';
 import { plantTrees, canopyShade, findFalls } from './jungle.js';
 import { Life } from './life.js';
 import { Coast } from './coast.js';
+import { Eruption, rise } from './eruption.js';
 
 export const SIZE = 1024, N = 768, CELL = SIZE / N, W = N + 1, HALF = SIZE / 2;
 export const SUN = sunOf('dag');
@@ -238,9 +239,10 @@ export function buildWorld(id = 'ravijn') {
     }
   }
 
+  const bumps = []; // inslagen van de uitbarsting, zie eruption.js
   const height = (x, z) => {
     const u = clamp((x + HALF) / CELL, 0, N - 0.001), v = clamp((z + HALF) / CELL, 0, N - 0.001), i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * W + i;
-    const p = H[o] + (H[o + 1] - H[o]) * a, q = H[o + W] + (H[o + W + 1] - H[o + W]) * a; return p + (q - p) * b;
+    const p = H[o] + (H[o + 1] - H[o]) * a, q = H[o + W] + (H[o + W + 1] - H[o + W]) * a; let h = p + (q - p) * b; for (let k = 0; k < bumps.length; k++) h += rise(bumps[k], x, z); return h;
   };
   const sampler = (A) => (x, z) => {
     const u = clamp((x + HALF) / CELL, 0, N - 0.001), v = clamp((z + HALF) / CELL, 0, N - 0.001), i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * W + i;
@@ -299,6 +301,7 @@ export function buildWorld(id = 'ravijn') {
   for (const t of trees) if (edge[clamp(Math.round((t.z + HALF) / CELL), 0, N) * W + clamp(Math.round((t.x + HALF) / CELL), 0, N)] < 14) rocks.push({ x: t.x, z: t.z, y: t.y + 0.9, r: Math.max(0.72, t.trunk * 1.25), hidden: true });
   // Publiek, breekbare spullen en losse rotsen. Tenten en busjes komen ook als onzichtbare steen in de lijst.
   const life = new Life({ routes, main, branches, jumps, fords, bridges, waterAt: coast ? (x, z) => (coast.d(x, z) < 17 ? 1 : waterAt(x, z)) : waterAt, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, trees, arch, belt, ruin, log, lift, pier, falls, hotAt: hot ? sampler(hot) : null, isle: T.isle });
+  if (T.cone) life.fury = new Eruption({ main, jumps, height, mudAt: sampler(mud), hotAt: sampler(hot), cone: T.cone }, life, bumps);
   const grid = new Map(), key = (x, z) => (Math.floor(x / 8) + 200) * 1000 + Math.floor(z / 8) + 200;
   for (const k of rocks) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = key(k.x + a * 8, k.z + b * 8); (grid.get(q) || grid.set(q, []).get(q)).push(k); }
   const rocksNear = (x, z) => grid.get(key(x, z)) || [];

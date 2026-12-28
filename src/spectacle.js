@@ -7,6 +7,7 @@ import { propMaterial, U } from './shading.js';
 import { Field } from './culling.js';
 import { rockGeo } from './landscape.js';
 import { DUST, SMOKE } from './effects.js';
+import { Craters } from './craters.js';
 import { BARREL, CRATE, PLANK, SIGN, TYRE } from './life.js';
 
 const paint = (g, c) => { if (g.index) g = g.toNonIndexed(); const k = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); g.deleteAttribute('uv'); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
@@ -93,6 +94,7 @@ export class Spectacle {
     // rotsblokken: de tekening zit vast aan de steen en rolt dus mee
     const lush = world.track.look.snow ? 'vec3(0.42,0.66,0.84)' : world.track.look.lush ? 'vec3(0.17,0.16,0.13)' : world.track.look.lava ? 'vec3(0.20,0.18,0.17)' : 'vec3(0.50,0.255,0.150)', bm = propMaterial({}, { tone: true, key: 'blok' + (world.track.look.lush || 0) + (world.track.look.lava || 0), color: `vec3 an = abs(normalize(vLP)); vec2 bu = an.y > max(an.x,an.z) ? vLP.xz : an.x > an.z ? vLP.zy : vLP.xy; vec4 b1 = texture2D(tCliff, bu*0.34), b2 = texture2D(tRock, bu*0.8+0.3); diffuseColor.rgb = ${lush}*(0.30+0.85*b1.b)*(0.45+1.05*b2.b);${world.track.look.lava ? ' extra = vec3(3.4,0.55,0.03)*smoothstep(0.40,0.24,b2.b);' : ''}` });
     this.rocks = [0, 1, 2].map((v) => new Pool(scene, rockGeo(61 + v, 2), bm, 48, { cast }));
+    this.craters = L.fury ? new Craters(world, scene) : null;
     // helikopters
     const hm = propMaterial({ vertexColors: true }, { key: 'heli', vpars: 'attribute float aR;', vert: 'if (aR > 0.5) { float w = uTime*(aR < 1.5 ? 31.0 : 47.0), ca = cos(w), sa = sin(w); if (aR < 1.5) transformed.xz = mat2(ca,-sa,sa,ca)*transformed.xz; else transformed.yz = vec2(0.95,-5.9)+mat2(ca,-sa,sa,ca)*(transformed.yz-vec2(0.95,-5.9)); }', color: 'bake = vec4(1.0,1.0,0.0,1.0); float sh = pow(max(dot(reflect(normalize(vWP-cameraPosition), newN), uSun),0.0), 40.0); extra = vec3(1.0,0.72,0.45)*uSunC*sh*1.6;' });
     const blur = new THREE.MeshBasicMaterial({ color: 0x1a1714, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }); this.heli = L.heli.slice(0, q.shadow >= 1024 ? 2 : 1).map((h, k) => { const g = new THREE.Group(), body = new THREE.Mesh(heliGeo([0xb3200d, 0x1d5c63][k]), hm), disc = new THREE.Mesh(new THREE.CircleGeometry(5.2, 28).rotateX(-Math.PI / 2).translate(0, 1.88, 0), blur); disc.renderOrder = 12; g.add(body, disc); g.rotation.order = 'YXZ'; scene.add(g); return { h, g }; });
@@ -102,15 +104,19 @@ export class Spectacle {
     const { life: L, cu, q } = this, cp = camera.position, near = race.cars.map((c) => [Math.hypot(c.p[0] - cp.x, c.p[2] - cp.z), c]).sort((a, b) => a[0] - b[0]);
     this.cars.value.forEach((v, i) => { if (!near[i]) return void v.set(1e5, 1e5, 1, 0); const c = near[i][1], s = Math.hypot(c.v[0], c.v[2]); v.set(c.p[0], c.p[2], c.spec.box[2] + 0.9 + Math.min(1.6, s * 0.06), clamp(0.35 + s / 26 + (c.air > 0.3 ? 0.4 : 0) + (c.wrecked ? 0.6 : 0))); }); for (const f of this.fields) f.update(cu); for (const f of this.folk || []) { if (q.folk) f.update(cu); else f.hide(); }
     const far = 175 * q.view; for (const o of L.things) { const d2 = cu.dist2(o.x, o.z), R = o.kind === 'poort' ? far * 1.8 : far; if (d2 > R * R || !cu.seesAt(o.x, o.z) || !cu.inView(o.x, o.y + 1, o.z, o.rad + (o.broken ? 26 : 1))) continue; for (const p of o.pieces) if (!o.broken || cu.inView(p.p[0], p.p[1], p.p[2], 2.5)) this.pools[p.g].put(p.p, p.q, p.s, p.g === SIGN ? null : p.rgb); } for (const p of this.pools) p.flush();
-    for (const b of L.boulders) { if (b.r < 0.3 && cu.dist2(b.p[0], b.p[2]) > 8100) continue; if (cu.seesAt(b.p[0], b.p[2]) && cu.inView(b.p[0], b.p[1], b.p[2], b.r * 1.5)) this.rocks[b.shape % 3].put(b.p, b.q, [b.r * 1.08, b.r, b.r * 1.04]); } for (const p of this.rocks) p.flush();
-    L.fly(dt, race); for (const { h, g } of this.heli) { g.position.set(...h.p); g.rotation.set(h.pitch, h.yaw, h.roll); g.visible = cu.inView(...h.p, 7); }
+    for (const b of L.boulders) { if (b.r < 0.3 && cu.dist2(b.p[0], b.p[2]) > 8100) continue; if ((b.fly || cu.seesAt(b.p[0], b.p[2])) && cu.inView(b.p[0], b.p[1], b.p[2], b.r * 1.5)) this.rocks[b.shape % 3].put(b.p, b.q, [b.r * 1.08, b.r, b.r * 1.04]); } for (const p of this.rocks) p.flush();
+    this.craters?.update(race.time, cu); L.fly(dt, race); for (const { h, g } of this.heli) { g.position.set(...h.p); g.rotation.set(h.pitch, h.yaw, h.roll); g.visible = cu.inView(...h.p, 7); }
   }
   // Wat er in de wereld gebeurde omzetten in stof, brokstukken, geluid en tekst. Geeft terug hoe hard het beeld schudt.
-  effects(dt, race, { parts, sound, fleet, say }) {
+  effects(dt, race, { parts, sound, fleet, say, bang }) {
     const L = this.life, cp = { x: this.cu.x, z: this.cu.z }, rate = this.q.rate, R = () => Math.random() - 0.5; let shake = 0;
     for (const e of L.events) {
       const d = Math.hypot(e.x - cp.x, e.z - cp.z), at = [e.x, e.y, e.z];
       if (e.t === 'steenslag') { sound.play('rommel', { v: 1.1, at, echo: 0.5 }); say(this.world.track.look.snow ? 'Pas op, vallend ijs' : this.world.track.look.lava ? 'Pas op, gloeiende rotsen' : 'Pas op, steenslag', 1.3); }
+      // de uitbarsting: eerst gerommel, dan een knal die je overal hoort en voelt
+      if (e.t === 'gerommel') { sound.play('rommel', { v: 0.9, rate: 0.55, echo: 0.4 }); shake = Math.max(shake, 0.45); say('De vulkaan rommelt', 1.8); }
+      if (e.t === 'uitbarsting') { sound.play('knal0', { v: 1.1, rate: 0.45, echo: 0.9 }); sound.play('rommel', { v: 1.2, rate: 0.5, wait: 0.25, echo: 0.6 }); shake = Math.max(shake, 1); say('Uitbarsting, pas op voor inslagen', 2.4); }
+      if (e.t === 'inslag') { sound.play('knal1', { v: 1.3, at, rate: 0.7, echo: 0.8 }); if (d < 260) { bang({ p: [e.x, e.y + 0.8, e.z], v: [0, 0, 0] }, 1.2); this.craters.impact(e, parts, rate); } if (d < 120) shake = Math.max(shake, 0.9 * (1 - d / 120)); }
       if (d > 170) continue;
       if (e.t === 'dreun') { const k = Math.min(1, e.a / 16) * Math.min(1.2, e.r); for (let i = 0, n = (3 + 9 * k) * rate; i < n; i++) parts.add(DUST, e.x + R() * e.r, e.y + 0.2, e.z + R() * e.r, e.v[0] * 0.25 + R() * 6, 0.8 + Math.random() * 2.4, e.v[2] * 0.25 + R() * 6, 1.2 + Math.random() * 1.6, 0.4, 1.4 + 2.2 * k); if (e.a > 4) sound.play('steen' + ((Math.random() * 2) | 0), { v: 0.35 + 0.75 * k, at, rate: 1.35 - 0.4 * Math.min(1, e.r), echo: 0.25 }); if (d < 32) shake = Math.max(shake, 0.32 * k * (1 - d / 32)); }
       if (e.t === 'breekt') { fleet.views[race.player.id].shards(Math.round(12 * rate), e.x, e.y, e.z, true); for (let i = 0; i < 9 * rate; i++) parts.add(DUST, e.x + R(), e.y, e.z + R(), R() * 8, Math.random() * 3, R() * 8, 1.4 + Math.random(), 0.6, 3.4); sound.play('steen0', { v: 0.8, at, rate: 0.9 }); }
@@ -119,6 +125,7 @@ export class Spectacle {
         if (wood && d < 90) fleet.views[c.id].shards(Math.round((4 + 7 * k) * rate), e.x, e.y + 0.3, e.z, true); for (let i = 0, n = (3 + 6 * k) * rate; i < n; i++) parts.add(DUST, e.x + R() * 2, e.y + Math.random(), e.z + R() * 2, c.v[0] * 0.4 + R() * 5, 0.6 + Math.random() * 2, c.v[2] * 0.4 + R() * 5, 0.8 + Math.random(), 0.4, 2.0); if (c.isPlayer) shake = Math.max(shake, 0.10 + 0.25 * k);
       }
     }
+    if (L.fury && L.fury.t0 !== null) { this.craters.smoke(dt, race.time, L.boulders, cp, parts, rate); const a = race.time - L.fury.t0; if (dt && a > 0 && a < 16) shake = Math.max(shake, 0.16 * L.fury.power(race.time)); }
     L.events.length = 0; const dust = this.world.track.land.dust ?? 1;
     // stofsliert achter rollende stenen
     if (L.active) for (const b of L.boulders) if (b.on && !b.still) { const s = Math.hypot(...b.v); if (s > 3 && Math.random() < dt * 14 * rate * Math.min(1, b.r) && Math.hypot(b.p[0] - cp.x, b.p[2] - cp.z) < 150) parts.add(DUST, b.p[0], b.p[1] - b.r * 0.6, b.p[2], b.v[0] * 0.2 + R(), 0.6 + Math.random(), b.v[2] * 0.2 + R(), 1.6 + Math.random(), 0.5, 1.2 + b.r * 1.6); }

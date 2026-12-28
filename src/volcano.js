@@ -58,24 +58,24 @@ class Fumes {
     for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } // door elkaar, dan blijft er bij "weinig" overal iets over
     const n = this.n = list.length, g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     g.setAttribute('iA', new THREE.InstancedBufferAttribute(Float32Array.from(list.flatMap((l) => l.slice(0, 4))), 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(Float32Array.from(list.flatMap((l) => l.slice(4))), 4)); g.instanceCount = n;
-    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: pick(...AIR, 'tRock'), vertexShader: /* glsl */ `attribute vec4 iA,iB; uniform float uTime; varying vec2 vU; varying vec4 vC; varying vec3 vW;
+    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: pick(...AIR, 'tRock', 'uFury'), vertexShader: /* glsl */ `attribute vec4 iA,iB; uniform float uTime,uFury; varying vec2 vU; varying vec4 vC; varying vec3 vW;
       void main(){ float t = fract(uTime/iB.z+iB.y), h = fract(iB.y*17.3), size = iA.w, turn = iB.y*40.0+t*(h-0.5)*2.0, al; vec3 p = iA.xyz;
-        if (iB.x > 2.5) { float s = t*iB.z, a = iB.y*47.0; p += vec3(cos(a)*(2.0+h*7.0), iB.w, sin(a)*(2.0+h*7.0))*s; p.y -= 6.75*s*s; al = 1.0-smoothstep(0.75,1.0,t); size *= 1.0-0.4*t; }
-        else { float big = iB.x < 0.5 ? 1.0 : 0.0; p.y += iB.w*(t*1.3-0.3*t*t); p.xz += vec2(-0.89,0.45)*iB.w*mix(0.45,1.15,big)*t*t + vec2(sin(uTime*0.4+iB.y*30.0),cos(uTime*0.33+iB.y*50.0))*size*0.12; size *= 0.35+1.25*t; al = smoothstep(0.0,0.10,t)*(1.0-smoothstep(0.45,1.0,t)); }
+        if (iB.x > 2.5) { float s = t*iB.z, a = iB.y*47.0; p += vec3(cos(a)*(2.0+h*7.0)*(1.0+1.6*uFury), iB.w*(1.0+0.75*uFury), sin(a)*(2.0+h*7.0)*(1.0+1.6*uFury))*s; p.y -= 6.75*s*s; al = 1.0-smoothstep(0.75,1.0,t); size *= (1.0-0.4*t)*(1.0+1.3*uFury); }
+        else { float big = iB.x < 0.5 ? 1.0 : 0.0; p.y += iB.w*(t*1.3-0.3*t*t); p.xz += vec2(-0.89,0.45)*iB.w*mix(0.45,1.15,big)*t*t + vec2(sin(uTime*0.4+iB.y*30.0),cos(uTime*0.33+iB.y*50.0))*size*0.12; size *= (0.35+1.25*t)*(1.0+0.55*big*uFury); al = smoothstep(0.0,0.10,t)*(1.0-smoothstep(0.45,1.0,t)); }
         vec3 q = (viewMatrix*vec4(p,1.0)).xyz; float d = -q.z; if (iB.x > 0.5 && iB.x < 2.5) al *= smoothstep(1.5,9.0,d)*(1.0-smoothstep(200.0,280.0,d));
         float c = cos(turn), s = sin(turn); q.xy += mat2(c,s,-s,c)*position.xy*size; vU = position.xy; vW = p+vec3(0.0,position.y*size*0.5,0.0); vC = vec4(iB.x,iB.y,t,al); gl_Position = projectionMatrix*vec4(q,1.0); if (al <= 0.003) gl_Position = vec4(2.0,2.0,2.0,1.0); }`,
-    fragmentShader: /* glsl */ `varying vec2 vU; varying vec4 vC; varying vec3 vW; uniform sampler2D tRock; uniform vec3 uSunC,uAmb,uSun; uniform float uTime; ${HAZE}
+    fragmentShader: /* glsl */ `varying vec2 vU; varying vec4 vC; varying vec3 vW; uniform sampler2D tRock; uniform vec3 uSunC,uAmb,uSun; uniform float uTime,uFury; ${HAZE}
       void main(){ float d = length(vU); if (d > 1.0) discard; vec3 v = vW-cameraPosition;
         if (vC.x > 2.5) { gl_FragColor = vec4(mix(vec3(7.0,2.4,0.35),vec3(2.2,0.28,0.02),vC.z)*(1.0-0.5*d), vC.w*(1.0-smoothstep(0.5,1.0,d))); return; }
         vec2 u = vU*0.17+vC.y*vec2(7.0,3.0); float n = texture2D(tRock,u-vec2(0.0,uTime*0.004)).b*0.55+texture2D(tRock,u*2.3+0.4).b*0.45, a = smoothstep(0.95,0.25,d+(0.5-n)*1.5)*vC.w;
         vec3 alb = vC.x < 0.5 ? vec3(0.135,0.125,0.122) : vC.x < 1.5 ? vec3(0.17,0.155,0.15) : vec3(0.72,0.74,0.76); float top = 0.45+0.75*n+0.35*vU.y;
         vec3 c = alb*(uAmb*0.75+uSunC*1.9*(0.35+0.65*top)*(0.7+0.9*pow(max(dot(normalize(v),uSun),0.0),4.0)));
-        if (vC.x < 0.5) c += vec3(1.9,0.36,0.03)*pow(1.0-vC.z,7.0)*(0.3+n); else if (vC.x < 1.5) c += vec3(0.85,0.17,0.02)*pow(1.0-vC.z,4.0)*n; // van onderen verlicht door de lava
-        a *= vC.x < 0.5 ? 0.62 : vC.x < 1.5 ? 0.22 : 0.26; float hz = hazeAmount(v,cameraPosition.y); gl_FragColor = vec4(mix(c,hazeColor(normalize(v)),hz),a); }` });
+        if (vC.x < 0.5) c += vec3(1.9,0.36,0.03)*pow(1.0-vC.z,7.0-4.0*uFury)*(0.3+n)*(1.0+2.5*uFury); else if (vC.x < 1.5) c += vec3(0.85,0.17,0.02)*pow(1.0-vC.z,4.0)*n; // van onderen verlicht door de lava
+        a *= vC.x < 0.5 ? 0.62+0.3*uFury : vC.x < 1.5 ? 0.22 : 0.26; float hz = hazeAmount(v,cameraPosition.y); gl_FragColor = vec4(mix(c,hazeColor(normalize(v)),hz),a); }` });
     const m = this.m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 17; scene.add(m);
   }
-  tune(q) { this.m.geometry.instanceCount = Math.round(this.n * q.fume); this.m.visible = q.fume > 0; }
-  update() {}
+  tune(q) { this.q = q.fume; this.m.geometry.instanceCount = Math.round(this.n * Math.max(0.3, q.fume)); this.m.visible = q.fume > 0; }
+  update() { this.m.visible = this.q > 0 || U.uFury.value > 0; } // bij een uitbarsting is er altijd iets te zien, ook met de rook uit
 }
 
 // ---------- as en vonken ----------

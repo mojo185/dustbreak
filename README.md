@@ -35,6 +35,8 @@ Na de finish zie je met `Herhaling` de mooiste crashes en sprongen van de race t
 
 Op Vuureiland maakt lava de boost gevaarlijker: vlakbij loopt de balk tot 70% sneller vol en koelt de motor tot 70% trager af. De balk gloeit dan oranje. Je rijdt nooit door de lava: waar de weg een stroom kruist ligt een brug met leuning, en alleen wie ernaast belandt verhit heel snel en ontploft. Na elke lavastroom langs de weg ligt een warme bron, en die koelt net zo hard als ander water. Op de asvlakte is de weg twee keer zo breed.
 
+Een keer per race barst de vulkaan uit, in de eerste ronde bij het begin van de asvlakte. Eerst rommelt de berg, daarna vliegen er gloeiende blokken over het eiland. Waar er een neerkomt zie je vooraf een gloeiende ring op de weg en een stip op de kaart. Elke inslag blijft de rest van de race liggen: zes kraters met een blok op de ene helft van de weg (de andere helft blijft altijd vrij) en op de asvlakte een nieuwe schans. Een vol raak blok is total loss, over een krater rijden niet. Uitzetten kan met `Uitbarsting` bij de beeldinstellingen; in een kamer telt de keuze van de host.
+
 Op Schuimkust rijd je langs zee over een breed strand. Elke acht seconden spoelt er een golf over de baan. Door de branding rijden remt wat af, maar koelt je boost; aan de landkant is het droog en ligt een schans.
 
 Op Vorstpas zuigt de diepe sneeuw zoals modder, en ook daar blijven je sporen liggen. Op blauw ijs, zoals het bevroren meer, heb je veel minder grip: stuur en rem er vroeg.
