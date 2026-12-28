@@ -66,7 +66,7 @@ export function buildWorld(id = 'ravijn') {
   const branch = sampleRoute([MAIN[FORK - 1], MAIN[FORK], ...BRANCH, MAIN[MERGE], MAIN[MERGE + 1]], false);
   for (let i = 0; i < branch.n; i++) branch.prog[i] = lerp(main.prog[iF], main.prog[iM], i / (branch.n - 1));
   branch.from = iF; branch.to = iM;
-  const world = { clock: 0 }, routes = [main, branch], flat = main.y.slice(); // flat: het verloop van de baan zonder schansen, plassen en meer; clock: tijd van de race, voor de golven
+  const world = { clock: 0, gale: 0 }, routes = [main, branch], flat = main.y.slice(); // flat: het verloop van de baan zonder schansen, plassen en meer; clock: tijd van de race, voor de golven
 
   // Bevroren meer: overal even hoog, ook waar de baan eroverheen gaat. at = 1 op de oever, kleiner is op het ijs.
   const lake = T.lake && { x: T.lake[0], z: T.lake[1], rx: T.lake[2], rz: T.lake[3], y: 0, at(x, z) { const a = (x - this.x) / this.rx, b = (z - this.z) / this.rz; return Math.hypot(a, b) + (fbm(x * 0.02 + 60, z * 0.02 + 15, 3) - 0.5) * 0.34; } };
@@ -254,7 +254,7 @@ export function buildWorld(id = 'ravijn') {
   };
 
   // diepte van het water op een plek (0 = droog)
-  const waterAt = (x, z) => { for (const f of fords) { const a = (x - f.x) * f.tx + (z - f.z) * f.tz, b = (z - f.z) * f.tx - (x - f.x) * f.tz; if (Math.abs(a) < f.l && Math.abs(b) < f.w) return Math.max(0, f.y - height(x, z)); } return coast ? Math.max(0, coast.water(x, z, world.clock) - height(x, z)) : 0; };
+  const waterAt = (x, z) => { for (const f of fords) { const a = (x - f.x) * f.tx + (z - f.z) * f.tz, b = (z - f.z) * f.tx - (x - f.x) * f.tz; if (Math.abs(a) < f.l && Math.abs(b) < f.w) return Math.max(0, f.y - height(x, z)); } return coast ? Math.max(0, coast.water(x, z, world.clock, world.gale) - height(x, z)) : 0; };
 
   // Berghutten: zo vlak mogelijk naast de baan, met de voorkant naar de baan. De grond eronder wordt afgevlakt.
   const huts = []; for (const p of T.huts || []) {

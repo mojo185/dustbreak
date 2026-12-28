@@ -1,10 +1,12 @@
 // Voertuigfysica: star lichaam met vier geveerde wielen op de hoogtekaart. Geen three.js.
 // Lokale assen: +z vooruit, +y omhoog, +x is LINKS.
 import { clamp, lerp, smooth } from './noise.js';
+import { BLOWS, CORE, PULL, full, gust, light, shelter, spoutAt } from './gale.js';
 
 export const G = 13.5;
 // Lava: hoeveel sneller de boost verhit en hoeveel trager hij afkoelt vlak naast lava, en hoeveel hitte erbij komt per seconde met alle wielen erin
 export const LAVA = { boost: 0.7, cool: 0.7, touch: 0.6 };
+const GUST = 8.5, LIFT = 9; // orkaan: hoe hard een rukwind duwt en hoe snel de waterhoos een wagen optilt, voor een wagen van 1700 kilo
 const LEAN = 0.19; // vanaf deze dwarshelling bij het loskomen slaat de auto om zijn as; de auto zelf moet dan ook echt scheef hangen
 // view: camera-afstand, schaal voor de camera, ooghoogte op de kap, en voor de filmische start de plek van het hoofd en de hoek waaruit gefilmd wordt.
 // thud en tone: hoe laag landingen en klappen klinken. dust: maat van de stofwolken. paint: hoogte van livrei en opspattende modder op de carrosserie. tower: bovenkant van de veerpoten, als de standaard door het plaatwerk zou steken.
@@ -41,7 +43,7 @@ export class Car {
     this.input = { steer: 0, gas: 0, brake: 0, hand: false, boost: false };
     this.steer = 0; this.heat = 0; this.boosting = false; this.wrecked = 0; this.dirt = 0; this.air = 0; this.landed = 0; this.hit = 0; this.upside = 0; this.assist = 1;
     this.events = []; this.speed = 0; this.inMud = 0; this.dead = false; this.ghost = 0;
-    this.tumble = 0; this.roll = 0; this.damage = 0; this.lean = 0; this.fling = 0; this.inWater = 0; this.wade = 0; this.tug = 0; this.kind = 0.45; this.near = 0; this.inLava = 0; this.rain = 0; /* regen van een orkaan, zie race.js */ this.sink = 0; this.sv = 0; this.hold = 1.25; this.lost = 0; this.bank = 0; this.bankV = 0; this.lift = 0; this.wob = 0; this.wobV = 0; // alleen de motor: sv = snelheid van het stuur, hold = grip onder de banden, bank = hoe ver hij in de bocht hangt, lift = voorwiel omhoog, wob = wiebelen na een stootje
+    this.tumble = 0; this.roll = 0; this.damage = 0; this.lean = 0; this.fling = 0; this.inWater = 0; this.wade = 0; this.tug = 0; this.kind = 0.45; this.near = 0; this.inLava = 0; this.rain = 0; /* regen van een orkaan, zie race.js */ this.swept = 0; /* opgetild door de waterhoos */ this.wind = 0; this.sink = 0; this.sv = 0; this.hold = 1.25; this.lost = 0; this.bank = 0; this.bankV = 0; this.lift = 0; this.wob = 0; this.wobV = 0; // alleen de motor: sv = snelheid van het stuur, hold = grip onder de banden, bank = hoe ver hij in de bocht hangt, lift = voorwiel omhoog, wob = wiebelen na een stootje
     // tumble > 0: de auto is uit balans geslagen en de rijhulp laat hem rollen, tug = ruk aan het stuur door een spoor, wade = waterdiepte, sink = hoeveel losse modder er onder de wielen ligt
     this.load = clamp((Math.log2(s.mass) - 9.4) / 2.7); this.grab = 0.05 + 0.24 * Math.min(1.6, s.mudDrag);
   }
@@ -49,7 +51,7 @@ export class Car {
     const h = this.world.top ? this.world.top(x, z) : this.world.height(x, z);
     this.p[0] = x; this.p[2] = z; this.p[1] = (y ?? h) + this.wheels[2].R + this.spec.L - this.spec.sag + 0.35;
     const yaw = Math.atan2(tx, tz); this.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
-    this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.wrecked = 0; this.dead = false; this.upside = 0; this.heat = 0; this.steer = 0; this.tumble = 0; this.roll = 0; this.damage = 0; this.sv = 0; this.hold = 1.25; this.lost = 0; this.bank = 0; this.bankV = 0; this.lift = 0; this.wob = 0; this.wobV = 0; this.axes();
+    this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.wrecked = 0; this.dead = false; this.upside = 0; this.heat = 0; this.steer = 0; this.tumble = 0; this.roll = 0; this.damage = 0; this.swept = 0; this.sv = 0; this.hold = 1.25; this.lost = 0; this.bank = 0; this.bankV = 0; this.lift = 0; this.wob = 0; this.wobV = 0; this.axes();
     for (const w of this.wheels) { w.comp = this.spec.sag; w.gx = null; w.bed = 0; w.whirl = 0; w.carry = 0; } this.tug = 0;
   }
   axes() {
@@ -81,6 +83,18 @@ export class Car {
   }
   // Uit balans door een harde klap: even geen rijhulp, dus de auto kan omslaan
   topple(k) { if (!this.wrecked && this.ghost <= 0) this.tumble = Math.max(this.tumble, Math.min(1.5, k)); }
+  // De orkaan: rukwinden van zee, die je in de lucht harder raken, en de waterhoos, die je naar zich toe trekt en in zijn kern optilt en weggooit
+  blow(dt) {
+    const { p, v, w, u, f, world } = this, g = world.gale, L = light(this.spec.mass); this.wind = 0;
+    const blast = full(g) * gust(world.clock); if (blast > 0.01) { const a = (this.wind = blast * (1 - shelter(world, ...p))) * GUST * L * (this.air > 0.1 ? 0.9 : 1) * dt; v[0] += BLOWS[0] * a; v[2] += BLOWS[1] * a; }
+    if (this.swept > 0) { // hij blijft rechtop en komt op zijn wielen neer
+      this.swept -= dt; if (this.air > 0) { this.fling = 0; this.roll = 0; const r = w[0] * f[0] + w[1] * f[1] + w[2] * f[2], x = w[0] * this.x[0] + w[1] * this.x[1] + w[2] * this.x[2], k = dt * 5; for (let i = 0; i < 3; i++) w[i] -= (f[i] * r + this.x[i] * x) * k; w[0] -= u[2] * 14 * dt; w[2] += u[0] * 14 * dt; }
+    }
+    const [sx, sz] = spoutAt(world.clock, g), dx = sx - p[0], dz = sz - p[2], d = Math.hypot(dx, dz) || 1; if (d > PULL || g < 0.5) return;
+    const k = (1 - d / PULL) * smooth(0.5, 0.9, g) * L * dt, a = 9 * k, b = 6 * k; v[0] += (dx * a - dz * b) / d; v[2] += (dz * a + dx * b) / d;
+    if (d > CORE || this.swept > 0 || this.wrecked || this.ghost > 0 || this.remote) return;
+    this.swept = 5; v[1] = Math.max(v[1], 0) + LIFT * lerp(1, L, 0.6); v[0] *= 0.62; v[2] *= 0.62; w[1] += (dx * f[2] - dz * f[0] > 0 ? -1 : 1) * 1.1; this.events.push({ t: 'hoos' });
+  }
   // Houding van de motor: hangen in de bocht, het voorwiel dat licht wordt bij vol gas en nawiebelen na een stootje. k = zijwaartse versnelling, in keren de zwaartekracht.
   // Dit is alleen beeld: het rekenlichaam blijft recht op de grond staan. Ook de herhaling gebruikt dit.
   ride(dt, k) {
@@ -96,7 +110,7 @@ export class Car {
     this.axes();
     if (this.ghost > 0) this.ghost -= dt;
     if (this.wrecked) this.wrecked += dt;
-    v[1] -= G * dt;
+    v[1] -= G * dt; if (world.gale > 0) this.blow(dt);
     const vf = v[0] * f[0] + v[1] * f[1] + v[2] * f[2]; this.speed = vf;
     const spd = Math.hypot(v[0], v[1], v[2]);
     const alive = !this.wrecked;
@@ -190,7 +204,7 @@ export class Car {
       // Een scheve afzet gooit de auto in een rol: alleen het terrein bepaalt dat, niet de knoppen. Hoe langer de sprong, hoe rustiger hij draait.
       if (this.air <= dt * 1.5) { const T = (v[1] + Math.sqrt(Math.max(0, v[1] * v[1] + 2 * G * 0.8))) / G, s0 = this.lean; this.fling = !s.bike && !loose && spd > 18 && T > 0.7 && Math.abs(s0) > LEAN && x[1] * Math.sign(s0) > LEAN * 0.8 ? Math.sign(s0) * clamp(6.4 / T, 4, 8.5) : 0; }
       // Een motor maakt geen barrelroll: de rijder trekt hem weer recht. Zwaait hij te hevig of hangt hij al bijna ondersteboven, dan is er geen houden meer aan en valt hij.
-      if (s.bike && !this.lost) { const tilt = Math.atan2(x[1], u[1]), swing = tilt + rr * 0.14; if (Math.abs(this.air <= dt * 1.5 ? swing : tilt) > (this.air <= dt * 1.5 ? 0.85 : 1.4)) this.lost = Math.sign(swing) || 1; }
+      if (s.bike && !this.lost && !(this.swept > 0)) { const tilt = Math.atan2(x[1], u[1]), swing = tilt + rr * 0.14; if (Math.abs(this.air <= dt * 1.5 ? swing : tilt) > (this.air <= dt * 1.5 ? 0.85 : 1.4)) this.lost = Math.sign(swing) || 1; }
       if (this.lost) { const k = clamp(this.lost * 3.2 - rr, -1, 1) * 14 * dt * (Math.abs(Math.atan2(x[1], u[1])) < 1.5 ? 1 : 0); w[0] += f[0] * k; w[1] += f[1] * k; w[2] += f[2] * k; }
       const spin = this.fling && ar < 5.4; if (spin) { const k = clamp(this.fling - rr, -1, 1) * 26 * dt; w[0] += f[0] * k; w[1] += f[1] * k; w[2] += f[2] * k; }
       const g = (spin || loose ? 0 : ar > 2.5 ? 9 : 2.4) * dt; if (!spin && ar > 2.5 && u[1] > 0.5) { const k = rr * Math.min(1, dt * 7); w[0] -= f[0] * k; w[1] -= f[1] * k; w[2] -= f[2] * k; }

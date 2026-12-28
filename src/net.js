@@ -13,7 +13,7 @@ import { cleanLight } from './light.js';
 import { cleanModel } from './garage.js';
 import { clamp } from './noise.js';
 
-export const PROTO = 11, MAX = MAX_RACERS, RATE = 20; // PROTO ophogen zodra berichten of rijgedrag veranderen: oud en nieuw kunnen niet samen rijden
+export const PROTO = 12, MAX = MAX_RACERS, RATE = 20; // PROTO ophogen zodra berichten of rijgedrag veranderen: oud en nieuw kunnen niet samen rijden
 export const CODE = 8; // letters in een kamercode
 const SIZE = 46,  LOST = 1.2, WHY = ['', 'oververhit', 'geramd', 'dak', 'val', 'geplet', 'steen', 'wand', 'rots', 'door jou', 'lava'];
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // zonder I en O, die lijken op 1 en 0
@@ -51,7 +51,7 @@ export function unpack(b) {
 export class Room {
   constructor(line, me, on = {}, clock = () => performance.now()) {
     this.line = line; this.host = line.host; this.on = on; this.clock = clock; this.play = null; this.closed = false; this.plan = null;
-    this.offset = 0; this.pings = []; this.nextPing = -Infinity; this.hostId = null; this.track = Object.keys(TRACKS)[0]; this.laps = 2; this.light = 'dag'; this.ready = null; this.bots = 7; this.types = this.models = () => []; /* host: voertuigen van de bots */
+    this.offset = 0; this.pings = []; this.nextPing = -Infinity; this.hostId = null; this.track = Object.keys(TRACKS)[0]; this.laps = 2; this.light = 'dag'; this.ready = null; this.bots = 7; this.types = this.models = () => []; /* host: voertuigen van de bots */ this.windy = () => true; /* host: mag de orkaan komen */
     this.me = { id: this.host ? 'host' : null, name: cleanName(me.name), type: cleanType(me.type), model: cleanModel(me.model), track: null, light: null }; this.players = this.host ? [this.me] : [];
     line.open = (id) => this.opened(id); line.shut = (id) => this.lost(id); line.data = (id, d) => this.receive(id, d);
   }
@@ -84,9 +84,9 @@ export class Room {
     if (!this.host || this.play) return;
     const looks = [7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6], people = this.players.map((p, k) => ({ name: p.name, type: p.type, model: p.model, own: p.id, human: true, look: looks[k] })), free = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11].filter((l) => !people.some((p) => p.look === l));
     const types = this.types(), models = this.models(), crew = [...DRIVERS.slice(0, this.seats).map((d, k) => ({ name: d.name, type: cleanType(types[k] || d.type), model: cleanModel(models[k]), own: 'host', human: false, look: free[k] })), ...people.reverse()]; // bots vooraan, de host als laatste
-    const plan = { t: 'start', seed, track: this.track, laps: this.laps, light: this.light, at: this.now() + lead, crew }; this.all(plan); this.begin(plan); this.share();
+    const plan = { t: 'start', seed, track: this.track, laps: this.laps, light: this.light, windy: !!this.windy(), at: this.now() + lead, crew }; this.all(plan); this.begin(plan); this.share();
   }
-  begin(m) { this.plan = { seed: m.seed, track: m.track, laps: m.laps, light: cleanLight(m.light), at: m.at, crew: m.crew.map((c) => ({ ...c, me: c.human && c.own === this.me.id })) }; this.play = new Play(this, this.plan); this.on.start?.(this.plan); }
+  begin(m) { this.plan = { seed: m.seed, track: m.track, laps: m.laps, light: cleanLight(m.light), windy: m.windy !== false, at: m.at, crew: m.crew.map((c) => ({ ...c, me: c.human && c.own === this.me.id })) }; this.play = new Play(this, this.plan); this.on.start?.(this.plan); }
   // Terug naar de kamer na een race. De host neemt iedereen mee.
   back() { this.play?.detach(); this.play = null; this.plan = null; if (this.host) { this.all({ t: 'terug' }); this.share(); } else this.on.change?.(); }
 
@@ -109,7 +109,7 @@ export class Room {
   fromHost(m) {
     if (m.t === 'pong') { if (!Number.isFinite(m.a) || !Number.isFinite(m.b)) return; const t = this.clock(), rtt = t - m.a; if (rtt < 0) return; this.pings.push({ rtt, off: m.b + rtt / 2 - t }); if (this.pings.length > 12) this.pings.shift(); const best = this.pings.reduce((a, b) => (b.rtt < a.rtt ? b : a)); this.offset = best.off; this.rtt = best.rtt; }
     else if (m.t === 'kamer') { if (!Array.isArray(m.players) || m.players.length > MAX || !Object.hasOwn(TRACKS, m.track)) return; this.me.id = String(m.you); this.players = m.players.map((p) => ({ id: String(p.id), name: cleanName(p.name), type: cleanType(p.type), model: cleanModel(p.model), track: String(p.track), light: String(p.light) })); this.track = m.track; this.laps = clamp(m.laps | 0, 1, 9); this.light = cleanLight(m.light); this.bots = clamp(m.bots | 0, 0, MAX - 1); this.busy = !!m.busy; this.on.change?.(); }
-    else if (m.t === 'start') { if (this.play || !Array.isArray(m.crew) || m.crew.length < 2 || m.crew.length > MAX || !Object.hasOwn(TRACKS, m.track) || !Number.isFinite(m.at) || !Number.isFinite(m.seed)) return; const crew = m.crew.map((c) => ({ name: cleanName(c?.name), type: cleanType(c?.type), model: cleanModel(c?.model), own: String(c?.own), human: !!c?.human, look: clamp(c?.look | 0, 0, 11) })); if (crew.filter((c) => c.human && c.own === this.me.id).length !== 1) return; this.begin({ seed: m.seed, track: m.track, laps: clamp(m.laps | 0, 1, 9), light: m.light, at: m.at, crew }); }
+    else if (m.t === 'start') { if (this.play || !Array.isArray(m.crew) || m.crew.length < 2 || m.crew.length > MAX || !Object.hasOwn(TRACKS, m.track) || !Number.isFinite(m.at) || !Number.isFinite(m.seed)) return; const crew = m.crew.map((c) => ({ name: cleanName(c?.name), type: cleanType(c?.type), model: cleanModel(c?.model), own: String(c?.own), human: !!c?.human, look: clamp(c?.look | 0, 0, 11) })); if (crew.filter((c) => c.human && c.own === this.me.id).length !== 1) return; this.begin({ seed: m.seed, track: m.track, laps: clamp(m.laps | 0, 1, 9), light: m.light, windy: m.windy !== false, at: m.at, crew }); }
     else if (m.t === 'nee') { this.closed = true; this.line.close(); this.on.error?.({ versie: 'Jullie hebben niet dezelfde versie van het spel. Herlaad allebei de pagina.', vol: 'Deze kamer is vol.', bezig: 'De race is al begonnen. Probeer het zo nog eens.' }[m.why] || 'Meedoen lukt niet.'); }
     else if (m.t === 'terug') { if (this.play) this.back(); }
     else this.play?.message(this.hostId, m);
@@ -122,7 +122,7 @@ export class Room {
 export class Play {
   constructor(room, plan) { this.room = room; this.plan = plan; this.race = null; this.sent = -1; this.inbox = []; this.claims = new Map(); }
   attach(race) {
-    this.race = race; race.net = this; race.time = this.time();
+    this.race = race; race.net = this; race.time = this.time(); race.windy = this.plan.windy;
     for (const c of race.cars) { const m = this.plan.crew[c.id]; c.own = m.own; if (m.own !== this.room.me.id) this.makeRemote(c); }
     this.life = race.world.life; if (this.life) { const orig = this.life.drop; this.life.drop = (z) => { if (z.done) return; orig.call(this.life, z); this.report({ t: 'rots', z: this.life.zones.indexOf(z) }); }; this.rawDrop = orig; }
     return race;

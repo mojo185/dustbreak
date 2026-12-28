@@ -8,7 +8,7 @@ export const OPTIONS = [
   { key: 'up', name: 'Slim opschalen', hint: 'Rekent minder beeldpunten uit en verscherpt het resultaat', pick: [['Uit', { up: 1 }], ['Licht', { up: 0.8 }], ['Sterk', { up: 0.65 }]] },
   { group: 'Weer' },
   { key: 'storm', name: 'Zandstorm', keep: true, hint: 'Trekt soms tijdens een race over de baan', pick: [['Uit', { storm: false }], ['Aan', { storm: true }]] },
-  { key: 'gale', name: 'Orkaan', keep: true, hint: 'Trekt tijdens de race over de strandbaan', pick: [['Uit', { gale: false }], ['Aan', { gale: true }]] },
+  { key: 'gale', name: 'Orkaan', keep: true, hint: 'Op de strandbaan: rukwinden, hoge golven en een waterhoos op de weg. In een kamer beslist de host', pick: [['Uit', { gale: false }], ['Aan', { gale: true }]] },
   { key: 'flakes', name: 'Sneeuwval', keep: true, hint: 'Op de sneeuwbaan', pick: [['Uit', { flakes: 0 }], ['Weinig', { flakes: 260 }], ['Gewoon', { flakes: 520 }], ['Veel', { flakes: 1400 }]] },
   { key: 'ash', name: 'As en vonken', keep: true, hint: 'Op het vulkaaneiland', pick: [['Uit', { ash: 0 }], ['Weinig', { ash: 200 }], ['Gewoon', { ash: 450 }], ['Veel', { ash: 1200 }]] },
   { key: 'fume', name: 'Vulkaanrook', keep: true, hint: 'Rook uit de krater en damp boven lava en bronnen', pick: [['Uit', { fume: 0 }], ['Weinig', { fume: 0.45 }], ['Veel', { fume: 1 }]] },

@@ -168,7 +168,7 @@ function nextClip(i) {
   if (i >= replay.clips.length) return endReplay(); const R = replay.load(i), c = R.clip, t0 = Math.max(rec.start, c.from - 1.2); race = R.race; sound.hold = true; sound.later.length = 0; parts.clear(); blast.clear(); R.seek(t0);
   film = R.dir.view(c.from, camera.aspect); camera.position.set(...film.p); camera.lookAt(...film.t); camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); land.culler.update(camera, film);
   const near = (g) => Math.hypot(g.p[0] - race.player.p[0], g.p[2] - race.player.p[2]) < 160; race.cars.forEach((g, id) => { const l = near(g) ? R.scars(id, t0) : [], to = R.t; fleet.views[id].restore(l, (t) => { R.t = t; g.wreckAt = null; R.pose(g, 0); }, R.mud(id)); R.t = to; g.wreckAt = l.length && l[l.length - 1].e.t === 'wreck' ? l[l.length - 1].T : g.wreckAt; R.pose(g, 0); });
-  weather.r = R.storm; const n = Math.ceil((c.from - t0) * 24); for (let k = 0; k < n; k++) { const dt = (c.from - t0) / n; U.uTime.value += dt; R.step(dt); spray(dt); blast.update(dt, parts, camera.position, q.blast ? q.rate * post.fx : 0, () => true); show.effects(dt, race, { parts, sound, fleet, say, bang }); } shake = flash = 0; sound.hold = false; sound.later.length = 0;
+  weather.r = R.storm; if (weather.gale) world.gale = R.storm; const n = Math.ceil((c.from - t0) * 24); for (let k = 0; k < n; k++) { const dt = (c.from - t0) / n; U.uTime.value += dt; R.step(dt); spray(dt); blast.update(dt, parts, camera.position, q.blast ? q.rate * post.fx : 0, () => true); show.effects(dt, race, { parts, sound, fleet, say, bang }); } shake = flash = 0; sound.hold = false; sound.later.length = 0;
   $('rtitle').textContent = c.title; $('rsub').textContent = c.sub; $('rnr').textContent = `Herhaling ${i + 1} van ${R.clips.length}`; fade = 1;
 }
 function endReplay(back = true) {
@@ -179,7 +179,7 @@ function endReplay(back = true) {
 function runReplay(dt) {
   if (input.hit('Escape')) { endReplay(); return 0; } if (['Space', 'Enter', 'ArrowRight'].some((k) => input.hit(k))) replay.skip = true;
   const out = replay.skip || replay.done; fade = clamp(fade + (out ? dt / 0.22 : -dt / 0.35)); if (out && fade >= 1) { replay.skip = false; nextClip(replay.i + 1); if (!replay) return 0; } $('fade').style.opacity = fade.toFixed(3);
-  slow = replay.speed(); const sd = replay.done ? 0 : dt * slow; U.uTime.value += sd; if (sd) replay.step(sd); film = replay.view(camera.aspect); weather.r = replay.storm; spray(sd); blast.update(sd, parts, camera.position, q.blast ? q.rate * post.fx : 0, (x, y, z) => land.culler.inView(x, y, z, 14)); weather.gusts(sd, parts, camera.position, race.player, q.rate); shake = Math.min(0.6, Math.max(shake, show.effects(sd, race, { parts, sound, fleet, say, bang }))); tracks.update(world); return sd;
+  slow = replay.speed(); const sd = replay.done ? 0 : dt * slow; U.uTime.value += sd; if (sd) replay.step(sd); film = replay.view(camera.aspect); weather.r = replay.storm; if (weather.gale) world.gale = replay.storm; spray(sd); blast.update(sd, parts, camera.position, q.blast ? q.rate * post.fx : 0, (x, y, z) => land.culler.inView(x, y, z, 14)); weather.gusts(sd, parts, camera.position, race.player, q.rate); shake = Math.min(0.6, Math.max(shake, show.effects(sd, race, { parts, sound, fleet, say, bang }))); tracks.update(world); return sd;
 }
 function newCup() { cup = Cup.fresh(); store.set('cup', cup.save()); }
 // Keuzes in het hoofdmenu: waar je rijdt (een baan of het kampioenschap) en waarmee
@@ -194,7 +194,7 @@ function leaveOnline() { const r = online; online = null; r?.play?.detach(); if 
 function makeLobby() {
   lobby = new Lobby($('lobby'), {
     name: () => cleanName(store.get('naam') || 'Racer'), setName: (t) => store.set('naam', t), type: () => type, model: () => garage.model(type), garage: openGarage, bots: () => bots, botCars: () => botPanel.show(), track: () => (mode === 'cup' ? world.id : mode), light: () => ownLight, lead: (INTRO + 1) * 1000,
-    tap: () => { sound.unlock(); goFull(); }, opened: (r) => { online = r; r.types = () => botTypes(botCars); r.models = () => botLook; }, left: () => { if (!online) return; online = null; toMenu(); },
+    tap: () => { sound.unlock(); goFull(); }, opened: (r) => { online = r; r.types = () => botTypes(botCars); r.models = () => botLook; r.windy = () => q.gale !== false; }, left: () => { if (!online) return; online = null; toMenu(); },
     events: { change: () => { if (!online) return; if (!online.play && ['race', 'pause', 'done', 'replay'].includes(state)) toLobby(); else syncTrack(); }, start: () => startOnline(), left: (n) => { if (state === 'race') say(`${n} is weg`, 1.6); }, gone: () => { if (['race', 'pause', 'done'].includes(state)) { say('Host is weg', 2); if (state === 'done') rankRows(); } else lobby.fail('De host heeft de kamer gesloten.'); } },
   });
   let turned = false; botPanel = new BotPanel($('botpanel'), { list: () => botCars, count: () => (online ? online.seats : bots), set: (l) => { botCars = l; turned = true; store.set('botcars', JSON.stringify(l)); }, close: () => { input.pressed.clear(); if (turned && state === 'menu' && !online) newRace(); turned = false; } }); $('botcars').onclick = () => botPanel.show();
@@ -319,6 +319,7 @@ function spray(dt) {
     if (c.boosting) for (let i = 0; i < 2; i++) if (Math.random() < dt * 60) { const e = fleet.views[id].exhaust, w = v3.set(...e).applyQuaternion(fleet.views[id].root.quaternion).add(fleet.views[id].root.position); parts.add(FIRE, w.x, w.y, w.z, c.v[0] * 0.93, c.v[1] + 0.3, c.v[2] * 0.93, 0.11, 0.13, 0.32); }
     for (const e of c.events) {
       if (e.t === 'land') { const n = Math.min(26, 8 + e.a * 16) * q.rate * (soaked() ? 0.5 : 1); for (let i = 0; i < n; i++) { const w = c.wheels[i & 3], a = Math.random() * 6.28, f = 2 + Math.random() * 4; parts.add(w.mud > 0.4 ? MUD : soaked() ? WATER : DUST, w.px, w.py + 0.2, w.pz, c.v[0] * 0.5 + Math.cos(a) * f, 0.6 + Math.random() * (w.mud > 0.4 ? 5 : 1.6), c.v[2] * 0.5 + Math.sin(a) * f, 0.9 + Math.random() * 1.2, w.mud > 0.4 ? 0.1 : 0.4, w.mud > 0.4 ? 0.15 : soaked() ? 1.4 : 2.4); } const wm = c.wheels.reduce((m, w) => Math.max(m, w.mud), 0); if (c.inWater > 0.2) splat(c, WET, 10 + e.a * 14, 13); else if (wm > 0.4) splat(c, CLOD, 6 + e.a * 10, 13); if (dist < 40) { sound.land(c, e.a); if (c.isPlayer) shake = Math.max(shake, Math.min(0.4, e.a * 0.26)); } }
+      if (e.t === 'hoos') { for (let i = 0, n = 26 * q.rate; i < n; i++) { const a = Math.random() * 6.28; parts.add(i & 1 ? MIST : WATER, c.p[0] + Math.cos(a) * 2, c.p[1] - 0.5 + Math.random() * 2, c.p[2] + Math.sin(a) * 2, c.v[0] - Math.sin(a) * 9, 3 + Math.random() * 7, c.v[2] + Math.cos(a) * 9, 0.7 + Math.random() * 0.6, 0.5, 2); } splat(c, WET, 30, 15); if (c.isPlayer) { say('Gegrepen door de waterhoos', 1.6); shake = Math.max(shake, 0.6); } } // opgetild
       if (e.t === 'hit') fleet.views[id].dent(e);
       if (e.t === 'roll') { if (c.isPlayer) say(e.n > 1 ? `${e.n}x barrelroll` : 'Barrelroll', 1.3); }
       if (e.t === 'hit' && dist < 70) { const n = Math.min(14, e.a * 1.4) * q.rate; for (let i = 0; i < n; i++) parts.add(SPARK, e.x, e.y, e.z, c.v[0] * 0.6 + R() * 9, 1 + Math.random() * 5, c.v[2] * 0.6 + R() * 9, 0.3 + Math.random() * 0.4, 0.022, 0); if (!(c.ht > U.uTime.value - 0.15)) { c.ht = U.uTime.value; sound.hit(c, e); if (c.isPlayer) shake = Math.max(shake, Math.min(0.7, e.a * 0.05)); } }
@@ -402,12 +403,13 @@ function update(dt) {
   gamepad(dt);
   if (state !== 'replay' && (input.hit('KeyP') || input.hit('Escape'))) { if (state === 'menu') { if (!lobby.open) goBack(); } else pause(); } if (input.hit('KeyC')) { camMode = (camMode + 1) % 3; cam.snap = true; } if (input.hit('KeyF')) showFps(); if (input.hit('KeyM')) mute(); if (state !== 'replay' && input.hit('Enter')) { if (state === 'menu') { if (part === 'wagen') closeGarage(); else if (part !== 'home' && !lobby.open && !botPanel.open) launch(); } else if (state === 'done') $('pgo').click(); else if (state === 'pause') pause(); }
   if (state === 'pause' && !live()) return 0; const sd = state === 'replay' ? runReplay(dt) : runRace(dt), p = race.player;
-  weather.update(sd, weather.gale ? q.gale !== false : q.storm !== false && !wet(), scene, say); // in de regen stuift er niets
+  if (state !== 'replay' && !race.net) race.windy = q.gale !== false; // in een kamer beslist de host
+  weather.update(sd, q.storm !== false && !wet(), scene, say); // in de regen stuift er niets
   const gale = weather.gale ? weather.here : 0; // hoe diep je in de orkaan zit
   { const L = duller(LIGHTS[world.light], weather.gale ? smooth(0.05, 0.85, weather.r) : 0), storm = L.rain || gale > 0.4, f = storm ? thunder.update(world.track.look.snow ? 0 : q.bolt, world.light, race.seed, state === 'menu' ? U.uTime.value : race.time + 60, camera.position, sound, state === 'menu' ? 0.35 : 0.9) : 0; if (!storm) thunder.off(); U.uRain.value = Math.max(L.rain, gale);
     sun.intensity = L.power * (1 - 0.55 * weather.here); scene.environmentIntensity = L.env * (1 - 0.35 * weather.here) * (1 + f * 2.5); sound.rain = Math.max(wet() ? 1 : 0, gale) * Math.min(1, 0.35 + q.rain / 2400) * (q.rain ? 1 : 0); }
   if (world.life.fury) { const f = world.life.fury; f.on = q.erupt !== false; U.uFury.value = state === 'menu' || (!f.on && !race.net) ? 0 : f.power(race.time); }
-  sound.storm = weather.power * 0.35 + weather.here * 0.65 + weather.near(camera.position) * 0.6 + gale * 0.3;
+  sound.storm = weather.power * 0.35 + weather.here * 0.65 + weather.near(camera.position) * 0.6 + gale * (0.1 + 0.6 * weather.gust);
   if (film?.cut) lens.clear(); // telkens een andere camera
   { const on = q.lens > 0 && state !== 'menu', [mud, water] = on ? thrown(race.cars, camera.position) : [0, 0], s = world.spout, fall = s && Math.hypot(s.x - camera.position.x, s.z - camera.position.z) < 11 ? 30 : 0; if (!on && lens.l.length) lens.clear();
     lens.step(sd, { mud, wet: water + fall + (on ? Math.max(wet() ? 1 : 0, gale) * Math.min(9, q.rain / 320) : 0), level: q.lens, speed: Math.abs(p.speed), melt: !!world.track.look.snow }); }

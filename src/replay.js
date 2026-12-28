@@ -181,5 +181,5 @@ export class Replay {
   scars(id, t) { let l = []; for (const x of this.rec.events) { if (x.T > t) break; if (x.id !== id) continue; if (x.e.t === 'respawn') l = []; else if (x.e.t === 'hit' || x.e.t === 'wreck') l.push(x); } return l; }
   view(aspect) { const v = this.dir.view(this.t, aspect); v.cut = v.n !== this.shot; this.shot = v.n; return v; }
   // De echte race terugzetten
-  close() { this.race.world.clock = this.real.time; const { L } = this; if (!L) return; L.fury?.at(Infinity); L.events.length = 0; L.boulders = this.old.boulders; L.active = this.old.active; L.things.forEach((o, i) => { if (this.old.broken[i] && !o.broken) { o.broken = true; for (const p of o.pieces) p.p[1] = -60; } else if (!this.old.broken[i] && o.broken) L.stand(o); }); for (const h of L.heli) h.new = true; }
+  close() { this.race.world.clock = this.real.time; this.race.world.gale = 0; const { L } = this; if (!L) return; L.fury?.at(Infinity); L.events.length = 0; L.boulders = this.old.boulders; L.active = this.old.active; L.things.forEach((o, i) => { if (this.old.broken[i] && !o.broken) { o.broken = true; for (const p of o.pieces) p.p[1] = -60; } else if (!this.old.broken[i] && o.broken) L.stand(o); }); for (const h of L.heli) h.new = true; }
 }

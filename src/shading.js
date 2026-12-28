@@ -9,7 +9,7 @@ import { SURF, RUN, UP } from './coast.js';
 
 export const LAMPS = 8; // zoveel koplampen verlichten hooguit tegelijk de weg
 export const sunDir = new THREE.Vector3(...SUN);
-export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tTrack: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, tPhoto: { value: null }, tPhotoN: { value: null }, tBounce: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uSnow: { value: 0 }, uLava: { value: 0 }, uFury: { value: 0 }, /* kracht van de uitbarsting, zie eruption.js */ uSea: { value: new THREE.Vector4(0, 1, 0, 0) }, /* klok van de golven, details aan, orkaan, is er een kust */ uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) }, fogNear: { value: 0 }, fogFar: { value: 0 },
+export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tSand: { value: null }, tTrack: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, tPhoto: { value: null }, tPhotoN: { value: null }, tBounce: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uSnow: { value: 0 }, uLava: { value: 0 }, uFury: { value: 0 }, /* kracht van de uitbarsting, zie eruption.js */ uSea: { value: new THREE.Vector4(0, 1, 0, 0) }, /* klok van de golven, details aan, orkaan, hoe hoog de golven oplopen (0 = geen kust) */ uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) }, fogNear: { value: 0 }, fogFar: { value: 0 },
   // spiegelbeeld: het vorige beeld met de afstand in alfa, de camera waarmee het gemaakt is, en (aan, stappen, groei per stap, lak). uFire: vuur dat licht geeft, plaats en sterkte, sterkste eerst (zie blast.js)
   tMir: { value: null }, uMirVP: { value: new THREE.Matrix4() }, uMirror: { value: new THREE.Vector4(0, 16, 1.6, 0) },
   // licht en weer, zie light.js: zon en hemel als verhouding tot de dag, nevel, nacht, regen, bliksem (richting en felheid) en koplampen (per lamp: plek en kracht, richting en bundel, dwarsrichting en halve afstand tussen de twee lampen)
@@ -478,8 +478,8 @@ export function terrainMaterial(far, lite = false) {
       #ifdef COAST
       { // strand: ribbels in het droge zand, donker en glad waar de golven komen, en een spiegelend laagje water vlak na een golf
         float sd = shoreZ(vWP.x)-vWP.z, on = 1.0-smoothstep(50.0,76.0,sd+(m.g-0.5)*16.0);
-        if (on > 0.01) { float y = vWP.y+(dt.b-0.5)*0.12+(m.b-0.5)*0.10, f = waveAt(vWP.x), n = floor(f), p = f-n, hi = p < UPT ? runUp(f) : waveSize(n)*RUNT, was = waveSize(n-1.0)*RUNT;
-          float damp = 1.0-smoothstep(0.66,1.02,y), film = max((1.0-smoothstep(hi-0.07,hi,y))*(p < UPT ? 1.0 : 1.0-0.80*(p-UPT)/(1.0-UPT)), (1.0-smoothstep(was-0.08,was,y))*0.22*(1.0-0.6*p)), pk = pack*(1.0-film);
+        if (on > 0.01) { float y = vWP.y+(dt.b-0.5)*0.12+(m.b-0.5)*0.10, f = waveAt(vWP.x), n = floor(f), p = f-n, hi = p < UPT ? runUp(f) : waveSize(n)*RUNT*uSea.w, was = waveSize(n-1.0)*RUNT*uSea.w;
+          float damp = 1.0-smoothstep(0.66,1.02,y/uSea.w), film = max((1.0-smoothstep(hi-0.07,hi,y))*(p < UPT ? 1.0 : 1.0-0.80*(p-UPT)/(1.0-UPT)), (1.0-smoothstep(was-0.08,was,y))*0.22*(1.0-0.6*p)), pk = pack*(1.0-film);
           vec3 sC = vec3(0.60,0.49,0.35)*(0.62+0.52*s1.b)*big*(1.0-0.24*pk)*(1.0+0.10*berm); sC *= mix(vec3(1.0), vec3(0.19,0.20,0.22), damp);
           float shell = smoothstep(0.80,0.90,texture2D(tSand, vWP.xz*0.71).a)*smoothstep(0.25,0.0,abs(y-0.80))*(1.0-pk); sC = mix(sC, vec3(0.72,0.66,0.58), shell*0.55); // vloedlijn met schelpen
           diffuseColor.rgb = mix(diffuseColor.rgb, sC, on);
@@ -487,7 +487,7 @@ export function terrainMaterial(far, lite = false) {
           float gl = on*max(film, damp*0.16)*(1.0-0.35*pk);
           if (gl > 0.02) { vec3 V = normalize(vWP-cameraPosition), wN = normalize(normalize(vWN)+vec3(s1.r-0.5,0.0,s1.g-0.5)*0.10), R = reflect(V,wN); R.y = max(R.y,0.02); float fr = 0.03+0.97*pow(1.0-max(dot(-V,wN),0.0),4.0);
             vec3 sk = textureLod(tSky, vec2(atan(R.z,R.x)/6.2831853+0.5, asin(R.y)/3.14159265+0.5), mix(4.0,1.0,film)).rgb*0.8*bake.g; sk = mix(sk, hazeColor(R), uSea.z*0.9); if (film > 0.2 && uSea.y > 0.5) { vec4 mi = mirror(vWP, R); sk = mix(sk, mi.rgb, mi.a); }
-            extra += (sk*fr + vec3(1.0,0.80,0.55)*uSunC*pow(max(dot(R,uSun),0.0),mix(40.0,240.0,film))*mix(0.5,5.0,film)*bake.r)*gl; newN = normalize(mix(newN, wN, gl)); }
+            extra += (sk*fr + vec3(1.0,0.80,0.55)*uSunC*pow(max(dot(R,uSun),0.0),mix(40.0,240.0,film))*mix(0.5,5.0,film)*bake.r*(1.0-0.95*uSea.z))*gl; newN = normalize(mix(newN, wN, gl)); }
           float left = exp(-pow((y-hi+0.035)/0.020,2.0))*step(UPT,p)*(1.0-p)*smoothstep(0.40,0.62,s1.b*0.4+dt.b*0.7); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95), left*on*0.8); // schuimrandje dat de golf achterlaat
         } }
       #endif

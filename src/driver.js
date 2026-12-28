@@ -1,6 +1,7 @@
 // Het brein van de tegenstanders: karakter, routekeuze, baanpositie, rammen, verdedigen en fouten maken. Geen three.js.
 import { clamp, lerp } from './noise.js';
 import { bikeSteer } from './vehicle.js';
+import { PULL, spoutAt } from './gale.js';
 
 // skill = tempo, ram = agressie, fout = foutgevoeligheid, hoog = voorkeur voor de hoge route, blok = verdedigen,
 // wrok = hoe lang hij een klap onthoudt, lef = tot welke motorhitte hij durft te boosten, lijn = vaste voorkeur in de baan (+ = links)
@@ -60,6 +61,8 @@ export class Driver {
     }
     // schans met een scheve schouder: daar kun je omrollen, alleen waaghalzen trekken zich er weinig van aan
     const [J, ji] = conv(0), ramp = race.world.jumps.find((q) => { if (!q.side || q.R !== J) return false; const a = J.closed ? (q.i - ji + J.n) % J.n : q.i - ji; return a >= 0 && a * step < 60; });
+    // orkaan: waar is de waterhoos als ik daar ben? En liever niet door het diepste water
+    const storm = race.world.gale > 0.4 ? [15, 35, 60, 90].map((d) => [conv(Math.round(d / step)), spoutAt(race.world.clock + d / Math.max(12, c.speed), race.world.gale)]) : null;
     let best = this.plan, bc = 1e9;
     for (let i = 0; i < LANES; i++) {
       const lane = lerp(-lim, lim, i / (LANES - 1)); let cost = Math.abs(lane - want) * 0.45 + Math.abs(lane - this.plan) * 0.3;
@@ -70,6 +73,7 @@ export class Driver {
         for (const s of race.world.rocksNear(x, z)) if (Math.hypot(s.x - x, s.z - z) < s.r + half + 0.5) cost += (s.r < 0.7 ? 1.5 : 7) * (1 - d / 60);
         const loose = race.world.life?.near(x, z, half + 0.7); if (loose) cost += (loose < 0.7 ? 1.5 : 8) * (1 - d / 60);
       }
+      if (storm) for (const [[Q, j], [sx, sz]] of storm) { const x = Q.x[j] + Q.tz[j] * lane, z = Q.z[j] - Q.tx[j] * lane; cost += 14 * Math.max(0, 1 - Math.hypot(x - sx, z - sz) / (PULL * 0.7)) + Math.min(2, race.world.waterAt(x, z) * 5); }
       if (cost < bc) { bc = cost; best = lane; }
     }
     this.plan = best;

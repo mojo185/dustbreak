@@ -1,12 +1,12 @@
 // Wedstrijd: startopstelling, tegenstanders, ronden, posities en herstarten na een crash.
 import { Car, collideCars } from './vehicle.js';
 import { Driver, DRIVERS, CUP_BOTS } from './driver.js';
-import { downpour } from './gale.js';
-import { lerp, rng } from './noise.js';
+import { full, span, swell } from './gale.js';
+import { clamp, lerp, rng } from './noise.js';
 
 export class Race {
   constructor(world, playerType = 'pickup', seed = 5, laps = world.track.laps, grid = null, crew = null, bots = CUP_BOTS, types = [], models = {}) { // grid = namen van voor naar achter, crew = online: wie op welke plek start, zie net.js; bots = aantal computerrijders, types = waar ze in rijden, models = { me, bots: [] }: in welk model, zie garage.js
-    this.seed = seed; world.clock = 0;
+    this.seed = seed; world.clock = 0; world.gale = 0; this.lead = 0; this.windy = true; // windy = mag de orkaan komen (instelling, in een kamer die van de host)
     this.world = world; this.laps = laps; this.time = -4; this.r = rng(seed); this.cars = []; this.finishOrder = []; this.demo = false;
     this.hunter = null; this.truce = 0; this.news = null; this.rams = 0; this.errs = {}; // hunter = wie de speler nu wil rammen, truce = tot wanneer de speler rust heeft
     const R = world.main; world.soil?.reset(); world.life?.reset(seed); // nieuwe race, verse modder, en alles staat weer overeind
@@ -42,6 +42,8 @@ export class Race {
     c.place(R.x[i] + R.tz[i] * best, R.z[i] - R.tx[i] * best, R.tx[i], R.tz[i]);
     const s = 14; c.v = [R.tx[i] * s, 0, R.tz[i] * s]; c.ghost = 1.6; c.off = 0; c.lat = best; c.ai.reset(); c.respawns++; c.events.push({ t: 'respawn' });
   }
+  // De orkaan volgt de koploper. Hij komt en gaat rustig, en valt snel weg als je hem uitzet
+  blow(dt) { const w = this.world; for (const c of this.cars) this.lead = Math.max(this.lead, c.total); w.gale += clamp((this.windy ? swell(span(w.track, this.laps), this.lead / this.laps) : 0) - w.gale, -dt * (this.windy ? 0.12 : 0.8), dt * 0.12); }
   // Raken deze twee elkaar in deze stap?
   contact(a, b) { return a.touch === b && a.touchT > this.time - 0.1; }
   // Botsingen onthouden, zodat tegenstanders terugpakken wie hen raakte
@@ -54,13 +56,12 @@ export class Race {
     });
   }
   step(dt) {
-    this.time += dt; this.net?.before(dt); this.world.clock = this.time; const go = this.time >= 0;
+    this.time += dt; this.net?.before(dt); this.world.clock = this.time; const go = this.time >= 0; if (this.world.track.gale) this.blow(dt); const rain = full(this.world.gale);
     for (const c of this.cars) {
       if (!go) { c.rev = c.input.gas; c.input.gas = 0; c.input.brake = 0; c.input.boost = false; c.input.steer = 0; const h = Math.exp(-dt * 9); c.v[0] *= h; c.v[2] *= h; }
       else if (!c.remote && (!c.isPlayer || this.demo || c.finished)) c.ai.drive(dt); // remote: een ander toestel rijdt deze auto
       if (c.finished) { c.input.boost = false; if (c.speed > 24) c.input.gas = 0; }
-      if (this.world.track.gale) c.rain = downpour(this.world, c.total, this.laps);
-      c.step(dt); this.track(c);
+      c.rain = rain; c.step(dt); this.track(c);
       if (go && !c.remote) {
         const far = c.dist > c.route.w[c.idx] + 16 || this.world.edgeAt(c.p[0], c.p[2]) > 40; c.off = far ? c.off + dt : 0;
         if ((c.wrecked > c.wreckTime) || c.upside > 1.6 || c.off > 2.2 || c.p[1] < -30) this.respawn(c);

@@ -36,13 +36,13 @@ ${noLamps()}${FIRELIGHT}
         float lip=0.050+0.05*n; foam=max(foam,(1.0-smoothstep(lip*0.5,lip,dep))*(p < ${UP.toFixed(2)} ? 1.0 : 0.65*(1.0-p))*step(s,14.0)*smoothstep(0.25,0.55,n+0.12)); }
       if(uSea.z>0.01){ vec4 l2=texture2D(tRock,vec2(w.x*0.045+w.z*0.012,w.z*0.013-w.x*0.004)+uTime*vec2(-0.010,-0.014)); foam=max(foam,uSea.z*smoothstep(8.0,45.0,s)*(smoothstep(0.56,0.74,l2.b*0.62+n*0.42)*0.75+smoothstep(0.50,0.66,l2.b*0.5+n1.b*0.5)*0.28)); } // schuimkoppen en slierten, uitgerekt met de wind
       foam=clamp(foam,0.0,1.0); if(uMirror.x > 0.5 && uSea.y > 0.5 && ds < 70.0 && s < 20.0 && foam < 0.6){ vec4 mi=mirror(w,R); sk=mix(sk,mi.rgb,mi.a); }
-      float far=smoothstep(30.0,400.0,ds), gl=max(dot(R,uSun),0.0); vec3 c=mix(body,sk,fr)+vec3(1.0,0.80,0.55)*uSunC*(pow(gl,mix(300.0,60.0,far))*mix(8.0,1.5,far)+pow(gl,14.0)*0.10)*bk.r+fireLight(w,N)*(body+0.05);
+      float far=smoothstep(30.0,400.0,ds), gl=max(dot(R,uSun),0.0); vec3 c=mix(body,sk,fr)+vec3(1.0,0.80,0.55)*uSunC*(pow(gl,mix(300.0,60.0,far))*mix(8.0,1.5,far)+pow(gl,14.0)*0.10)*bk.r*(1.0-0.95*uSea.z)+fireLight(w,N)*(body+0.05);
       c=mix(c,vec3(0.90,0.92,0.92)*(0.42*uAmb+0.95*bk.r*uSunC*(0.75+0.45*n))+fireLight(w,vec3(0.0,1.0,0.0))*0.6,foam*0.92); c*=mix(vec3(1.0),vec3(1.0,0.92,0.80),uSea.z);
       float a=clamp(smoothstep(0.0,1.3,dep)*0.92+0.10+fr*0.6+foam*0.9,0.0,1.0)*smoothstep(0.003,0.03,dep); c=mix(c,hazeColor(V),hazeAmount(v,cameraPosition.y)); gl_FragColor=vec4(c,a); }` });
 }
 // Een net dat de kustlijn volgt: fijn waar de golven breken, grof naar de horizon. Verre rijen eerst, zodat de voorste golf over de achterste valt.
 function buildSea(scene, q, culler) {
-  const rows = [], mat = seaMaterial(), fine = q.high ? 0.95 : 1.35; for (let s = -26; s < 0; s += 4) rows.push(s); for (let s = 0; s < 74; s += fine) rows.push(s); for (let s = 74; s < 130; s += fine * 2) rows.push(s); for (let s = 130; s < 6000; s *= 1.32) rows.push(s); rows.push(6000); rows.reverse();
+  const rows = [], mat = seaMaterial(), fine = q.high ? 0.95 : 1.35; for (let s = -42; s < 0; s += 4) rows.push(s); for (let s = 0; s < 74; s += fine) rows.push(s); for (let s = 74; s < 130; s += fine * 2) rows.push(s); for (let s = 130; s < 6000; s *= 1.32) rows.push(s); rows.push(6000); rows.reverse();
   const strip = (xs) => { const P = [], I = [], n = xs.length; for (const s of rows) for (const x of xs) P.push(x, 0, shore(x) + s); for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < n - 1; i++) { const o = j * n + i, k = o + n; I.push(o, o + 1, k, o + 1, k + 1, k); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const m = new THREE.Mesh(g, mat); m.renderOrder = 3; scene.add(m); return m; };
   for (let k = 0; k < 16; k++) strip(Array.from({ length: 9 }, (_, i) => -HALF + (k + i / 8) * 64)); const side = []; for (let x = HALF, d = 24; x < 7000; x += d, d *= 1.35) side.push(x); strip(side); strip(side.map((x) => -x).reverse());
 }
