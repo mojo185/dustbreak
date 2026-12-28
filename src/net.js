@@ -12,7 +12,7 @@ import { cleanLight } from './light.js';
 import { cleanModel } from './garage.js';
 import { clamp } from './noise.js';
 
-export const PROTO = 8, MAX = MAX_RACERS, RATE = 20; // PROTO ophogen zodra berichten of rijgedrag veranderen: oud en nieuw kunnen niet samen rijden
+export const PROTO = 9, MAX = MAX_RACERS, RATE = 20; // PROTO ophogen zodra berichten of rijgedrag veranderen: oud en nieuw kunnen niet samen rijden
 export const CODE = 8; // letters in een kamercode
 const SIZE = 46,  LOST = 1.2, WHY = ['', 'oververhit', 'geramd', 'dak', 'val', 'geplet', 'steen', 'wand', 'rots', 'door jou', 'lava'];
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // zonder I en O, die lijken op 1 en 0

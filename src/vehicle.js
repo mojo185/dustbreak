@@ -10,7 +10,7 @@ const LEAN = 0.19; // vanaf deze dwarshelling bij het loskomen slaat de auto om 
 // thud en tone: hoe laag landingen en klappen klinken. dust: maat van de stofwolken. paint: hoogte van livrei en opspattende modder op de carrosserie. tower: bovenkant van de veerpoten, als de standaard door het plaatwerk zou steken.
 export const SPECS = {
   // bike: twee wielen in beeld; de vier rekenwielen staan paarsgewijs vlak naast elkaar, zodat hij stabiel rijdt. open: de rijder zit erop, niet erin
-  motor: { name: 'Horzel', kind: 'Motor', bike: true, open: true, desc: 'Razendsnel weg en past overal tussendoor. Een tikje kan hij hebben, een flinke klap niet.', mass: 400, hw: 0.4, hf: 0.86, hr: 0.80, R: 0.42, Rf: 0.43, L: 0.52, sag: 0.17, tread: 0.09, acc: 15.0, power: 255, vmax: 45, grip: 1.55, steer: 0.62, box: [0.38, 0.62, 1.12], cy: 0.32, mudDrag: 1.9, thud: 1.4, tone: 1.2, dust: 1.15, paint: [-0.28, 0], view: { dist: 4.7, big: 1, eye: 0.95, seat: [0, 1.15, 0.1], shot: [0.75, 0.45, 0.1] } },
+  motor: { name: 'Horzel', kind: 'Motor', bike: true, open: true, desc: 'Razendsnel weg en past overal tussendoor. Een tikje kan hij hebben, een flinke klap niet.', mass: 400, hw: 0.4, hf: 0.86, hr: 0.80, R: 0.42, Rf: 0.43, L: 0.52, sag: 0.17, tread: 0.09, acc: 15.0, power: 255, vmax: 45, grip: 1.55, steer: 0.62, box: [0.38, 0.62, 1.12], cy: 0.32, mudDrag: 1.6, thud: 1.4, tone: 1.2, dust: 1.15, paint: [-0.28, 0], view: { dist: 4.7, big: 1, eye: 0.95, seat: [0, 1.15, 0.1], shot: [0.75, 0.45, 0.1] } },
   quad: { name: 'Krekel', kind: 'Quad', open: true, desc: 'Klein en fel, op vier dikke banden. Duikt door elk gat, maar een harde klap gooit je eraf.', mass: 560, hw: 0.64, hf: 0.72, hr: 0.68, R: 0.38, Rf: 0.37, L: 0.62, sag: 0.29, tread: 0.12, acc: 14.0, power: 285, vmax: 48, grip: 1.12, steer: 0.54, box: [0.62, 0.55, 1.08], cy: 0.28, mudDrag: 1.35, thud: 1.32, tone: 1.15, dust: 1.3, paint: [-0.3, 0], tower: 0.17, view: { dist: 4.9, big: 1, eye: 0.9, seat: [0, 1.05, 0.05], shot: [0.6, 0.35, 0.12] } },
   buggy: { name: 'Schorpioen', kind: 'Buggy', desc: 'Licht en wendbaar. Danst over hobbels, maar verliest elk duel.', mass: 850, hw: 0.98, hf: 1.42, hr: 1.28, R: 0.44, Rf: 0.40, L: 0.55, sag: 0.17, acc: 13.0, power: 262, vmax: 48, grip: 1.12, steer: 0.56, box: [0.85, 0.62, 1.85], cy: 0.28, mudDrag: 1.5, thud: 1.25, tone: 1, dust: 1.6, paint: [0, 0], view: { dist: 5.6, big: 1, eye: 0.95, seat: [0, 0.72, -0.1], shot: [0.20, 0.02, 0.22] } },
   super: { name: 'Havik', kind: 'Supercar', desc: 'Verhoogd, met noppenbanden en bodemplaat. De hoogste topsnelheid, maar modder houdt hem tegen.', mass: 1350, hw: 1.04, hf: 1.50, hr: 1.42, R: 0.46, Rf: 0.44, L: 0.56, sag: 0.17, acc: 13.6, power: 278, vmax: 50.5, grip: 1.14, steer: 0.52, box: [1.0, 0.5, 2.25], cy: 0.2, mudDrag: 1.75, thud: 1.1, tone: 1.05, dust: 1.6, paint: [-0.12, -0.1], tower: 0.24, view: { dist: 6.3, big: 1, eye: 0.72, seat: [0.33, 0.48, -0.1], shot: [0.10, -0.12, 0.22] } },
@@ -41,7 +41,7 @@ export class Car {
     this.input = { steer: 0, gas: 0, brake: 0, hand: false, boost: false };
     this.steer = 0; this.heat = 0; this.boosting = false; this.wrecked = 0; this.dirt = 0; this.air = 0; this.landed = 0; this.hit = 0; this.upside = 0; this.assist = 1;
     this.events = []; this.speed = 0; this.inMud = 0; this.dead = false; this.ghost = 0;
-    this.tumble = 0; this.roll = 0; this.damage = 0; this.lean = 0; this.fling = 0; this.inWater = 0; this.wade = 0; this.tug = 0; this.kind = 0.45; this.near = 0; this.inLava = 0; this.sink = 0; this.sv = 0; this.hold = 1.25; this.bank = 0; this.bankV = 0; this.lift = 0; this.wob = 0; this.wobV = 0; // alleen de motor: sv = snelheid van het stuur, hold = grip onder de banden, bank = hoe ver hij in de bocht hangt, lift = voorwiel omhoog, wob = wiebelen na een stootje
+    this.tumble = 0; this.roll = 0; this.damage = 0; this.lean = 0; this.fling = 0; this.inWater = 0; this.wade = 0; this.tug = 0; this.kind = 0.45; this.near = 0; this.inLava = 0; this.sink = 0; this.sv = 0; this.hold = 1.25; this.lost = 0; this.bank = 0; this.bankV = 0; this.lift = 0; this.wob = 0; this.wobV = 0; // alleen de motor: sv = snelheid van het stuur, hold = grip onder de banden, bank = hoe ver hij in de bocht hangt, lift = voorwiel omhoog, wob = wiebelen na een stootje
     // tumble > 0: de auto is uit balans geslagen en de rijhulp laat hem rollen, tug = ruk aan het stuur door een spoor, wade = waterdiepte, sink = hoeveel losse modder er onder de wielen ligt
     this.load = clamp((Math.log2(s.mass) - 9.4) / 2.7); this.grab = 0.05 + 0.24 * Math.min(1.6, s.mudDrag);
   }
@@ -49,7 +49,7 @@ export class Car {
     const h = this.world.top ? this.world.top(x, z) : this.world.height(x, z);
     this.p[0] = x; this.p[2] = z; this.p[1] = (y ?? h) + this.wheels[2].R + this.spec.L - this.spec.sag + 0.35;
     const yaw = Math.atan2(tx, tz); this.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
-    this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.wrecked = 0; this.dead = false; this.upside = 0; this.heat = 0; this.steer = 0; this.tumble = 0; this.roll = 0; this.damage = 0; this.sv = 0; this.hold = 1.25; this.bank = 0; this.bankV = 0; this.lift = 0; this.wob = 0; this.wobV = 0; this.axes();
+    this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.wrecked = 0; this.dead = false; this.upside = 0; this.heat = 0; this.steer = 0; this.tumble = 0; this.roll = 0; this.damage = 0; this.sv = 0; this.hold = 1.25; this.lost = 0; this.bank = 0; this.bankV = 0; this.lift = 0; this.wob = 0; this.wobV = 0; this.axes();
     for (const w of this.wheels) { w.comp = this.spec.sag; w.gx = null; w.bed = 0; w.whirl = 0; w.carry = 0; } this.tug = 0;
   }
   axes() {
@@ -181,13 +181,17 @@ export class Car {
     this.tug += (clamp(tug * 0.07, -0.05, 0.05) * lerp(1, 0.5, this.load) - this.tug) * Math.min(1, dt * 9); this.ground = ground;
     if (s.bike) { if (ground) this.hold += (muS / ground - this.hold) * Math.min(1, dt * 8); this.ride(dt, (this.steer * vf * Math.abs(vf)) / ((s.hf + s.hr) * G)); }
     if (ground) this.lean += (lean / ground - this.lean) * Math.min(1, dt * 25); // dwarshelling van de grond onder de wielen, + = links hoger
+    if (s.bike && this.lost && ground && alive) { this.lost = 0; this.wreck('val'); } // de rijder was de motor al kwijt: vallen bij het neerkomen
     if (ground) { if (this.air > 0.45) { this.landed = Math.min(1, this.air / 1.6); this.events.push({ t: 'land', a: this.air }); } this.air = 0; if (ground > 1 && u[1] > 0.6) { if (Math.abs(this.roll) > 5 && alive) { this.events.push({ t: 'roll', n: Math.max(1, Math.round(Math.abs(this.roll) / 6.283)) }); this.heat = Math.max(0, this.heat - 0.4); } this.roll = 0; } }
     else if (alive) {
       this.air += dt;
       // in de lucht zacht richting het terrein draaien, met een beetje invloed van gas en rem
       world.normal(p[0] + v[0] * 0.35, p[2] + v[2] * 0.35, n3); const rr = w[0] * f[0] + w[1] * f[1] + w[2] * f[2]; this.roll += rr * dt; const ar = Math.abs(this.roll);
       // Een scheve afzet gooit de auto in een rol: alleen het terrein bepaalt dat, niet de knoppen. Hoe langer de sprong, hoe rustiger hij draait.
-      if (this.air <= dt * 1.5) { const T = (v[1] + Math.sqrt(Math.max(0, v[1] * v[1] + 2 * G * 0.8))) / G, s0 = this.lean; this.fling = !loose && spd > 18 && T > 0.7 && Math.abs(s0) > LEAN && x[1] * Math.sign(s0) > LEAN * 0.8 ? Math.sign(s0) * clamp(6.4 / T, 4, 8.5) : 0; }
+      if (this.air <= dt * 1.5) { const T = (v[1] + Math.sqrt(Math.max(0, v[1] * v[1] + 2 * G * 0.8))) / G, s0 = this.lean; this.fling = !s.bike && !loose && spd > 18 && T > 0.7 && Math.abs(s0) > LEAN && x[1] * Math.sign(s0) > LEAN * 0.8 ? Math.sign(s0) * clamp(6.4 / T, 4, 8.5) : 0; }
+      // Een motor maakt geen barrelroll: de rijder trekt hem weer recht. Zwaait hij te hevig of hangt hij al bijna ondersteboven, dan is er geen houden meer aan en valt hij.
+      if (s.bike && !this.lost) { const tilt = Math.atan2(x[1], u[1]), swing = tilt + rr * 0.14; if (Math.abs(this.air <= dt * 1.5 ? swing : tilt) > (this.air <= dt * 1.5 ? 0.85 : 1.4)) this.lost = Math.sign(swing) || 1; }
+      if (this.lost) { const k = clamp(this.lost * 3.2 - rr, -1, 1) * 14 * dt * (Math.abs(Math.atan2(x[1], u[1])) < 1.5 ? 1 : 0); w[0] += f[0] * k; w[1] += f[1] * k; w[2] += f[2] * k; }
       const spin = this.fling && ar < 5.4; if (spin) { const k = clamp(this.fling - rr, -1, 1) * 26 * dt; w[0] += f[0] * k; w[1] += f[1] * k; w[2] += f[2] * k; }
       const g = (spin || loose ? 0 : ar > 2.5 ? 9 : 2.4) * dt; if (!spin && ar > 2.5 && u[1] > 0.5) { const k = rr * Math.min(1, dt * 7); w[0] -= f[0] * k; w[1] -= f[1] * k; w[2] -= f[2] * k; }
       w[0] += (u[1] * n3[2] - u[2] * n3[1]) * g; w[1] += (u[2] * n3[0] - u[0] * n3[2]) * g * 0.2; w[2] += (u[0] * n3[1] - u[1] * n3[0]) * g;
@@ -199,8 +203,8 @@ export class Car {
       w[0] += u[0] * a; w[1] += u[1] * a; w[2] += u[2] * a;
     }
     if (alive && !loose && ground < 3 && this.air < 0.3 && u[1] < 0.88 && u[1] > -0.2) { const g = 5.5 * dt; w[0] -= u[2] * g; w[2] += u[0] * g; } // omrollen tegenwerken
-    if (s.open && alive && !loose && !(this.air > 0 && this.fling)) { // de rijder houdt de motor in balans, dwars op de grond onder hem. Een motor blijft op een zijhelling half overeind, anders smijt een schuine landing hem om. Op een quad iets minder
-      world.normal(p[0], p[2], n3); if (s.bike) { n3[0] *= 0.55; n3[2] *= 0.55; } const e = (u[1] * n3[2] - u[2] * n3[1]) * f[0] + (u[2] * n3[0] - u[0] * n3[2]) * f[1] + (u[0] * n3[1] - u[1] * n3[0]) * f[2], g = (clamp(e, -0.7, 0.7) * 60 - (w[0] * f[0] + w[1] * f[1] + w[2] * f[2]) * 9) * dt * (ground ? 1 : 0.5) * (s.bike ? 1 : 0.8);
+    if (s.open && alive && !loose && !this.lost && !(this.air > 0 && this.fling)) { // de rijder houdt de motor in balans, dwars op de grond onder hem. Een motor blijft op een zijhelling half overeind, anders smijt een schuine landing hem om. Op een quad iets minder
+      world.normal(p[0], p[2], n3); if (s.bike) { const k = this.air > 0 ? 0 : 0.55; n3[0] *= k; n3[2] *= k; if (!k) n3[1] = 1; } /* in de lucht trekt hij hem recht overeind */ const e = (u[1] * n3[2] - u[2] * n3[1]) * f[0] + (u[2] * n3[0] - u[0] * n3[2]) * f[1] + (u[0] * n3[1] - u[1] * n3[0]) * f[2], g = (clamp(e, -0.7, 0.7) * 60 - (w[0] * f[0] + w[1] * f[1] + w[2] * f[2]) * 9) * dt * (ground ? 1 : s.bike ? 0.38 : 0.5) * (s.bike ? 1 : 0.8);
       w[0] += f[0] * g; w[1] += f[1] * g; w[2] += f[2] * g;
     }
     const dmp = Math.exp(-dt * (this.wrecked ? 0.25 : loose ? 0.35 : ground ? 1.5 : 1.3)); w[0] *= dmp; w[1] *= dmp; w[2] *= dmp;
