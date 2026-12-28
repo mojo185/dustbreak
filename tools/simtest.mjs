@@ -59,12 +59,17 @@ const check = (name, ok) => { if (!ok) bad++; console.log(name, ok ? 'ok' : 'FOU
   S.reset(); check('nieuwe race begint met verse modder', Math.abs(S.at(X, Z) - vers) < 1e-6);
   { const c = put('pickup', i0 + 3, 0); c.input.gas = 1; for (let t = 0; t < 360; t++) c.step(1 / 120); check('wegrijden uit diepe modder lukt', c.speed > 8); }
 }
-{ // beide routes zijn te rijden: wie hoog kiest, komt ook echt boven en verliest daar geen tijd aan de rotswand
+{ // alle routes zijn te rijden: wie de zijroutes kiest, komt daar ook echt op en verliest daar geen tijd aan de rotswand
   for (const w of worlds) for (const type of Object.keys(SPECS)) for (const high of [true, false]) {
-    const r = new Race(w, type, 3, 1), p = r.player; r.demo = true; r.cars = [p]; p.ai.chooseRoute = () => { p.ai.high = high; }; p.ai.maybeErr = () => {}; let up = false;
-    while (p.lap < 1 && r.time < 130) { r.time += 1 / 120; if (r.time > 0) p.ai.drive(1 / 120); p.step(1 / 120); r.track(p); up ||= p.route === w.branch && p.idx < w.branch.n - 12; } // vlak voor het samenkomen lopen de routes al in elkaar over
-    check(`${w.id}: ${type} neemt de ${high ? 'hoge' : 'lage'} route`, up === high && p.lap === 1 && !p.wrecked);
+    const r = new Race(w, type, 3, 1), p = r.player; r.demo = true; r.cars = [p]; p.ai.chooseRoute = () => { p.ai.go = high; }; p.ai.maybeErr = () => {}; const seen = new Set();
+    while (p.lap < 1 && r.time < 130) { r.time += 1 / 120; if (r.time > 0) p.ai.drive(1 / 120); p.step(1 / 120); r.track(p); if (!p.route.closed && p.idx > 25 && p.idx < p.route.n - 25) seen.add(p.route); } // vlak voor het samenkomen lopen de routes al in elkaar over
+    check(`${w.id}: ${type} neemt ${high ? 'elke zijroute' : 'de hoofdbaan'} (${seen.size})`, (high ? seen.size === w.branches.length : seen.size < 2 && !seen.has(w.branch)) && p.lap === 1 && !p.wrecked);
   }
+}
+for (const o of worlds) { // naast elk modderstuk ligt een droge weg, en bots kiezen wat bij hun wagen past
+  check(`${o.id}: de paden zijn droog en los van de baan`, o.paths.length >= 2 && o.paths.every((R) => { let n = 0, wet = 0; for (let i = 0; i < R.n; i++) { if (o.mudAt(R.x[i], R.z[i]) > 0.3) wet++; if (i > R.n * 0.35 && i < R.n * 0.65 && o.height(R.x[i], R.z[i]) > o.main.y[o.main.at(Math.round(R.from + (R.to - R.from) * i / R.n))] + 1) n++; } return wet < R.n * 0.08 && n > R.n * 0.2; }));
+  check(`${o.id}: elk modderstuk is te omzeilen`, o.track.mud.every(([a, b]) => { const M = o.main, k = o.life.index(M, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); return o.branches.some((B) => k > B.from && k < B.to); }));
+  const pick = (type) => { let n = 0; const r = new Race(o, type, 2, 1), a = r.player.ai; for (let k = 0; k < 200; k++) { a.chooseRoute(o.paths[0]); n += a.go; } return n / 200; }; check(`${o.id}: een motor kiest het pad, een monstertruck de modder`, pick('motor') > 0.7 && pick('monster') < 0.3);
 }
 { // een aanvaller raakt zijn doel, en wie geraakt wordt onthoudt dat
   const r = new Race(w, 'pickup', 4, 1), a = r.cars[1], v = r.cars[5]; r.demo = true; r.time = 20; r.cars.forEach((c, i) => { const j = i === 1 ? 60 : i === 5 ? 64 : 300 + i * 25; c.place(w.main.x[j], w.main.z[j], w.main.tx[j], w.main.tz[j]); c.idx = j; c.v = [w.main.tx[j] * 25, 0, w.main.tz[j] * 25]; r.track(c); });

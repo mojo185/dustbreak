@@ -64,7 +64,7 @@ export function buildWorld(id = 'ravijn') {
   const branch = sampleRoute([MAIN[FORK - 1], MAIN[FORK], ...BRANCH, MAIN[MERGE], MAIN[MERGE + 1]], false);
   for (let i = 0; i < branch.n; i++) branch.prog[i] = lerp(main.prog[iF], main.prog[iM], i / (branch.n - 1));
   branch.from = iF; branch.to = iM;
-  const routes = [main, branch];
+  const routes = [main, branch], flat = main.y.slice(); // flat: het verloop van de baan zonder schansen, plassen en meer
 
   // Bevroren meer: overal even hoog, ook waar de baan eroverheen gaat. at = 1 op de oever, kleiner is op het ijs.
   const lake = T.lake && { x: T.lake[0], z: T.lake[1], rx: T.lake[2], rz: T.lake[3], y: 0, at(x, z) { const a = (x - this.x) / this.rx, b = (z - this.z) / this.rz; return Math.hypot(a, b) + (fbm(x * 0.02 + 60, z * 0.02 + 15, 3) - 0.5) * 0.34; } };
@@ -97,6 +97,19 @@ export function buildWorld(id = 'ravijn') {
   };
   for (const a of T.fords) ford(main, ...a);
 
+  // Droge paden: smalle richels naast een modderstuk. Ze volgen de baan op afstand, iets hoger, en komen er verderop weer op uit.
+  const paths = (T.paths || []).map(({ mud: k, side, pre = 62, post = 62, off = 19, rise = 4, w = 4.6, ease = 84 }) => {
+    const [a, b] = T.mud[k], i0 = near(main, a) - Math.round(pre / main.step), n = near(main, b) + Math.round(post / main.step) - i0, seg = Math.round(n / 8), pts = [];
+    for (let q = -1; q <= seg + 1; q++) {
+      const u = (q / seg) * n, i = main.at(i0 + Math.round(u)), d = Math.min(u, n - u) * main.step, s = smooth(0, ease, d) * off * side, h = smooth(ease * 0.25, ease, d);
+      pts.push([main.x[i] - main.tz[i] * s, main.z[i] + main.tx[i] * s, lerp(main.y[i], flat[i] + rise, h), lerp(main.w[i] * 0.7, w, smooth(0, ease * 0.6, d)), main.c[i]]);
+    }
+    const R = sampleRoute(pts, false); R.path = true; R.from = main.at(i0); R.to = main.at(i0 + n);
+    for (let i = 0; i < R.n; i++) R.prog[i] = lerp(main.prog[R.from], main.prog[R.to], i / (R.n - 1));
+    routes.push(R); return R;
+  });
+  const branches = [branch, ...paths].sort((a, b) => a.from - b.from); // alle zijroutes, op volgorde langs de baan
+
   // Streefsnelheid per punt (bochten, met remafstand).
   for (const R of routes) {
     for (let i = 0; i < R.n; i++) R.v[i] = Math.min(60, Math.sqrt(12.5 * (land.grip ?? 1) * (lake && lake.at(R.x[i], R.z[i]) < 1.05 ? 1 - land.slick * 0.9 : 1) / Math.max(0.0015, Math.abs(R.k[i]))));
@@ -119,7 +132,7 @@ export function buildWorld(id = 'ravijn') {
 
   // Afstand en hoogte van de dichtstbijzijnde baan stempelen in het raster.
   const M = W * W, H = new Float32Array(M), dist = new Float32Array(M).fill(99), side = new Float32Array(M), mud = new Float32Array(M);
-  const wSum = new Float32Array(M), ySum = new Float32Array(M), edge = new Float32Array(M).fill(99);
+  const wSum = new Float32Array(M), ySum = new Float32Array(M), edge = new Float32Array(M).fill(99), eMain = new Float32Array(M).fill(99), ePath = new Float32Array(M).fill(99); // eMain, ePath: afstand tot de rand van de hoofdbaan en van het dichtstbijzijnde pad
   for (const R of routes) {
     const d2 = new Float32Array(M).fill(1e9), idx = new Int32Array(M).fill(-1), rad = Math.ceil(52 / CELL);
     for (let i = 0; i < R.n; i++) {
@@ -137,6 +150,7 @@ export function buildWorld(id = 'ravijn') {
       const d = Math.max(lat, Math.sqrt(d2[o]) - R.step), f = clamp(Math.abs(along) / R.step), q = R.at(i + Math.sign(along));
       const y = lerp(R.y[i], R.y[q], f), wd = lerp(R.w[i], R.w[q], f), e = d - wd;
       const w = Math.pow(1 - smooth(-3, 34, e), 3) + 1e-5; wSum[o] += w; ySum[o] += w * y;
+      if (R === main) eMain[o] = e; else if (R.path) ePath[o] = Math.min(ePath[o], e);
       if (e < edge[o]) { edge[o] = e; dist[o] = d; side[o] = (x - R.x[i]) * -R.tz[i] + (z - R.z[i]) * R.tx[i]; }
       mud[o] = Math.max(mud[o], lerp(R.mud[i], R.mud[q], f) * (1 - smooth(-2.5, 2, e + (vnoise(x * 0.2, z * 0.2) - 0.5) * 5)));
     }
@@ -157,6 +171,8 @@ export function buildWorld(id = 'ravijn') {
     const up = h - y0;
     if (up > 3) h = lerp(h, y0 + 3 + terrace(up - 3 + (n2 - 0.5) * 5, land.step), smooth(3, 7, up));
     if (wall > 0.02) h += (n3 - 0.5) * 1.1 * wall + (vnoise(x * 0.75, z * 0.75) - 0.5) * 0.8 * wall;
+    // rotsrand tussen de baan en een droog pad, zodat je ziet waar het pad loopt
+    if (ePath[o] > 0 && eMain[o] > 0 && ePath[o] + eMain[o] < 13) h += smooth(0.1, 2, Math.min(ePath[o], eMain[o])) * (1 - smooth(10.5, 13, ePath[o] + eMain[o])) * (1.1 + 2.2 * smooth(0.3, 0.75, n3));
     // hobbels, sporen en modderkuilen op de baan
     const on = 1 - smooth(-1, 3, e);
     h += on * ((vnoise(x * 0.22 + 7, z * 0.22) - 0.5) * 0.24 + (n3 - 0.5) * 0.07);
@@ -222,7 +238,7 @@ export function buildWorld(id = 'ravijn') {
   const falls = T.falls ? findFalls(fords, height) : null, trees = land.plants ? plantTrees({ routes, edgeAt: sampler(edge), height, normal, rocks, spots: [ruin, log, lift].filter(Boolean), fords, falls, lake, wood: land.wood }, land.plants) : [];
   for (const t of trees) if (edge[clamp(Math.round((t.z + HALF) / CELL), 0, N) * W + clamp(Math.round((t.x + HALF) / CELL), 0, N)] < 14) rocks.push({ x: t.x, z: t.z, y: t.y + 0.9, r: Math.max(0.72, t.trunk * 1.25), hidden: true });
   // Publiek, breekbare spullen en losse rotsen. Tenten en busjes komen ook als onzichtbare steen in de lijst.
-  const life = new Life({ routes, main, branch, jumps, fords, waterAt, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, trees, arch, belt, ruin, log, lift, falls });
+  const life = new Life({ routes, main, branches, jumps, fords, waterAt, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, trees, arch, belt, ruin, log, lift, falls });
   const grid = new Map(), key = (x, z) => (Math.floor(x / 8) + 200) * 1000 + Math.floor(z / 8) + 200;
   for (const k of rocks) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = key(k.x + a * 8, k.z + b * 8); (grid.get(q) || grid.set(q, []).get(q)).push(k); }
   const rocksNear = (x, z) => grid.get(key(x, z)) || [];
@@ -232,7 +248,7 @@ export function buildWorld(id = 'ravijn') {
   for (let o = 0; o < M; o++) if (edge[o] < 12) { const x = (o % W) * CELL - HALF, z = ((o / W) | 0) * CELL - HALF; kind[o] = clamp(0.47 + (coarse(can, x, z) - 0.58) * 0.8 + (fbm(x * 0.013 + 80, z * 0.013 + 20, 3) - 0.5) * 2.3); if (land.kinds) kind[o] = lerp(0.47, kind[o], land.kinds); if (land.slick) kind[o] = Math.min(kind[o], lerp(1, 0.6, smooth(-2, 1, edge[o]))); }
   if (lake) for (let o = 0; o < M; o++) kind[o] = lerp(kind[o], 1, smooth(1.05, 0.98, lake.at((o % W) * CELL - HALF, ((o / W) | 0) * CELL - HALF))); // 1 = ijs op een baan met slick
 
-  const world = { id, track: T, routes, main, branch, jumps, fords, waterAt, H, dist, side, edge, mud, kind, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), kindAt: sampler(kind), rocks, rocksNear, arch, belt, ruin, log, falls, lake, lift, huts, trees, life, slick: land.slick || 0, grip: land.grip ?? 1, suck: land.suck ?? 1 };
+  const world = { id, track: T, routes, main, branch, paths, branches, jumps, fords, waterAt, H, dist, side, edge, mud, kind, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), kindAt: sampler(kind), rocks, rocksNear, arch, belt, ruin, log, falls, lake, lift, huts, trees, life, slick: land.slick || 0, grip: land.grip ?? 1, suck: land.suck ?? 1 };
   world.soil = new Soil(world, SIZE); // modderlaag waar de wielen sporen in drukken
   world.top = (x, z) => height(x, z) + world.soil.at(x, z); // bovenkant van wat je ziet: grond plus modder
   return world;

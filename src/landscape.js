@@ -155,6 +155,27 @@ function buildProps(world, scene, r, culler) {
   const ac = document.createElement('canvas'); ac.width = 256; ac.height = 128; const a = ac.getContext('2d'); a.fillStyle = '#14100d'; a.fillRect(0, 0, 256, 128); a.fillStyle = '#f0a21a'; for (let k = 0; k < 3; k++) { a.beginPath(); const o = 22 + k * 74; a.moveTo(o, 14); a.lineTo(o + 30, 14); a.lineTo(o + 66, 64); a.lineTo(o + 30, 114); a.lineTo(o, 114); a.lineTo(o + 36, 64); a.fill(); } const at = new THREE.CanvasTexture(ac); at.colorSpace = THREE.SRGBColorSpace; const am = propMaterial({ map: at, roughness: 0.7, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: at, emissiveIntensity: 0.18 });
   const bg = new Map(); for (const R of world.routes) for (let k = 0; k < R.n; k += 7) { if (Math.abs(R.k[k]) < 0.0125) continue; const s = R.k[k] > 0 ? 1 : -1, off = -s * (R.w[k] + 0.4), x = R.x[k] - R.tz[k] * off, z = R.z[k] + R.tx[k] * off; if (world.edgeAt(x, z) < 0) continue; const h = world.height(x, z), g = new THREE.PlaneGeometry(2.3, 1.15); if (s < 0) { const u = g.attributes.uv; for (let q = 0; q < u.count; q++) u.setX(q, 1 - u.getX(q)); } d.position.set(x, h + 1.45, z); d.rotation.set(0, Math.atan2(-R.tx[k], -R.tz[k]) - s * 0.35, 0); d.updateMatrix(); const key = Math.round(x / 60) + '_' + Math.round(z / 60), e = bg.get(key) || bg.set(key, [[], []]).get(key); e[0].push(g.applyMatrix4(d.matrix)); e[1].push(new THREE.CylinderGeometry(0.05, 0.05, 2, 5).translate(x, h + 0.6, z)); }
   for (const [b, l] of bg.values()) { const m = new THREE.Mesh(mergeGeometries(b), am), n = new THREE.Mesh(mergeGeometries(l), steel.material); scene.add(m, n); culler.prop(m, 320); culler.prop(n, 140); }
+  buildSigns(world, scene, culler, steel);
+}
+
+// Wegwijzers naar de droge paden: een aan de rand vlak voor de afslag, en een op de punt waar het pad loskomt van de baan.
+function buildSigns(world, scene, culler, steel) {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512; const c = cv.getContext('2d'), text = world.slick ? 'VASTE GROND' : 'DROOG PAD';
+  for (const k of [0, 1]) { // boven wijst naar rechts, onder naar links
+    c.save(); c.translate(0, k * 256); c.fillStyle = '#e8dcc0'; c.fillRect(0, 0, 512, 256); c.fillStyle = '#1d5c63'; c.fillRect(12, 12, 488, 232); c.fillStyle = '#f4ead2'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '84px Anton, sans-serif'; c.fillText(text, 256, 74, 440);
+    if (k) { c.translate(512, 0); c.scale(-1, 1); } c.beginPath(); for (const [x, y] of [[90, 158], [330, 158], [330, 126], [430, 182], [330, 238], [330, 206], [90, 206]]) c.lineTo(x, y); c.fill(); c.restore();
+  }
+  const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const mat = propMaterial({ map, roughness: 0.7, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.3 }), d = new THREE.Object3D(), M = world.main;
+  for (const B of world.paths) {
+    const m = M.at(B.from + 24), side = Math.sign((B.x[24] - M.x[m]) * -M.tz[m] + (B.z[24] - M.z[m]) * M.tx[m]); // 1 = het pad ligt rechts
+    const at = [], a = M.at(B.from - 4); for (const e of [1.6, 1.0, 2.4]) { const u = side * (M.w[a] + e), x = M.x[a] - M.tz[a] * u, z = M.z[a] + M.tx[a] * u; if (world.edgeAt(x, z) > 0.4) { at.push([x, z, M, a]); break; } }
+    for (let i = 20; i < B.n / 2; i++) { const u = -side * (B.w[i] + 1.6), x = B.x[i] - B.tz[i] * u, z = B.z[i] + B.tx[i] * u; if (world.edgeAt(x, z) > 1.3) { at.push([x, z, B, i]); break; } }
+    const boards = [], posts = []; for (const [x, z, R, i] of at) {
+      const h = world.height(x, z), g = new THREE.PlaneGeometry(4, 2), uv = g.attributes.uv; for (let q = 0; q < uv.count; q++) uv.setY(q, uv.getY(q) * 0.5 + (side > 0 ? 0.5 : 0)); // de kaart staat op zijn kop: boven = 0,5 tot 1
+      d.position.set(x, h + 2.7, z); d.rotation.set(0, Math.atan2(-R.tx[i], -R.tz[i]), 0); d.updateMatrix(); boards.push(g.applyMatrix4(d.matrix)); for (const s of [-1.5, 1.5]) posts.push(new THREE.CylinderGeometry(0.06, 0.06, 3.4, 5).translate(x - R.tz[i] * s - R.tx[i] * -0.06, h + 1.3, z + R.tx[i] * s - R.tz[i] * -0.06));
+    }
+    if (!boards.length) continue; const b = new THREE.Mesh(mergeGeometries(boards), mat), p = new THREE.Mesh(mergeGeometries(posts), steel.material); scene.add(b, p); culler.prop(b, 320); culler.prop(p, 140);
+  }
 }
 
 // Zoutgroeve: een lopende band op een vakwerkbrug over de baan, met een storthoop aan het eind, en zoutbergen op de vlakte.
