@@ -21,7 +21,7 @@ export const SPECS = {
 
 const n3 = [0, 1, 0], DOWN = (spd) => Math.min(4.5, spd * 0.13); // DOWN = neerwaartse druk
 // Een motor stuurt door te hangen: hoe harder hij gaat, hoe kleiner de stuurhoek die de banden nog aankunnen. Vol ingestuurd zit hij net over de grens van zijn grip: de achterkant stapt een beetje uit, maar hij spint niet.
-export function bikeSteer(c, vf) { const s = c.spec, v = Math.abs(vf); return Math.min(s.steer, (1.5 * c.hold * (G + 0.65 * DOWN(v)) * (s.hf + s.hr)) / Math.max(1, v * v)); }
+export function bikeSteer(c, vf) { const s = c.spec, v = Math.abs(vf); return Math.min(s.steer, (1.65 * c.hold * (G + 0.65 * DOWN(v)) * (s.hf + s.hr)) / Math.max(1, v * v)); }
 // Hoogte van het midden van de wagen als hij stilstaat
 const still = (s) => s.R + s.L - s.sag - 0.13;
 export class Car {
@@ -199,7 +199,7 @@ export class Car {
       w[1] -= input.steer * (s.bike ? 0.3 : 0.8) * dt;
     }
     if (alive && ground > 1) { // stuurhulp: draaisnelheid volgt de stuurstand
-      const want = clamp(-(this.steer + this.tug) * vf / (s.hf + s.hr) * 1.0, s.bike ? -1.75 : -1.5, s.bike ? 1.75 : 1.5) * (input.hand ? 1.35 : 1), yr = w[0] * u[0] + w[1] * u[1] + w[2] * u[2], sl = vf > 6 ? Math.asin(clamp((v[0] * x[0] + v[2] * x[2]) / (spd || 1), -1, 1)) : 0, over = input.hand ? 0 : Math.sign(sl) * Math.max(0, Math.abs(sl) - 0.36) * 9, a = (clamp(want - yr, -3, 3) * (s.bike ? 7 : 2.2) + over) * dt * (ground / 4);
+      const want = clamp(-(this.steer + this.tug) * vf / (s.hf + s.hr) * 1.0, s.bike ? -1.9 : -1.5, s.bike ? 1.9 : 1.5) * (input.hand ? 1.35 : 1), yr = w[0] * u[0] + w[1] * u[1] + w[2] * u[2], sl = vf > 6 ? Math.asin(clamp((v[0] * x[0] + v[2] * x[2]) / (spd || 1), -1, 1)) : 0, over = input.hand ? 0 : Math.sign(sl) * Math.max(0, Math.abs(sl) - 0.36) * 9, a = (clamp(want - yr, -3, 3) * (s.bike ? 7 : 2.2) + over) * dt * (ground / 4);
       w[0] += u[0] * a; w[1] += u[1] * a; w[2] += u[2] * a;
     }
     if (alive && !loose && ground < 3 && this.air < 0.3 && u[1] < 0.88 && u[1] > -0.2) { const g = 5.5 * dt; w[0] -= u[2] * g; w[2] += u[0] * g; } // omrollen tegenwerken
