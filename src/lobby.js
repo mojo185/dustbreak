@@ -1,7 +1,7 @@
 // Het scherm voor samen racen: een kamer maken, meedoen met een code, en de kamer zelf. De race staat in net.js, de verbinding in link.js.
 import { Room, newCode, cleanCode, cleanName, CODE } from './net.js';
 import { openLine } from './link.js';
-import { TRACKS } from './tracks.js';
+import { TRACKS, LAPS } from './tracks.js';
 import { LIGHTS, lightName } from './light.js';
 import { SPECS } from './vehicle.js';
 import { modelOf } from './garage.js';
@@ -30,7 +30,7 @@ export class Lobby {
     try { line = await this.connect(code, host, (why) => { if (me !== this.try || why !== 'peer-connect-failed') return; const t = 'Jullie netwerken laten geen rechtstreekse verbinding toe. Probeer een ander netwerk, bijvoorbeeld wifi in plaats van mobiel internet.'; if (host) { this.note = `Een vriend probeerde mee te doen. ${t}`; this.draw(); } else if (this.room?.hostId === null) this.fail(t); }); } catch (e) { console.error(e); if (me === this.try) this.fail('Verbinden lukt niet. Controleer je internet en probeer het opnieuw.'); return; }
     if (me !== this.try) { line.close(); return; }
     const ev = this.api.events; this.room = new Room(line, { name: this.api.name(), type: this.api.type(), model: this.api.model() }, { ...ev, change: () => { if (this.room && this.busy && (host || this.room.me.id)) { this.busy = false; this.note = ''; clearTimeout(this.timer); this.api.opened(this.room); } ev.change?.(); if (this.open) this.draw(); }, error: (t) => this.fail(t) });
-    if (host) { this.room.bots = this.api.bots(); this.room.light = this.api.light(); this.room.setTrack(this.api.track()); } else this.timer = setTimeout(() => this.fail('Geen kamer gevonden. Klopt de code, en heeft je vriend de kamer nog open?'), WAIT);
+    if (host) { this.room.bots = this.api.bots(); this.room.light = this.api.light(); { const k = this.api.track(); this.room.setTrack(k, this.api.laps(k)); } } else this.timer = setTimeout(() => this.fail('Geen kamer gevonden. Klopt de code, en heeft je vriend de kamer nog open?'), WAIT);
   }
   async share() {
     const url = `${location.origin}${location.pathname}?kamer=${this.code}`, text = 'Race met me mee in Dustbreak';
@@ -56,8 +56,8 @@ export class Lobby {
     const l = [this.row('Code', 'Deel hem alleen met vrienden', code, this.button(navigator.share ? 'Delen' : 'Kopieer link', () => this.share()))], who = el('ul', 'spelers');
     for (const p of r.players) { const i = el('li', p.id === r.me.id ? 'me' : ''); i.append(el('b', '', p.name), el('span', '', p.model ? modelOf(p.type, p.model).name : SPECS[p.type].kind), el('span', '', r.isReady(p) ? 'klaar' : 'laadt de baan')); who.append(i); } l.push(who);
     const mine = this.button('Kiezen', () => this.api.garage(), 'groot'); mine.dataset.k = 'auto'; l.push(this.row('Je voertuig', `${modelOf(r.me.type, r.me.model).name}, ${SPECS[r.me.type].kind.toLowerCase()}`, mine));
-    const track = this.pick('Baan', Object.entries(TRACKS).map(([k, t]) => [k, t.name]), r.track, (k) => r.setTrack(k), !host); track.dataset.k = 'baan';
-    const laps = this.pick('Ronden', [1, 2, 3, 4, 5].map((n) => [n, `${n}`]), r.laps, (n) => r.setTrack(r.track, +n), !host); laps.dataset.k = 'ronden';
+    const track = this.pick('Baan', Object.entries(TRACKS).map(([k, t]) => [k, t.name]), r.track, (k) => r.setTrack(k, this.api.laps(k)), !host); track.dataset.k = 'baan';
+    const laps = this.pick('Ronden', LAPS.map((n) => [n, `${n}`]), r.laps, (n) => { this.api.setLaps(+n); r.setTrack(r.track, +n); }, !host); laps.dataset.k = 'ronden';
     const light = this.pick('Licht en weer', Object.keys(LIGHTS).map((k) => [k, lightName(k, TRACKS[r.track])]), r.light, (k) => r.setLight(k), !host); light.dataset.k = 'licht';
     const seats = 12 - r.players.length, bots = this.pick('Bots', Array.from({ length: seats + 1 }, (_, n) => [n, `${n}`]), Math.min(r.bots, seats), (n) => r.setBots(+n), !host); bots.dataset.k = 'bots';
     l.push(this.row('Baan', host ? '' : 'De host kiest', track), this.row('Licht en weer', '', light), this.row('Ronden', '', laps), this.row('Bots', 'Samen met jullie hooguit 12 racers', ...(host ? [this.button('Voertuigen', () => this.api.botCars())] : []), bots));

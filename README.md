@@ -17,7 +17,7 @@ Lokaal: `npm start` en open http://localhost:8080.
 | Door de menu's | Tab en Enter | pijltjes of linkerstick, kruisje kiest, rondje gaat terug / A en B | tikken |
 | Camera, geluid, fps | C, M, F | | in het menu (geluid, fps) |
 
-Het hoofdmenu heeft drie spelmodi. `Vrij rijden` is een losse race in je eentje: je kiest zelf de baan, de bots en het weer. `Multiplayer` is racen met vrienden in een kamer. `Toernooi` is nu één kampioenschap; je ziet er alle races met je uitslagen. Het spel onthoudt wat je het laatst koos.
+Het hoofdmenu heeft drie spelmodi. `Vrij rijden` is een losse race in je eentje: je kiest zelf de baan, het aantal ronden (1 tot 5), de bots en het weer. `Multiplayer` is racen met vrienden in een kamer; daar kiest de host. Wie nooit een aantal ronden koos, krijgt het aantal dat bij de baan hoort (`laps` in `src/tracks.js`). `Toernooi` is nu één kampioenschap; je ziet er alle races met je uitslagen. Het spel onthoudt wat je het laatst koos.
 
 In het kampioenschap rijd je tien races van twee ronden: twee keer Rood Ravijn, Zoutgroeve, Lianenkloof en Vorstpas, en een keer Vuureiland en Schuimkust. In acht daarvan rijdt iedereen in dezelfde soort, of in een van twee soorten: supercars, motoren, quads tegen motoren, supercars tegen quads, supercars tegen rallytrucks, buggy's, zware trucks tegen rallytrucks en monstertrucks. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
 

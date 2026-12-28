@@ -1,5 +1,6 @@
 // De banen: route, schansen, modder, water en het soort landschap. Alleen gegevens, world.js maakt er een wereld van.
 // Routepunten: x, z, hoogte, halve breedte, canyonheid (0 = open vlakte, 1 = hoge wanden)
+export const LAPS = [1, 2, 3, 4, 5], cleanLaps = (n) => (LAPS.includes(+n) ? +n : 0); // zoveel ronden kan de speler kiezen; 0 = geen (geldige) keuze
 export const TRACKS = {
   ravijn: {
     name: 'Rood Ravijn', desc: 'Diepe canyon met hoge wanden, een hoge en een lage route.', best: 'best', laps: 3,
