@@ -92,3 +92,6 @@ body:has(#botpanel:not([hidden])) #lobby{visibility:hidden}
 .cars.models button{min-height:44px;padding:7px 10px 6px}.cars.models button b{font-size:18px}
 #prize{display:flex;align-items:center;gap:14px;margin:6px 0 10px;padding:0 14px 0 4px;background:var(--red)}#prizepic{display:flex}#prizepic canvas{display:block;width:clamp(120px,24vw,230px);aspect-ratio:16/9}#prize span{display:block;font-size:14px}#prize b{font:400 30px/1.05 var(--disp);text-transform:uppercase}
 @media(max-height:430px){.cars.models{gap:4px}.cars.models button{display:flex;align-items:baseline;gap:8px;min-height:44px;padding:11px 8px 6px}.cars.models button b{font-size:16px}.cars.models button span{font-size:11px}#prizepic canvas{width:116px}#prize b{font-size:22px}#prize{margin:0 0 4px}}
+/* knopnamen van de controller: op een telefoon rechtsboven, naast de titel, want onderin het menu is geen plek */
+body.touch .keys.pad{display:block;position:absolute;top:14px;right:18px;max-width:52vw;margin:0;font-size:13px;line-height:1.45;text-align:right}
+@media(orientation:portrait){body.touch .keys.pad{position:static;max-width:none;text-align:left}}

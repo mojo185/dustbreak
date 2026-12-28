@@ -25,7 +25,7 @@ import { Post } from './post.js';
 import { Lens } from './lens.js';
 import { MUD as CLOD, WET, thrown } from './drops.js';
 import { Sound } from './audio.js';
-import { Input } from './input.js';
+import { Input, padHelp } from './input.js';
 import { Pace, Rhythm } from './pace.js';
 import { FIELDS, SettingsPanel, changes, complete, kept, readOwn, withOwn } from './settings.js';
 import { BotPanel, readBots, botTypes } from './bots.js';
@@ -338,7 +338,14 @@ function hud(dt) {
   const x = mapCtx; x.clearRect(0, 0, 220, 220); x.drawImage(mapBg, 0, 0); for (const o of [...race.cars].sort((a, b) => a.isPlayer - b.isPlayer)) { const [a, b] = mapXY(o.p[0], o.p[2]); x.fillStyle = o.isPlayer ? '#ff3a14' : race.net && o.human ? '#3fc4e8' : '#150b06'; x.strokeStyle = o.isPlayer ? '#fff' : '#f0a21a'; x.lineWidth = 2; x.beginPath(); x.arc(a, b, o.isPlayer ? 8 : 4.5, 0, 7); x.fill(); x.stroke(); }
 }
 
+// Controller: elk beeld kijken, zodat hij ook in het menu al bekend is, en de knopnamen erbij zetten zodra hij er is
+let padId = null;
+function gamepad() {
+  const gp = input.poll(), id = gp ? gp.id : null; if (id && id !== padId) { padId = id; const l = padHelp(id), p = $('keys'); p.replaceChildren('Controller: '); l.forEach(([a, b], i) => { const e = document.createElement('b'); e.textContent = b; p.append((i ? ', ' : '') + a.toLowerCase() + ' ', e); }); p.classList.add('pad'); }
+  if (input.hit('Start')) { if (state === 'race' && !intro) pause(); else input.pressed.add('Enter'); }
+}
 function update(dt) {
+  gamepad();
   if (state !== 'replay' && (input.hit('KeyP') || input.hit('Escape'))) pause(); if (input.hit('KeyC')) { camMode = (camMode + 1) % 3; cam.snap = true; } if (input.hit('KeyF')) showFps(); if (input.hit('KeyM')) mute(); if (state !== 'replay' && input.hit('Enter')) { if (state === 'menu') { if (!lobby.open && !botPanel.open) start(); } else if (state === 'done') $('pgo').click(); else if (state === 'pause') pause(); }
   if (state === 'pause' && !live()) return 0; const sd = state === 'replay' ? runReplay(dt) : runRace(dt), p = race.player;
   weather.update(sd, q.storm !== false && !wet(), scene, say); // in de regen stuift er niets

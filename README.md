@@ -6,14 +6,14 @@ Off-road race in de browser: tot twaalf rijders, zeven soorten voertuigen (van m
 
 Lokaal: `npm start` en open http://localhost:8080.
 
-| Actie | Toetsen | Gamepad | Telefoon |
+| Actie | Toetsen | Controller (PlayStation / Xbox) | Telefoon |
 | --- | --- | --- | --- |
 | Sturen | pijltjes of WASD | linkerstick | pijlen links |
-| Gas / rem | omhoog / omlaag | RT / LT | gas gaat vanzelf, knop Rem (met een controller aan je telefoon geef je zelf gas) |
-| Boost | Shift | A | knop Boost |
-| Handrem | spatie | B of RB | |
+| Gas / rem | omhoog / omlaag | R2 en L2 / RT en LT | gas gaat vanzelf, knop Rem (met een controller aan je telefoon geef je zelf gas) |
+| Boost | Shift | kruisje / A | knop Boost |
+| Handrem | spatie | rondje of R1 / B of RB | |
 | Terug op de baan | R | | knop Reset |
-| Menu (verder, herstarten, hoofdmenu) | P of Esc | Start | knop Menu |
+| Menu (verder, herstarten, hoofdmenu) | P of Esc | Options / Start | knop Menu |
 | Camera, geluid, fps | C, M, F | | in het menu (geluid, fps) |
 
 In het kampioenschap rijd je tien races van twee ronden: twee keer Rood Ravijn, Zoutgroeve, Lianenkloof en Vorstpas, en een keer Vuureiland en Schuimkust. In acht daarvan rijdt iedereen in dezelfde soort, of in een van twee soorten: supercars, motoren, quads tegen motoren, supercars tegen quads, supercars tegen rallytrucks, buggy's, zware trucks tegen rallytrucks en monstertrucks. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
