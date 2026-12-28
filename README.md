@@ -12,8 +12,9 @@ Lokaal: `npm start` en open http://localhost:8080.
 | Gas / rem | omhoog / omlaag | R2 en L2 / RT en LT | gas gaat vanzelf, knop Rem (met een controller aan je telefoon geef je zelf gas) |
 | Boost | Shift | kruisje / A | knop Boost |
 | Handrem | spatie | rondje of R1 / B of RB | |
-| Terug op de baan | R | | knop Reset |
+| Terug op de baan | R | driehoek / Y | knop Reset |
 | Menu (verder, herstarten, hoofdmenu) | P of Esc | Options / Start | knop Menu |
+| Door de menu's | Tab en Enter | pijltjes of linkerstick, kruisje kiest, rondje gaat terug / A en B | tikken |
 | Camera, geluid, fps | C, M, F | | in het menu (geluid, fps) |
 
 In het kampioenschap rijd je tien races van twee ronden: twee keer Rood Ravijn, Zoutgroeve, Lianenkloof en Vorstpas, en een keer Vuureiland en Schuimkust. In acht daarvan rijdt iedereen in dezelfde soort, of in een van twee soorten: supercars, motoren, quads tegen motoren, supercars tegen quads, supercars tegen rallytrucks, buggy's, zware trucks tegen rallytrucks en monstertrucks. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
