@@ -536,6 +536,18 @@ export function rockMaterial(bias = 0, far = false) {
     ${bias > -0.5 ? '' : 'float gy = texture2D(tGround, bakeUv(vWP.xz)).r; float g = 1.0-smoothstep(0.0,0.7,vWP.y-gy); diffuseColor.rgb*=1.0-0.35*g; bake.g*=1.0-0.4*g;'}`,
   });
 }
+// Gescande rots (zie scan.js), k = welke. De normaal komt uit de foto en draait mee met de steen; de kleurlagen van de wand lopen erdoorheen en op vlakke stukken ligt zand.
+export function scanMaterial(scan, k) {
+  return patchFast(new THREE.MeshLambertMaterial(), {
+    tone: true, key: 'scan', uniforms: { tScan: { value: scan.color }, tScanN: { value: scan.normal }, uLayer: { value: k } },
+    vpars: 'varying vec2 vSt; flat varying mat3 vTurn;', vert: 'vSt = uv; vTurn = mat3(instanceMatrix); for (int i=0;i<3;i++) vTurn[i] /= dot(vTurn[i],vTurn[i]);',
+    pars: `uniform mediump sampler2DArray tScan,tScanN; uniform float uLayer; varying vec2 vSt; flat varying mat3 vTurn;\n${STRATA}`, color: /* glsl */ `
+    vec4 m = texture2D(tMix, bakeUv(vWP.xz)); newN = normalize(vTurn*(texture(tScanN, vec3(vSt,uLayer)).rgb*2.0-1.0)); vec3 c = texture(tScan, vec3(vSt,uLayer)).rgb*2.0;
+    vec3 rc = strata(vWP.y+(m.r-0.5)*7.0); float l = dot(rc,vec3(0.3,0.55,0.15)); rc = mix(rc, vec3(0.50,0.235,0.125)*(0.55+1.6*l), 0.45)*c;
+    float gy = texture2D(tGround, bakeUv(vWP.xz)).r, g = 1.0-smoothstep(0.0,0.7,vWP.y-gy), sd = smoothstep(0.60,0.95,newN.y+0.25*g+(m.g-0.5)*0.5)*(0.45+0.35*g);
+    diffuseColor.rgb = mix(rc, mix(vec3(0.47,0.265,0.155), vec3(0.62,0.400,0.255), smoothstep(0.3,0.7,m.g))*(0.45+0.55*dot(c,vec3(0.3333))), sd)*(1.0-0.30*g); bake.g *= 1.0-0.4*g;`,
+  });
+}
 export function propMaterial(opts, extra = {}) { const { roughness, metalness, ...o } = opts; return patchFast(new THREE.MeshLambertMaterial(o), { normal: false, ...extra, key: 'prop' + (extra.key || '') }); }
 
 // Autolak met livrei, stof en modder. aMat per hoekpunt: ruwheid, metaal, licht (1 lamp, 2 remlicht), lak (1 = krijgt livrei).

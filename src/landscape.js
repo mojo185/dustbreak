@@ -4,7 +4,7 @@ import { mergeGeometries, mergeVertices, toCreasedNormals } from '../vendor/Buff
 import { N, W, CELL, HALF } from './world.js';
 import { fbm, vnoise, rng, smooth, clamp, lerp } from './noise.js';
 import { TILE, CELLS } from './soil.js';
-import { terrainMaterial, mudMaterial, rockMaterial, propMaterial, waterMaterial } from './shading.js';
+import { terrainMaterial, mudMaterial, rockMaterial, scanMaterial, propMaterial, waterMaterial } from './shading.js';
 import { Q, C, Culler, Field } from './culling.js';
 import { buildJungle } from './foliage.js';
 import { buildWinter, iceMaterial } from './winter.js';
@@ -79,12 +79,16 @@ function slabGeo(seed, fine) {
   g = toCreasedNormals(g, 0.5); return mergeVertices(g, 1e-3);
 }
 
-export function buildLandscape(world, root, q) {
+export function buildLandscape(world, root, q, scan = null) { // scan = gescande rotsen, zie scan.js
   const scene = new THREE.Group(); root.add(scene); // alles hierin staat stil
   const terrain = new Terrain(world, scene, q.lod, !q.fine), skin = new MudSkin(world, scene, q), culler = new Culler(world), fields = []; const d = new THREE.Object3D(), r = rng(4242);
   // --- stenen ---
   const rm = rockMaterial(-0.6), vis = world.rocks.filter((k) => !k.hidden);
-  for (let v = 0; v < 3; v++) {
+  if (scan) { // rechtop op de helling, en op maat van de bol waar wagens tegen botsen
+    const up = new THREE.Vector3(), nn = [0, 0, 0], lie = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), kinds = scan.rocks.length;
+    scan.rocks.forEach((g, v) => { const l = vis.filter((k) => Math.floor(k.rot * 50) % kinds === v).map((k) => { d.position.set(k.x, world.height(k.x, k.z) - k.r * 0.14, k.z); world.normal(k.x, k.z, nn); lie.setFromUnitVectors(Y, up.fromArray(nn).lerp(Y, 0.3).normalize()); d.quaternion.setFromAxisAngle(Y, k.rot).premultiply(lie); d.scale.set(k.r * 0.98, k.r * (0.5 + k.sq * 0.65), k.r * 0.98); d.updateMatrix(); return { m: d.matrix.clone(), r: k.r * 1.3 }; });
+      if (l.length) fields.push(new Field(scene, l, { geo: g[q.high ? 0 : 1], lod: g[2], lodAt: q.high ? 55 : 28, mat: scanMaterial(scan, v), max: (r) => (90 + r * 177) * q.view, cast: true })); });
+  } else for (let v = 0; v < 3; v++) {
     const l = vis.filter((k) => k.v === v).map((k) => { d.position.set(k.x, k.y - k.r * 0.15, k.z); d.rotation.set(k.rot * 0.3, k.rot, k.rot * 0.2); d.scale.set(k.r * 1.08, k.r * k.sq * 1.1, k.r); d.updateMatrix(); return { m: d.matrix.clone(), r: k.r }; });
     fields.push(new Field(scene, l, { geo: rockGeo(11 + v, q.high ? 3 : 2), lod: rockGeo(11 + v, 1), lodAt: q.high ? 55 : 28, mat: rm, max: (r) => (90 + r * 230) * q.view, cast: true }));
   }

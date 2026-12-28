@@ -8,6 +8,7 @@ import { Cup, ROUNDS, CUP_LAPS } from './cup.js';
 import { Garage, MODELS, modelOf, botModels } from './garage.js';
 import { photo } from './photo.js';
 import { loadPhotos } from './textures.js';
+import { loadScan } from './scan.js';
 import { bakeBounce } from './bounce.js';
 import { makeTextures, bakeTextures, bakeMix, makeSky, setLook, setReal, sunDir, flushSoil, U } from './shading.js';
 import { buildLandscape } from './landscape.js';
@@ -61,7 +62,7 @@ const rules = () => (mode === 'cup' && !online ? cup.types : null), ride = () =>
 const live = () => !!(race?.net && online && !online.closed); // een race met vrienden kan niet stilstaan
 const trackId = () => (online ? online.track : mode === 'cup' ? cup.track : mode);
 let ownLight = cleanLight(store.get('licht')), lamps, rain, thunder; // eigen keuze voor licht en weer; in een kamer kiest de host, in het kampioenschap ligt het vast
-const lightId = () => (online ? online.light : mode === 'cup' ? cup.light : ownLight), realId = (id) => (TRACKS[id].real ? `${+q.photo}${+q.bounce}` : ''), current = () => world.id === trackId() && world.light === lightId() && world.real === realId(world.id), wet = () => LIGHTS[world.light].rain && !world.track.look.snow;
+const lightId = () => (online ? online.light : mode === 'cup' ? cup.light : ownLight), realId = (id) => (TRACKS[id].real ? `${+q.photo}${+q.bounce}${+(q.scan && !!TRACKS[id].real.rocks)}` : ''), current = () => world.id === trackId() && world.light === lightId() && world.real === realId(world.id), wet = () => LIGHTS[world.light].rain && !world.track.look.snow;
 let state = 'load', type = SPECS[store.get('car')] ? store.get('car') : 'pickup', camMode = 0, slow = 1, shake = 0, lens = null, flash = 0, menuT = 0, crashT = 0, bestLap = 0, lapStart = 0, lastLap = -1, msgT = 0, count = 9, carGroup, sat = 1, expo = 0.8, intro = null, film = null; // intro = filmische start, film = de camerastand ervan in dit beeld
 const CRASH = 3.1, cam = { p: new THREE.Vector3(), t: new THREE.Vector3(), fov: 62, yaw: 0 }, v3 = new THREE.Vector3(), mapCtx = $('map').getContext('2d'); let mapBg;
 
@@ -82,9 +83,10 @@ async function buildTrack() {
   for (const p of bakeLight(world, light)) { prog(0.35 + p * 0.25); await tick(); }
   world.real = realId(world.id); let pair = null; // foto's en weerkaatst licht, op banen die daarvoor gemaakt zijn
   if (world.track.real) { if (q.bounce) for (const p of bakeBounce(world, world.track.look)) { prog(0.6 + p * 0.02); await tick(); } if (q.photo) { prog(0.62, 'Foto\'s van rots en grond laden'); pair = await loadPhotos(world.track.real.photos, q.tex * 2, q.high); } }
+  let scan = null; if (q.scan && world.track.real?.rocks) { prog(0.62, 'Rotsen uitladen'); await tick(); scan = await loadScan(world.track.real.rocks, q.high ? 1024 : 512, q.high); }
   setReal(pair, world); prog(0.62, 'Zand en rots mengen'); await tick(); bakeTextures(world); bakeMix(renderer); prog(0.75, 'Lucht schilderen'); await tick();
   sky?.dispose(); sky = makeSky(renderer, q.sky, light); scene.environment = sky.env; scene.environmentIntensity = L.env; scene.add(sky.dome);
-  prog(0.82, 'Stenen neerleggen'); await tick(); land = buildLandscape(world, scene, q); post?.look(world.track.look); show = new Spectacle(world, scene, q, land.culler); drawMap(); old?.dispose(); was?.dispose();
+  prog(0.82, 'Stenen neerleggen'); await tick(); land = buildLandscape(world, scene, q, scan); post?.look(world.track.look); show = new Spectacle(world, scene, q, land.culler); drawMap(); old?.dispose(); was?.dispose();
 }
 // Wisselen van baan met het laadscherm ervoor. go = daarna meteen starten.
 async function toTrack(go = false) {

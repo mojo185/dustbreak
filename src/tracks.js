@@ -27,8 +27,8 @@ export const TRACKS = {
     // toon: kleur van de grond (rgb) en hoe sterk (a); nevel, stof en belichting horen erbij
     look: { tone: [1, 1, 1, 0], haze: [1, 1, 1], dust: [1, 1, 1], expo: 1 },
     storm: [0.30, 0.74],
-    // fototexturen (wand, rots, zand, aarde, grind, modder) en de kleur waarmee wand, grond en modder licht weerkaatsen, zie textures.js en bounce.js
-    real: { photos: ['wand', 'rots', 'zand', 'aarde', 'grind', 'modder'], rock: [0.46, 0.200, 0.110], ground: [0.50, 0.300, 0.185], mud: [0.17, 0.090, 0.052] },
+    // fototexturen (wand, rots, zand, aarde, grind, modder) en de kleur waarmee wand, grond en modder licht weerkaatsen, zie textures.js en bounce.js; rocks = gescande rotsen, zie scan.js
+    real: { photos: ['wand', 'rots', 'zand', 'aarde', 'grind', 'modder'], rocks: 'keien', rock: [0.46, 0.200, 0.110], ground: [0.50, 0.300, 0.185], mud: [0.17, 0.090, 0.052] },
   },
   zout: {
     name: 'Zoutgroeve', desc: 'Razendsnelle zoutvlakte, afgegraven terrassen en pekelplassen.', best: 'best.zout', laps: 2,
