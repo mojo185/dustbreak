@@ -31,7 +31,7 @@ export const OPTIONS = [
   { key: 'blast', name: 'Explosies', hint: 'Zwaar: vuur verlicht de omgeving, met vonkenregens en lange rookpluimen', pick: [['Gewoon', { blast: false }], ['Zwaar', { blast: true }]] },
   { key: 'lod', name: 'Terrein', pick: [['Grof', { lod: 0.5, fine: false }], ['Gewoon', { lod: 0.8, fine: false }], ['Fijn', { lod: 1.2, fine: true }], ['Heel fijn', { lod: 1.5, fine: true }]] },
   { key: 'photo', name: 'Fototexturen', hint: 'Echte foto\'s van rots, grond en modder. Wisselt in het hoofdmenu', pick: [['Uit', { photo: false }], ['Aan', { photo: true }]] },
-  { key: 'scan', name: 'Gescande rotsen', hint: 'Losse rotsen uit de echte wereld, op Rood Ravijn. Wisselt in het hoofdmenu', pick: [['Uit', { scan: false }], ['Aan', { scan: true }]] },
+  { key: 'scan', name: 'Gescande rotsen', hint: 'Losse rotsen uit de echte wereld, op Rood Ravijn en Vuureiland. Wisselt in het hoofdmenu', pick: [['Uit', { scan: false }], ['Aan', { scan: true }]] },
   { key: 'view', name: 'Zicht op stenen en planten', pick: [['Dichtbij', { view: 0.6 }], ['Gewoon', { view: 0.8 }], ['Ver', { view: 1.4 }]] },
   { key: 'folk', name: 'Publiek', pick: [['Uit', { folk: false }], ['Aan', { folk: true }]] },
 ];

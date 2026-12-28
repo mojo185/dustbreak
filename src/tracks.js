@@ -168,6 +168,6 @@ export const TRACKS = {
     ],
     land: { mesa: 0.0, tall: 0.62, dune: 0.8, step: 9, rocks: 900, bush: 0.22, stumps: 170, dust: 1.1 },
     look: { tone: [0.066, 0.065, 0.071, 0.96], haze: [0.80, 0.84, 0.92], dust: [0.25, 0.375, 0.56], expo: 1.12, sun: [1.0, 0.77, 0.52], lava: 1 },
-    real: { photos: ['lavawand', 'rots', 'zand', 'aarde', 'grind', 'modder'], rock: [0.085, 0.078, 0.075], ground: [0.10, 0.092, 0.088], mud: [0.05, 0.045, 0.042] },
+    real: { photos: ['lavawand', 'rots', 'zand', 'aarde', 'grind', 'modder'], rocks: 'keien', rock: [0.085, 0.078, 0.075], ground: [0.10, 0.092, 0.088], mud: [0.05, 0.045, 0.042] },
   },
 };
