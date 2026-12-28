@@ -22,13 +22,13 @@ export class Input {
   // Aan het begin van een race: met een controller geef je zelf gas, op een telefoon zonder controller gaat het gas vanzelf
   begin(phone) { if (this.pad) this.last = 'pad'; else if (phone) this.last = 'touch'; }
   hit(c) { const h = this.pressed.has(c); this.pressed.delete(c); return h; }
-  read(o, dt) {
+  read(o, dt, bike = false) { // bike: een motor stuurt met het lijf en reageert op een kleinere en snellere beweging
     const k = this.k, t = this.t; let s = (k.ArrowRight || k.KeyD ? 1 : 0) - (k.ArrowLeft || k.KeyA || k.KeyQ ? 1 : 0), g = k.ArrowUp || k.KeyW || k.KeyZ ? 1 : 0, b = k.ArrowDown || k.KeyS ? 1 : 0, h = !!k.Space, n = !!(k.ShiftLeft || k.ShiftRight), analog = false;
     const gp = this.poll();
     if (this.last === 'touch') { s += (t.right ? 1 : 0) - (t.left ? 1 : 0); b = t.brake ? 1 : b; g = b ? 0 : 1; n = n || !!t.boost; h = h || !!t.hand; }
-    if (gp) { const x = gp.axes[0], v = (i) => this.val(gp, i); if (Math.abs(x) > 0.12) { s = Math.sign(x) * ((Math.abs(x) - 0.12) / 0.88) ** 1.4; analog = true; } g = Math.max(g, v(7)); b = Math.max(b, v(6)); n = n || v(0) > 0.5; h = h || v(1) > 0.5 || v(5) > 0.5; }
+    if (gp) { const x = gp.axes[0], v = (i) => this.val(gp, i); if (Math.abs(x) > 0.12) { s = Math.sign(x) * ((Math.abs(x) - 0.12) / 0.88) ** (bike ? 0.8 : 1.4); analog = true; } g = Math.max(g, v(7)); b = Math.max(b, v(6)); n = n || v(0) > 0.5; h = h || v(1) > 0.5 || v(5) > 0.5; }
     // toetsen worden een vloeiende stuurbeweging
-    if (analog) o.steer = s; else { const rate = s === 0 ? 7 : Math.sign(s) !== Math.sign(o.steer) ? 9 : 3.4; o.steer += Math.max(-rate * dt, Math.min(rate * dt, s - o.steer)); }
+    if (analog) o.steer = s; else { const rate = s === 0 ? 7 : Math.sign(s) !== Math.sign(o.steer) ? 9 : bike ? 4.8 : 3.4; o.steer += Math.max(-rate * dt, Math.min(rate * dt, s - o.steer)); }
     o.gas = g; o.brake = b; o.hand = h; o.boost = n;
   }
 }
