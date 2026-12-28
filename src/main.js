@@ -27,6 +27,7 @@ import { Lens } from './lens.js';
 import { MUD as CLOD, WET, thrown } from './drops.js';
 import { Sound } from './audio.js';
 import { Input, padHelp } from './input.js';
+import { PadMenu } from './padmenu.js';
 import { Pace, Rhythm } from './pace.js';
 import { FIELDS, SettingsPanel, changes, complete, kept, readOwn, withOwn } from './settings.js';
 import { BotPanel, readBots, botTypes } from './bots.js';
@@ -114,7 +115,7 @@ function setState(s) {
 }
 // Filmische start. Overslaan kan met een tik of een toets, en wie minder beweging wil, krijgt meteen het aftellen.
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-function startIntro() { intro = new Intro(race); race.time = -INTRO; fleet.cine = true; $('ttrack').textContent = world.track.name; $('tinfo').textContent = (world.light === 'dag' ? '' : lightName(world.light, world.track) + ', ') + (mode === 'cup' && !online ? `Race ${cup.round + 1} van ${ROUNDS.length}: ${low(cup.race.name)}` : `${race.cars.length > 1 ? `${race.cars.length} rijders` : 'Vrij rijden'}, ${race.laps} ronden`); $('skip').textContent = mobile || input.touch ? 'Tik om over te slaan' : 'Spatie: overslaan'; $('title').hidden = false; $('title').className = ''; document.body.classList.add('cine', 'intro'); }
+function startIntro() { intro = new Intro(race); race.time = -INTRO; fleet.cine = true; $('ttrack').textContent = world.track.name; $('tinfo').textContent = (world.light === 'dag' ? '' : lightName(world.light, world.track) + ', ') + (mode === 'cup' && !online ? `Race ${cup.round + 1} van ${ROUNDS.length}: ${low(cup.race.name)}` : `${race.cars.length > 1 ? `${race.cars.length} rijders` : 'Vrij rijden'}, ${race.laps} ronden`); $('skip').textContent = input.pad && input.last === 'pad' ? `${padBtn.boost}: overslaan` : mobile || input.touch ? 'Tik om over te slaan' : 'Spatie: overslaan'; $('title').hidden = false; $('title').className = ''; document.body.classList.add('cine', 'intro'); }
 function stopIntro(cut = false) { if (!intro) return; intro = film = null; fleet.cine = false; const me = fleet.views[race.player.id]; me.crew.look = null; $('title').hidden = true; document.body.classList.remove('cine', 'intro'); if (cut && !live()) race.time = -COUNT; cam.snap = true; input.pressed.clear(); }
 function start(long = !TEST) { sound.unlock(); if (race.time > -4 || race.player.type !== ride() || race.player.model !== mine()) newRace(); race.time = -COUNT; menuT = 0; cam.snap = true; if (long === true && !calm) startIntro(); setState('race'); goFull(); }
 function goFull() { if (mobile && !TEST && !matchMedia('(display-mode:fullscreen)').matches) { const d = document.documentElement; d.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } }
@@ -144,7 +145,7 @@ function reveal(won) {
 let clips = [], fade = 0; const canReplay = () => { $('preplay').disabled = !clips.length || (live() && race.cars.some((c) => c.human && !c.finished)); };
 function startReplay() {
   if (replay || !clips.length || $('preplay').disabled) return; for (const e of [parts, blast]) e.clear(); replay = new Replay(rec, clips); replay.views = fleet.views.map((v) => [v.mud, v.dust, v.wet.value]); race = replay.race; crashT = 0; flash = shake = 0; lens.clear(); shot = null; msgT = 0; $('msg').classList.remove('on');
-  fleet.views.forEach((v, i) => { v.car = race.cars[i]; }); fleet.cine = true; tracks.follow(race.cars); $('rskip').textContent = mobile || input.touch ? 'Tik voor de volgende' : 'Spatie: volgende'; document.body.classList.add('cine'); setState('replay'); nextClip(0);
+  fleet.views.forEach((v, i) => { v.car = race.cars[i]; }); fleet.cine = true; tracks.follow(race.cars); $('rskip').textContent = input.pad && input.last === 'pad' ? `${padBtn.boost}: volgende, ${padBtn.handrem}: stop` : mobile || input.touch ? 'Tik voor de volgende' : 'Spatie: volgende'; document.body.classList.add('cine'); setState('replay'); nextClip(0);
 }
 // Volgend moment klaarzetten achter een zwart beeld: deuken van toen terug, en een seconde vooraf laten lopen zodat er al stof hangt
 function nextClip(i) {
@@ -341,13 +342,24 @@ function hud(dt) {
 }
 
 // Controller: elk beeld kijken, zodat hij ook in het menu al bekend is, en de knopnamen erbij zetten zodra hij er is
-let padId = null;
-function gamepad() {
-  const gp = input.poll(), id = gp ? gp.id : null; if (id && id !== padId) { padId = id; const l = padHelp(id), p = $('keys'); p.replaceChildren('Controller: '); l.forEach(([a, b], i) => { const e = document.createElement('b'); e.textContent = b; p.append((i ? ', ' : '') + a.toLowerCase() + ' ', e); }); p.classList.add('pad'); }
-  if (input.hit('Start')) { if (state === 'race' && !intro) pause(); else input.pressed.add('Enter'); }
+let padId = null, padBtn = {};
+const screenNow = () => (state === 'menu' || state === 'pause' || state === 'done' ? [botPanel, panel, lobby].find((s) => s.open)?.root || $(state === 'menu' ? 'menu' : 'panel') : null);
+const padMenu = new PadMenu({
+  first: (s) => (s.id === 'menu' ? $('start') : s.id === 'panel' ? $('pgo') : s.querySelector('.rows button, .rows select')),
+  // In een kamer springt rondje eerst naar Sluiten, want sluiten is daar de kamer verlaten
+  back: (s) => { const shut = s.querySelector('.dicht'); if (shut) { if (s.id === 'lobby' && lobby.room && document.activeElement !== shut) padMenu.focus(shut); else shut.click(); } else if (state === 'pause') pause(); },
+  hint: (edit) => { const s = padMenu.scope, t = edit ? `Richting: aanpassen, ${padBtn.boost}: klaar, ${padBtn.handrem}: annuleren` : `${padBtn.boost}: kiezen${s.id === 'menu' || state === 'done' ? '' : `, ${padBtn.handrem}: terug`}`, h = $('padhint'), u = t[0].toUpperCase() + t.slice(1); if (h.textContent !== u) h.textContent = u; },
+});
+function gamepad(dt) {
+  const gp = input.poll(), id = gp ? gp.id : null; if (id && id !== padId) { padId = id; const l = padHelp(id), p = $('keys'); padBtn = Object.fromEntries(l); p.replaceChildren('Controller: '); l.forEach(([a, b], i) => { const e = document.createElement('b'); e.textContent = b; p.append((i ? ', ' : '') + a.toLowerCase() + ' ', e); }); p.classList.add('pad'); }
+  const ok = input.hit('Kruisje'), back = input.hit('Rondje'), reset3 = input.hit('Driehoek'), scope = screenNow();
+  if (input.hit('Start')) { if (state === 'race' && !intro) pause(); else if (!scope || scope.id === 'menu' || scope.id === 'panel') input.pressed.add('Enter'); } // niet starten achter een open scherm
+  else if (state === 'race') { if (intro) { if (ok) input.pressed.add('Space'); } else if (reset3) reset(); }
+  else if (state === 'replay') { if (ok) input.pressed.add('Space'); if (back) input.pressed.add('Escape'); }
+  if (scope) input.rest(); padMenu.update(dt, screenNow(), { ...input.nav, ok, back });
 }
 function update(dt) {
-  gamepad();
+  gamepad(dt);
   if (state !== 'replay' && (input.hit('KeyP') || input.hit('Escape'))) pause(); if (input.hit('KeyC')) { camMode = (camMode + 1) % 3; cam.snap = true; } if (input.hit('KeyF')) showFps(); if (input.hit('KeyM')) mute(); if (state !== 'replay' && input.hit('Enter')) { if (state === 'menu') { if (!lobby.open && !botPanel.open) start(); } else if (state === 'done') $('pgo').click(); else if (state === 'pause') pause(); }
   if (state === 'pause' && !live()) return 0; const sd = state === 'replay' ? runReplay(dt) : runRace(dt), p = race.player;
   weather.update(sd, q.storm !== false && !wet(), scene, say); // in de regen stuift er niets

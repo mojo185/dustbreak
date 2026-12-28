@@ -95,3 +95,7 @@ body:has(#botpanel:not([hidden])) #lobby{visibility:hidden}
 /* knopnamen van de controller: op een telefoon rechtsboven, naast de titel, want onderin het menu is geen plek */
 body.touch .keys.pad{display:block;position:absolute;top:14px;right:18px;max-width:52vw;margin:0;font-size:13px;line-height:1.45;text-align:right}
 @media(orientation:portrait){body.touch .keys.pad{position:static;max-width:none;text-align:left}}
+/* met de controller door de menu's: duidelijke markering, en onderin wat de knoppen doen */
+.padnav :is(button,select,input):focus,.padnav :is(#lobby,#botpanel,.weer) :is(select,input):focus{outline:4px solid var(--amber);outline-offset:2px;box-shadow:0 0 0 2px var(--soot),0 0 18px 4px #f0a21a99}
+.padnav .vast.vast.vast:focus{outline-color:var(--bone);background-color:var(--red)}
+.zij{scroll-padding:80px 0 56px}#menu,#panel{scroll-padding:16px 0}#padhint{display:none;position:fixed;right:14px;bottom:10px;z-index:7;padding:5px 12px;font-size:14px;font-weight:600;background:#150b06d9;pointer-events:none}.padnav #padhint{display:block}.padnav :is(.zij,#menu){padding-bottom:56px}
