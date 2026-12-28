@@ -27,6 +27,7 @@ export const TRACKS = {
     // toon: kleur van de grond (rgb) en hoe sterk (a); nevel, stof en belichting horen erbij
     look: { tone: [1, 1, 1, 0], haze: [1, 1, 1], dust: [1, 1, 1], expo: 1 },
     storm: [0.30, 0.74],
+    real: true, // fototexturen en weerkaatst licht, zie textures.js en bounce.js
   },
   zout: {
     name: 'Zoutgroeve', desc: 'Razendsnelle zoutvlakte, afgegraven terrassen en pekelplassen.', best: 'best.zout', laps: 2,

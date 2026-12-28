@@ -1,6 +1,6 @@
 # Dustbreak
 
-Off-road race in de browser: tot twaalf rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), vier banen, een klein kampioenschap, schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Alles wordt in code gemaakt.
+Off-road race in de browser: tot twaalf rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), vier banen, een klein kampioenschap, schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Bijna alles wordt in code gemaakt; alleen de rotsen en de grond van Rood Ravijn gebruiken foto's.
 
 ## Spelen
 
@@ -55,6 +55,8 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/driver.js`: het brein van de tegenstanders. Per rijder staan karakter en vaardigheden in `DRIVERS`: tempo, agressie, foutgevoeligheid, routevoorkeur, verdedigen en wrok
 - `src/shading.js`, `src/post.js`, `src/effects.js`: licht, materialen, nabewerking, stof en modder. Stof, rook en vuur worden apart op halve resolutie getekend, zodat dikke wolken betaalbaar blijven
 - `src/landscape.js`, `src/carmodels.js`: decor en voertuigen
+- `src/textures.js`, `textures/`: fototexturen van [Poly Haven](https://polyhaven.com) (CC0), nu alleen op banen met `real: true` in `src/tracks.js`. De shader kiest de kleur, de foto geeft de variatie. `python3 tools/fetch-textures.py` haalt ze op en maakt ze klaar. Uit met `q.photo = false`; lukt het laden niet, dan gebruikt de baan de texturen uit code
+- `src/bounce.js`: weerkaatst licht op diezelfde banen. Rekent tijdens het laden per vakje van 4 meter uit hoeveel licht rotsen en zand aan elkaar doorgeven, voor elk soort licht. Uit met `q.bounce = false`
 - `src/weather.js`: zandstorm die tijdens de race opsteekt en wegtrekt, via de nevel die elk materiaal al heeft. Per baan met `storm: [begin, eind]` in `src/tracks.js`, uit met `q.storm = false`
 - `src/light.js`: licht en weer van een race: dag, zonsondergang, nacht en onweer, als verhouding tot de dag. `shine()` in `src/shading.js` zet ze in de shaders. In een kamer kiest de host, in het kampioenschap staat het per race in `src/cup.js`
 - `src/lamps.js`, `src/rain.js`: koplampen en het zoeklicht van de helikopter; regen, spatten en bliksem. Wanneer het bliksemt volgt uit `race.seed` en `race.time`, dus iedereen in een kamer ziet dezelfde flitsen. Los te zetten met `q.lamps`, `q.rain` en `q.bolt`
@@ -77,4 +79,4 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 
 `node tools/simtest.mjs --baan=zout` rijdt alleen de races op een baan. `npm test` controleert de klanken, rijdt volledige races zonder beeld en kijkt of alle wagens finishen. `node tools/rivals.mjs` meet per tegenstander hoe vaak hij ramt, fouten maakt, crasht en welke route hij kiest.
 
-De map `vendor/` bevat three.js 0.186 (MIT), het lettertype Anton (OFL) en Trystero 0.27.0 (MIT) voor samen racen. Trystero opnieuw bundelen: `npm i trystero@0.27.0 esbuild`, een bestand met `export { joinRoom } from 'trystero'`, en dan `esbuild --bundle --format=esm --minify --target=es2022`.
+De map `vendor/` bevat three.js 0.186 (MIT), het lettertype Anton (OFL) en Trystero 0.27.0 (MIT) voor samen racen. De foto's in `textures/` zijn van Poly Haven (CC0): cliff_side, rock_face_03, sandy_gravel_02, red_laterite_soil_stones, terrain_red_01 en brown_mud_03. Trystero opnieuw bundelen: `npm i trystero@0.27.0 esbuild`, een bestand met `export { joinRoom } from 'trystero'`, en dan `esbuild --bundle --format=esm --minify --target=es2022`.

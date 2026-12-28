@@ -7,7 +7,9 @@ import { MAX_RACERS, CUP_BOTS } from './driver.js';
 import { Cup, ROUNDS, CUP_LAPS } from './cup.js';
 import { Garage, MODELS, modelOf, botModels } from './garage.js';
 import { photo } from './photo.js';
-import { makeTextures, bakeTextures, bakeMix, makeSky, setLook, sunDir, flushSoil, U } from './shading.js';
+import { loadPhotos } from './textures.js';
+import { bakeBounce } from './bounce.js';
+import { makeTextures, bakeTextures, bakeMix, makeSky, setLook, setReal, sunDir, flushSoil, U } from './shading.js';
 import { buildLandscape } from './landscape.js';
 import { Fleet } from './carmodels.js';
 import { Particles, Tracks, DUST, MUD, FIRE, SPARK, SMOKE, WATER, SHEET, SILT, MIST } from './effects.js';
@@ -59,7 +61,7 @@ const rules = () => (mode === 'cup' && !online ? cup.types : null), ride = () =>
 const live = () => !!(race?.net && online && !online.closed); // een race met vrienden kan niet stilstaan
 const trackId = () => (online ? online.track : mode === 'cup' ? cup.track : mode);
 let ownLight = cleanLight(store.get('licht')), lamps, rain, thunder; // eigen keuze voor licht en weer; in een kamer kiest de host, in het kampioenschap ligt het vast
-const lightId = () => (online ? online.light : mode === 'cup' ? cup.light : ownLight), current = () => world.id === trackId() && world.light === lightId(), wet = () => LIGHTS[world.light].rain && !world.track.look.snow;
+const lightId = () => (online ? online.light : mode === 'cup' ? cup.light : ownLight), realId = (id) => (TRACKS[id].real ? `${+q.photo}${+q.bounce}` : ''), current = () => world.id === trackId() && world.light === lightId() && world.real === realId(world.id), wet = () => LIGHTS[world.light].rain && !world.track.look.snow;
 let state = 'load', type = SPECS[store.get('car')] ? store.get('car') : 'pickup', camMode = 0, slow = 1, shake = 0, lens = null, flash = 0, menuT = 0, crashT = 0, bestLap = 0, lapStart = 0, lastLap = -1, msgT = 0, count = 9, carGroup, sat = 1, expo = 0.8, intro = null, film = null; // intro = filmische start, film = de camerastand ervan in dit beeld
 const CRASH = 3.1, cam = { p: new THREE.Vector3(), t: new THREE.Vector3(), fov: 62, yaw: 0 }, v3 = new THREE.Vector3(), mapCtx = $('map').getContext('2d'); let mapBg;
 
@@ -78,7 +80,9 @@ async function buildTrack() {
   const old = land, was = show; prog(0.05, 'Baan uithakken'); await tick(); if (old) { parts.clear(); if (carGroup) clearCars(); old.clear(); was.clear(); }
   const light = lightId(), L = LIGHTS[light]; world = buildWorld(trackId()); bestLap = +store.get(world.track.best) || 0; setLook(world.track.look, scene, light); sunAxes(); sun.color.setRGB(...(L.color ?? world.track.look.sun ?? [1.0, 0.70, 0.41])); prog(0.35, 'Zonlicht berekenen'); await tick();
   for (const p of bakeLight(world, light)) { prog(0.35 + p * 0.25); await tick(); }
-  prog(0.62, 'Zand en rots mengen'); await tick(); bakeTextures(world); bakeMix(renderer); prog(0.75, 'Lucht schilderen'); await tick();
+  world.real = realId(world.id); let pair = null; // foto's en weerkaatst licht, op banen die daarvoor gemaakt zijn
+  if (world.track.real) { if (q.bounce) for (const p of bakeBounce(world, world.track.look)) { prog(0.6 + p * 0.02); await tick(); } if (q.photo) { prog(0.62, 'Foto\'s van rots en zand laden'); pair = await loadPhotos(q.tex * 2, q.high); } }
+  setReal(pair, world); prog(0.62, 'Zand en rots mengen'); await tick(); bakeTextures(world); bakeMix(renderer); prog(0.75, 'Lucht schilderen'); await tick();
   sky?.dispose(); sky = makeSky(renderer, q.sky, light); scene.environment = sky.env; scene.environmentIntensity = L.env; scene.add(sky.dome);
   prog(0.82, 'Stenen neerleggen'); await tick(); land = buildLandscape(world, scene, q); post?.look(world.track.look); show = new Spectacle(world, scene, q, land.culler); drawMap(); old?.dispose(); was?.dispose();
 }
@@ -199,7 +203,7 @@ function menuUi() {
 }
 function ui() {
   store.set('cup', cup.save()); menuUi(); makeLobby(); // opslaan, zodat de prijzen niet wisselen bij herladen
-  panel = new SettingsPanel($('opts'), { presets: Object.fromEntries(Object.entries(QUAL).map(([k, v]) => [k, v.label[0].toUpperCase() + v.label.slice(1)])), get: () => ({ q, own, preset }), onPreset: (k) => { preset = k; own = kept(own); store.set('q', k); stale = k !== qName; choose(); }, onPick: (k, n) => { own = { ...own, [k]: n }; choose(); }, onClose: () => { input.pressed.clear(); if (stale && state === 'menu' && !online) location.reload(); } });
+  panel = new SettingsPanel($('opts'), { presets: Object.fromEntries(Object.entries(QUAL).map(([k, v]) => [k, v.label[0].toUpperCase() + v.label.slice(1)])), get: () => ({ q, own, preset }), onPreset: (k) => { preset = k; own = kept(own); store.set('q', k); stale = k !== qName; choose(); }, onPick: (k, n) => { own = { ...own, [k]: n }; choose(); }, onClose: () => { input.pressed.clear(); if (stale && state === 'menu' && !online) location.reload(); else if (state === 'menu' && !online && !current()) toTrack(); } });
   for (const b of document.querySelectorAll('.beeld')) b.onclick = () => panel.show(); qualLabel();
   installButton($('inst'), (t) => { $('desc').textContent = t; });
   $('botmin').onclick = () => setBots(bots - 1); $('botplus').onclick = () => setBots(bots + 1);
