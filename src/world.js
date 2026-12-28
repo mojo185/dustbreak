@@ -155,6 +155,9 @@ export function buildWorld(id = 'ravijn') {
       mud[o] = Math.max(mud[o], lerp(R.mud[i], R.mud[q], f) * (1 - smooth(-2.5, 2, e + (vnoise(x * 0.2, z * 0.2) - 0.5) * 5)));
     }
   }
+  // Extra rotsruggen langs een lijn van punten, zodat je een bocht niet over open terrein kunt afsnijden
+  const ridges = []; for (const { line, wide, high } of T.ridges || []) for (let i = 1; i < line.length; i++) ridges.push([...line[i - 1], ...line[i], wide, high]);
+  const ridgeAt = (x, z) => { let m = 0; for (const [ax, az, bx, bz, wide, high] of ridges) { const ux = bx - ax, uz = bz - az, t = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz)), d = Math.hypot(ax + ux * t - x, az + uz * t - z); if (d < wide) m = Math.max(m, high * smooth(wide, wide * 0.45, d)); } return m; };
   const terrace = (h, s) => { const t = h / s, f = Math.floor(t); return (f + smooth(0.42, 0.95, t - f) * 0.86 + (t - f) * 0.14) * s; };
   for (let o = 0; o < M; o++) {
     const x = (o % W) * CELL - HALF, z = ((o / W) | 0) * CELL - HALF;
@@ -171,6 +174,7 @@ export function buildWorld(id = 'ravijn') {
     const up = h - y0;
     if (up > 3) h = lerp(h, y0 + 3 + terrace(up - 3 + (n2 - 0.5) * 5, land.step), smooth(3, 7, up));
     if (wall > 0.02) h += (n3 - 0.5) * 1.1 * wall + (vnoise(x * 0.75, z * 0.75) - 0.5) * 0.8 * wall;
+    if (ridges.length && e > 0.5) { const r = ridgeAt(x, z); if (r > 0) h += r * smooth(0.5, 7, e) * (0.75 + 0.5 * n3); }
     // rotsrand tussen de baan en een droog pad, zodat je ziet waar het pad loopt
     if (ePath[o] > 0 && eMain[o] > 0 && ePath[o] + eMain[o] < 13) h += smooth(0.1, 2, Math.min(ePath[o], eMain[o])) * (1 - smooth(10.5, 13, ePath[o] + eMain[o])) * (1.1 + 2.2 * smooth(0.3, 0.75, n3));
     // hobbels, sporen en modderkuilen op de baan
