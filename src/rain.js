@@ -1,4 +1,4 @@
-// Onweer: regen om de camera heen, spatten op de grond, en bliksem met donder. Alleen beeld en geluid; dat regen de motor koelt, staat in vehicle.js.
+// Onweer en orkaan: regen om de camera heen, spatten op de grond, en bliksem met donder. Alleen beeld en geluid; dat regen de motor koelt, staat in vehicle.js.
 import * as THREE from 'three';
 import { BAKE_UV, FIRELIGHT, HAZE, U, shine } from './shading.js';
 import { rng } from './noise.js';
@@ -7,13 +7,13 @@ const field = (n, seed) => { const g = new THREE.InstancedBufferGeometry(), a = 
 
 export class Rain {
   constructor(scene) {
-    this.vel = { value: new THREE.Vector3() }; this.p = new THREE.Vector3(); this.t = -1; const uniforms = { ...U, uVel: this.vel }, base = { transparent: true, depthWrite: false, uniforms };
+    this.vel = { value: new THREE.Vector3() }; this.p = new THREE.Vector3(); this.t = -1; const uniforms = { ...U, uVel: this.vel, uWind: (this.wind = { value: new THREE.Vector2(-3.4, 1.7) }), uOff: (this.off = { value: new THREE.Vector2() }) }, base = { transparent: true, depthWrite: false, uniforms };
     // druppels: streepjes in de richting waarin ze voor de camera langs vallen, dus schuin naar je toe als je hard rijdt
-    const drops = new THREE.ShaderMaterial({ ...base, vertexShader: /* glsl */ `attribute vec4 iF; uniform float uTime; uniform vec3 uVel,uAmb; varying vec2 vU; varying vec4 vC; ${HAZE} ${FIRELIGHT}
-      void main(){ vec3 box = vec3(24.0,15.0,24.0), w = vec3(-3.4,-15.0-iF.w*3.0,1.7), p = mod(iF.xyz*box+w*uTime-cameraPosition, box)-box*0.5; float d = length(p), l; vec3 q = (viewMatrix*vec4(p,0.0)).xyz, s = (viewMatrix*vec4((w-uVel)*0.026,0.0)).xyz; l = length(s); s *= min(1.0,0.75/max(l,0.01));
+    const drops = new THREE.ShaderMaterial({ ...base, vertexShader: /* glsl */ `attribute vec4 iF; uniform float uTime; uniform vec3 uVel,uAmb; uniform vec2 uWind,uOff; varying vec2 vU; varying vec4 vC; ${HAZE} ${FIRELIGHT}
+      void main(){ vec3 box = vec3(24.0,15.0,24.0), w = vec3(uWind.x,-15.0-iF.w*3.0,uWind.y), p = mod(iF.xyz*box+vec3(uOff.x,w.y*uTime,uOff.y)-cameraPosition, box)-box*0.5; float d = length(p), l; vec3 q = (viewMatrix*vec4(p,0.0)).xyz, s = (viewMatrix*vec4((w-uVel)*0.026,0.0)).xyz; l = length(s); s *= min(1.0,0.75/max(l,0.01));
         vec2 side = normalize(vec2(s.y,-s.x)*max(-q.z,0.3)+vec2(-q.y,q.x)*s.z+vec2(1e-4,0.0)); float wd = 0.0025+d*0.0014; q += s*position.y*0.5; q.xy += side*position.x*wd; vU = position.xy;
         float a = smoothstep(0.7,2.2,d)*(1.0-smoothstep(8.0,12.0,d)); vC = vec4(vec3(0.62,0.68,0.74)*uAmb*2.0+fireLight(p+cameraPosition,vec3(0.0))*2.2, a*0.55); gl_Position = projectionMatrix*vec4(q,1.0); if (a <= 0.0) gl_Position = vec4(2.0,2.0,2.0,1.0); }`,
-    fragmentShader: 'varying vec2 vU; varying vec4 vC; void main(){ gl_FragColor = vec4(vC.rgb, vC.a*(1.0-vU.x*vU.x)*(1.0-vU.y*vU.y)); }' });
+    fragmentShader: 'varying vec2 vU; varying vec4 vC; void main(){ gl_FragColor = vec4(vC.rgb, vC.a*max(1.0-vU.x*vU.x,0.0)*max(1.0-vU.y*vU.y,0.0)); }' /* bij randverzachting ligt vU soms buiten het vlak; zonder max geeft dat felle stippen */ });
     // spatten: elke druppel kiest telkens een nieuwe plek op de grond en springt daar even op
     const splash = new THREE.ShaderMaterial({ ...base, vertexShader: /* glsl */ `attribute vec4 iF; uniform float uTime; uniform vec3 uAmb; uniform sampler2D tGround; varying vec2 vU; varying vec4 vC; varying float vT; ${BAKE_UV} ${HAZE} ${FIRELIGHT}
       void main(){ float c = uTime*(2.6+iF.w)+iF.z*7.0, k = floor(c), t = fract(c); vec2 h = fract(iF.xy+vec2(k*0.6180,k*0.7549)), p = mod(h*26.0-cameraPosition.xz,26.0)-13.0; vec3 g = vec3(p.x+cameraPosition.x,0.0,p.y+cameraPosition.z); g.y = texture2D(tGround,bakeUv(g.xz)).r; float d = distance(g,cameraPosition), s = (0.045+0.05*iF.w)*(0.4+t);
@@ -21,7 +21,9 @@ export class Rain {
     fragmentShader: 'varying vec2 vU; varying vec4 vC; varying float vT; void main(){ vec2 p = vec2(vU.x,vU.y+0.8); float r = length(p*vec2(0.9,0.75)), a = smoothstep(0.32,0.0,abs(r-0.35-0.75*vT))*step(0.0,p.y); gl_FragColor = vec4(vC.rgb, vC.a*a); }' });
     this.m = [new THREE.Mesh(field(MAX, 23), drops), new THREE.Mesh(field(MAX * 0.3 | 0, 29), splash)]; for (const o of this.m) { o.frustumCulled = false; o.renderOrder = 19; o.visible = false; scene.add(o); }
   }
-  update(n, cam) {
+  // wind en off: windsnelheid en hoe ver de wind de druppels al heeft verplaatst, zie weather.js
+  update(n, cam, wind, off) {
+    this.wind.value.set(...wind); this.off.value.set(...off);
     const [a, b] = this.m; a.visible = b.visible = n > 0; a.geometry.instanceCount = Math.min(n, MAX); b.geometry.instanceCount = Math.min(n, MAX) * 0.3 | 0;
     const t = U.uTime.value, dt = t - this.t, v = this.vel.value; if (dt < 0.001) return; P.copy(cam).sub(this.p).divideScalar(dt); if (P.length() < 90) v.lerp(P, 0.3); else v.set(0, 0, 0); this.p.copy(cam); this.t = t;
   }

@@ -41,7 +41,7 @@ export class Car {
     this.input = { steer: 0, gas: 0, brake: 0, hand: false, boost: false };
     this.steer = 0; this.heat = 0; this.boosting = false; this.wrecked = 0; this.dirt = 0; this.air = 0; this.landed = 0; this.hit = 0; this.upside = 0; this.assist = 1;
     this.events = []; this.speed = 0; this.inMud = 0; this.dead = false; this.ghost = 0;
-    this.tumble = 0; this.roll = 0; this.damage = 0; this.lean = 0; this.fling = 0; this.inWater = 0; this.wade = 0; this.tug = 0; this.kind = 0.45; this.near = 0; this.inLava = 0; this.sink = 0; this.sv = 0; this.hold = 1.25; this.lost = 0; this.bank = 0; this.bankV = 0; this.lift = 0; this.wob = 0; this.wobV = 0; // alleen de motor: sv = snelheid van het stuur, hold = grip onder de banden, bank = hoe ver hij in de bocht hangt, lift = voorwiel omhoog, wob = wiebelen na een stootje
+    this.tumble = 0; this.roll = 0; this.damage = 0; this.lean = 0; this.fling = 0; this.inWater = 0; this.wade = 0; this.tug = 0; this.kind = 0.45; this.near = 0; this.inLava = 0; this.rain = 0; /* regen van een orkaan, zie race.js */ this.sink = 0; this.sv = 0; this.hold = 1.25; this.lost = 0; this.bank = 0; this.bankV = 0; this.lift = 0; this.wob = 0; this.wobV = 0; // alleen de motor: sv = snelheid van het stuur, hold = grip onder de banden, bank = hoe ver hij in de bocht hangt, lift = voorwiel omhoog, wob = wiebelen na een stootje
     // tumble > 0: de auto is uit balans geslagen en de rijhulp laat hem rollen, tug = ruk aan het stuur door een spoor, wade = waterdiepte, sink = hoeveel losse modder er onder de wielen ligt
     this.load = clamp((Math.log2(s.mass) - 9.4) / 2.7); this.grab = 0.05 + 0.24 * Math.min(1.6, s.mudDrag);
   }
@@ -107,7 +107,7 @@ export class Car {
     else this.steer += clamp(tgt - this.steer, -dt * 2.6, dt * 2.6);
     // boost en motorhitte
     this.boosting = alive && input.boost && input.gas > 0.1;
-    const rain = this.world.rain || 0; // regen koelt de motor, ook tijdens de boost: die houdt het een kwart langer vol. Hangt aan het gekozen weer en niet aan de beeldinstelling, zodat het voor iedereen gelijk is
+    const rain = Math.max(this.world.rain || 0, this.rain); // regen koelt de motor, ook tijdens de boost: die houdt het een kwart langer vol. Hangt aan het gekozen weer en niet aan de beeldinstelling, zodat het voor iedereen gelijk is
     const near = this.near = world.heatAt ? world.heatAt(p[0], p[2]) : 0; // bij lava loopt de hitte sneller op en koelt de motor trager af; water blijft gewoon koelen
     if (this.boosting) this.heat += dt * (0.2 - 0.04 * rain) * (1 + LAVA.boost * near); else this.heat -= dt * ((0.115 + rain * 0.115 + this.inMud * 0.22 + (this.air > 0.25 ? 0.12 : 0)) * (1 - LAVA.cool * near) + this.inWater * 0.75);
     this.heat += dt * LAVA.touch * this.inLava;
