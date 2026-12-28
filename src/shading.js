@@ -578,12 +578,12 @@ export function glassMaterial() {
   };
   m.customProgramCacheKey = () => 'ruit'; return m;
 }
-export function carMaterial(opts, { dirt, wet, rinse, wh, liv, pose, bones, key, vertexMat = false, instanced = false, coat = false, bump = false, dent = false }) {
+export function carMaterial(opts, { dirt, wet, rinse, wh, liv, seam, pose, bones, key, vertexMat = false, instanced = false, coat = false, bump = false, dent = false }) {
   const m = new THREE[coat ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial'](opts);
   return patch(m, {
-    key: key + coat + bump, term: true, vnorm: vertexMat ? 'if (aRig.x > 0.5) objectNormal = mat3(uBone[int(aRig.x+0.5)])*objectNormal; if (aPart > 0.5) objectNormal = mat3(uPart[int(aPart+0.5)])*objectNormal;' : '', uniforms: dirt ? { uDirt: dirt, uWet: wet, uRinse: rinse, uWh: wh, ...(liv && { uLiv: liv }), ...(pose && { uPart: pose, uBone: bones }) } : {},
+    key: key + coat + bump, term: true, vnorm: vertexMat ? 'if (aRig.x > 0.5) objectNormal = mat3(uBone[int(aRig.x+0.5)])*objectNormal; if (aPart > 0.5) objectNormal = mat3(uPart[int(aPart+0.5)])*objectNormal;' : '', uniforms: dirt ? { uDirt: dirt, uWet: wet, uRinse: rinse, uWh: wh, ...(liv && { uLiv: liv, uSeam: seam }), ...(pose && { uPart: pose, uBone: bones }) } : {},
     vpars: (vertexMat ? 'attribute vec4 aMat; varying vec4 vMat; varying float vOcc,vHurt;' + RIG.pars : dent ? 'attribute vec4 aDent;' : '') + (instanced ? 'attribute vec4 aDirt; varying vec4 vDirt;' : ''), vert: (vertexMat ? 'vMat = aMat; vOcc = aRig.y; vHurt = aDent.w;' + RIG.vert : dent ? 'transformed += aDent.xyz;' : '') + (instanced ? 'vDirt = aDirt;' : ''),
-    pars: (vertexMat ? 'varying vec4 vMat; varying float vOcc,vHurt;' : '') + (liv ? 'uniform vec4 uLiv;' : '') + (instanced ? 'varying vec4 vDirt;\n#define uDirt vDirt\n#define uWet vDirt.y' : 'uniform vec4 uDirt,uRinse; uniform float uWet; uniform vec4 uWh;') + /* glsl */ `
+    pars: (vertexMat ? 'varying vec4 vMat; varying float vOcc,vHurt;' : '') + (liv ? 'uniform vec4 uLiv,uSeam[2];' : '') + (instanced ? 'varying vec4 vDirt;\n#define uDirt vDirt\n#define uWet vDirt.y' : 'uniform vec4 uDirt,uRinse; uniform float uWet; uniform vec4 uWh;') + /* glsl */ `
     float splash(float z, float y){ return exp(-1.5*abs(z+0.55))*(1.0-smoothstep(0.15,1.15,y)); }`, color: /* glsl */ `
     vec3 lp = vLP; float scuff = 0.0, lampOn = 1.0; newR = roughness; float newM = metalness, lampK = 0.0;
     ${vertexMat ? 'newR = vMat.x; newM = vMat.y; lampK = step(0.5,vMat.z); occ = vOcc*(1.0-0.35*vHurt);' : ''}
@@ -594,6 +594,11 @@ export function carMaterial(opts, { dirt, wet, rinse, wh, liv, pose, bones, key,
       else if (st < 2.5) { float ax = abs(lp.x); a = (1.0-smoothstep(0.30-e,0.30+e,ax))*smoothstep(0.05-e,0.05+e,ax)*step(0.3,vWN.y+abs(vWN.z)); a = max(a, 1.0-smoothstep(-e,e,y0-0.22)); }
       else if (st < 3.5) { float t = abs(fract(q*0.62)-0.5); a = smoothstep(0.26-e,0.26+e,t)*step(lp.z,1.1); }
       diffuseColor.rgb = mix(diffuseColor.rgb, uLiv.rgb, a);
+      // naden rond de deuren en de motorkap, op dezelfde plek waar die losraken (zie seamOf in carmodels.js)
+      vec3 gN = abs(cross(dFdx(lp),dFdy(lp))); float gx = max(gN.y,gN.z), px = length(fwidth(lp))*0.8+1e-4, sd = 1.0; vec4 dS = uSeam[0], hS = uSeam[1];
+      if (gN.x > gx && abs(lp.x) > 0.55 && lp.y < dS.w) { vec2 sq = vec2(abs(lp.z-0.5*(dS.x+dS.y))-0.5*(dS.y-dS.x), dS.z-lp.y)+0.10; sd = abs(length(max(sq,0.0))+min(max(sq.x,sq.y),0.0)-0.10); }
+      else if (gN.y > max(gN.x,gN.z) && lp.y > hS.w) { vec2 sq = abs(vec2(lp.x, lp.z-0.5*(hS.x+hS.y)))-vec2(hS.z, 0.5*(hS.y-hS.x))+0.06; sd = abs(length(max(sq,0.0))+min(max(sq.x,sq.y),0.0)-0.06); }
+      float gap = (1.0-smoothstep(0.0035,0.0035+px,sd))*min(1.0,0.012/px); diffuseColor.rgb *= 1.0-0.9*gap; newR = mix(newR,0.9,gap);
     }` : ''}
     vec4 a1 = texture2D(tRock, vec2(lp.z+lp.x*0.83, lp.y+lp.x*0.37-lp.z*0.21)*${instanced ? '0.4' : '0.31'}), a2 = texture2D(tRock, vec2(lp.z+lp.y*0.25+lp.x*0.6, lp.y-lp.x*0.45+lp.z*0.1)*0.9);
     ${instanced ? 'float base = 0.75;' : 'float y1 = lp.y-uWh.w; float base = (1.0-smoothstep(-0.1,1.0,y1))*0.62 + 0.85*max(splash(lp.z-uWh.x,y1), splash(lp.z+uWh.y,y1)) + 0.10;'}
@@ -610,7 +615,7 @@ export function carMaterial(opts, { dirt, wet, rinse, wh, liv, pose, bones, key,
       thick -= run*0.95; }`}
     float dm = smoothstep(0.0,0.09,thick)*(1.0-lampK*0.75), wetK = max(uWet*(0.55+0.45*a1.b), ${instanced ? '0.0' : 'min(1.0,uRinse.x*1.4)'});
     float film = clamp(uDirt.w*(0.22+0.42*max(vWN.y,0.0)+0.55*base+0.9*(1.0-occ))*(0.45+0.9*a1.b),0.0,0.85)*(1.0-lampK*0.8)*(1.0-0.9*run);
-    ${vertexMat ? 'totalEmissiveRadiance += (vMat.z > 1.5 ? vec3(1.0,0.028,0.008)*uDirt.y : vMat.z > 0.5 ? vec3(1.0,0.72,0.39)*(5.0+3.0*uNight)*(1.0-uDirt.z) : vec3(0.0))*(1.0-dm*0.7)*lampOn;' : ''}
+    ${vertexMat ? 'totalEmissiveRadiance += (vMat.z > 1.5 ? vec3(1.0,0.028,0.008)*uDirt.y : vMat.z > 0.5 ? vec3(1.0,0.78,0.50)*vColor.rgb*vColor.rgb*(2.6+7.0*uNight)*(1.0-uDirt.z) : vec3(0.0))*(1.0-dm*0.7)*lampOn;' : ''}
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45,0.295,0.19)*uDust, film);
     vec3 mudC = mix(vec3(0.30,0.18,0.11), vec3(0.125,0.068,0.040), wetK)*mix(vec3(1.0),uDust,0.7)*(0.62+0.75*a2.b); mudC = mix(mudC, vec3(0.74,0.80,0.88)*(0.72+0.45*a2.b), uSnow); // in de sneeuw blijft er sneeuw plakken
     diffuseColor.rgb = mix(diffuseColor.rgb, mudC, dm);
