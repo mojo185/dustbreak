@@ -1,8 +1,6 @@
 // Deeltjes (stof, modder, vuur, vonken) en bandensporen.
 import * as THREE from 'three';
-import { U, HAZE, FIRELIGHT, BAKE_UV, SOIL } from './shading.js';
-import { HALF } from './world.js';
-import { TILE, CELLS } from './soil.js';
+import { U, HAZE, FIRELIGHT, BAKE_UV } from './shading.js';
 import { rng, clamp, lerp, smooth } from './noise.js';
 
 function smokeTex() {
@@ -70,8 +68,8 @@ export class Tracks {
     this.n = len; const L = cars.flatMap((c) => c.wheels.filter((w) => !w.front && !w.twin).map((w) => ({ c, w, k: 0, d: 0, lx: 1e9, lz: 0, on: 0, full: false }))); this.list = L; const g = (this.g = new THREE.BufferGeometry()), I = [], tot = L.length * len;
     // elk stukje heeft eigen hoekpunten, zodat de ring zonder verschuiven kan doorlopen
     for (let i = 0; i < tot; i++) I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2); this.P = new THREE.BufferAttribute(new Float32Array(tot * 12), 3).setUsage(THREE.DynamicDrawUsage); this.Q = new THREE.BufferAttribute(new Float32Array(tot * 16), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.P); g.setAttribute('iq', this.Q); g.setIndex(I);
-    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: U, vertexShader: `attribute vec4 iq; varying vec3 vq; varying vec3 vC; uniform vec3 uDust,uSunC,uAmb; uniform float uSnow; uniform sampler2D tBake,tGround,tSoil,tSoilIx; ${BAKE_UV} ${SOIL} ${HAZE} void main(){ vq=iq.xyz; vec3 wp=position; vec3 v=position-cameraPosition; vec4 b=texture2D(tBake,bakeUv(position.xz)); vC=mix(vec3(0.17,0.085,0.045),vec3(0.05,0.026,0.015),max(smoothstep(0.3,0.7,b.b),iq.w))*uDust*(0.35*uAmb+1.5*b.r*uSunC); vC=mix(vC,vec3(0.34,0.43,0.56)*(0.5*uAmb+1.5*b.r*uSunC),uSnow); vq.z*=0.62*(1.0-hazeAmount(v,cameraPosition.y))*(1.0-smoothstep(60.0,130.0,length(v))); vec2 tp=(wp.xz+${HALF.toFixed(1)})/${TILE.toFixed(1)}; vec4 ix=texelFetch(tSoilIx,ivec2(tp),0); /* in de modder zakt het profiel mee met de bodem van het spoor */ if(ix.b>0.5){ float sh=soilH(soilPx(floor(ix.rg*255.0+0.5),fract(tp)*${CELLS.toFixed(1)})); if(sh>0.0) wp.y=texture2D(tGround,bakeUv(wp.xz)).r+sh+0.03; }
-      gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.0); }`, fragmentShader: `varying vec3 vq,vC; void main(){ float e=1.0-smoothstep(0.55,1.0,abs(vq.x)); float tread=0.72+0.28*step(0.42,fract(vq.y*4.5+abs(vq.x)*0.6)); gl_FragColor=vec4(vC,e*tread*vq.z*0.72); }` });
+    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: U, vertexShader: `attribute vec4 iq; varying vec3 vq; varying vec3 vC; uniform vec3 uDust,uSunC,uAmb; uniform float uSnow; uniform sampler2D tBake; ${BAKE_UV} ${HAZE} void main(){ vq=iq.xyz; vec3 v=position-cameraPosition; vec4 b=texture2D(tBake,bakeUv(position.xz)); vC=mix(vec3(0.17,0.085,0.045),vec3(0.05,0.026,0.015),max(smoothstep(0.3,0.7,b.b),iq.w))*uDust*(0.35*uAmb+1.5*b.r*uSunC); vC=mix(vC,vec3(0.34,0.43,0.56)*(0.5*uAmb+1.5*b.r*uSunC),uSnow); vq.z*=0.62*(1.0-hazeAmount(v,cameraPosition.y))*(1.0-smoothstep(60.0,130.0,length(v))); /* in de modder liggen echte geulen (soil.js): daar loopt dit platte spoor uit, anders zweeft het over de randen en over nieuwere sporen */ vq.z*=1.0-smoothstep(0.40,0.68,b.b);
+      gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }`, fragmentShader: `varying vec3 vq,vC; void main(){ float e=1.0-smoothstep(0.55,1.0,abs(vq.x)); float tread=0.72+0.28*step(0.42,fract(vq.y*4.5+abs(vq.x)*0.6)); gl_FragColor=vec4(vC,e*tread*vq.z*0.72); }` });
     const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 1; scene.add(m);
   }
   // Andere wagens volgen, in dezelfde volgorde (voor de herhaling)
