@@ -201,4 +201,30 @@ export const TRACKS = {
     look: { tone: [1, 1, 1, 0], haze: [0.72, 1.05, 1.06], dust: [0.72, 0.80, 0.82], expo: 0.95, lush: 1 },
     real: { photos: ['mosrots', 'rots', 'bladeren', 'bosgrond', 'grind', 'modder'], rocks: 'keien', plants: 'planten', rock: [0.17, 0.18, 0.10], ground: [0.12, 0.14, 0.05], mud: [0.12, 0.070, 0.040] },
   },
+  hemel: {
+    name: 'Hemelkam', desc: 'Smalle bergkam hoog boven de wolken. Spring over het ravijn, of rijd eromheen over de richel.', best: 'best.hemel', laps: 2,
+    main: [
+      [0, 352, 20, 13, 0.2], [120, 350, 20, 13, 0.2], [235, 325, 23, 11, 0.5], [318, 262, 28, 10, 0.8], [350, 165, 34, 10, 0.7], [402, 75, 39, 10, 0.5], [388, -30, 44, 10, 0.6], [318, -100, 49, 10, 0.8],
+      [352, -200, 54, 10, 0.8], [300, -295, 58, 11, 0.6], [195, -345, 60, 14, 0.2], [85, -362, 60, 22, 0], [-35, -362, 59, 26, 0], [-145, -350, 57, 20, 0.05], [-250, -325, 54, 12, 0.4], [-345, -262, 50, 11, 0.6],
+      [-385, -160, 45, 12, 0.5], [-388, -60, 40, 12, 0.5], [-388, 40, 28, 13, 0.5], [-388, 130, 20, 11, 0.6], [-340, 225, 17, 10, 0.7], [-245, 228, 18, 10, 0.7], [-192, 140, 22, 10, 0.8], [-205, 35, 27, 10, 0.8],
+      [-150, -60, 32, 10, 0.8], [-50, -115, 36, 10, 0.6], [60, -85, 34, 10, 0.7], [120, 10, 30, 10, 0.8], [75, 110, 25, 10, 0.7], [-20, 180, 21, 10, 0.6], [-115, 230, 19, 10, 0.6], [-165, 300, 18, 11, 0.4], [-110, 350, 19, 12, 0.2],
+    ],
+    // de richel: om de kop van het ravijn heen, voor wie de grote sprong niet aandurft of te weinig vaart heeft
+    branch: [[-360, -116, 42, 8, 0.6], [-322, -76, 39.5, 7, 0.7], [-306, -26, 35.5, 7, 0.7], [-321, 28, 30, 7, 0.7], [-360, 82, 24, 8, 0.6]],
+    fork: 16, merge: 19,
+    jumps: [
+      [0, [178, 341], 2.4, 28, 8], [0, [398, 25], 2.6, 26, 7, 1], [0, [340, -160], 2.4], [0, [25, -363], 2.8, 30, 9], [0, [-222, -332], 2.4, 28, 8], [0, [-292, 232], 2.2, 24, 7], [0, [5, -108], 2.6, 26, 7, 1],
+    ],
+    // gap: de grote sprong. at = rand van de schans, len = hoe breed het ravijn daar is, head = hoe ver het naast de baan de berg in loopt, h en up = hoogte en oploop van de schans, drop = hoeveel lager je landt
+    gap: { at: [-388, -62], len: 54, head: 46, h: 5, up: 36, drop: 4 },
+    mud: [[[262, 310], [332, 232]], [[-198, 158], [-205, 48]], [[98, 72], [20, 152]]],
+    paths: [{ mud: 0, side: -1, off: 21, ease: 66 }, { mud: 1, side: -1, off: 21, ease: 66 }, { mud: 2, side: 1, off: 21, ease: 66 }],
+    fords: [[[225, -334], 14], [[-100, -92], 13]],
+    arch: null, huts: [[60, 350], [-90, -360], [150, -355]],
+    // abyss: hoogte van de wolkenzee. Buiten de lus valt de berg daarheen weg, binnen de lus staan de toppen
+    abyss: -20, flags: [[-60, -362], [120, -362]],
+    land: { mesa: 0, tall: 1, dune: 0.7, step: 9, rocks: 760, bush: 0, dust: 0.7, kinds: 0.8 },
+    look: { tone: [0.44, 0.43, 0.42, 0.94], haze: [1, 1, 1], dust: [0.95, 1.36, 2.0], sun: [1.0, 0.86, 0.69], expo: 0.74, peak: 20 },
+    real: { photos: ['bergwand', 'rots', 'aarde', 'aarde', 'grind', 'modder'], rocks: 'keien', rock: [0.24, 0.235, 0.23], ground: [0.36, 0.355, 0.35], mud: [0.12, 0.095, 0.075] },
+  },
 };

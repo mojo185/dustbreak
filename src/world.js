@@ -59,6 +59,14 @@ function sampleRoute(pts, closed) {
   return R;
 }
 
+// Binnen of buiten de lus van de baan, per plek van het raster (1 = binnen)
+function insideOf(R) {
+  const A = new Uint8Array(W * W); for (let j = 0; j < W; j++) { const z = j * CELL - HALF + 1e-3, X = []; for (let i = 0; i < R.n; i++) { const k = (i + 1) % R.n, a = R.z[i], b = R.z[k]; if (a > z !== b > z) X.push(R.x[i] + (R.x[k] - R.x[i]) * (z - a) / (b - a)); } X.sort((a, b) => a - b);
+    for (let q = 0; q + 1 < X.length; q += 2) for (let i = Math.max(0, Math.ceil((X[q] + HALF) / CELL)); i <= Math.min(N, Math.floor((X[q + 1] + HALF) / CELL)); i++) A[j * W + i] = 1; }
+  return A;
+}
+export const DEEP = 40; // zo ver onder de wolkenzee ligt de bodem
+
 export function buildWorld(id = 'ravijn') {
   const T = TRACKS[id], MAIN = T.main, BRANCH = T.branch, FORK = T.fork, MERGE = T.merge, land = T.land;
   const main = sampleRoute(MAIN, true);
@@ -88,6 +96,17 @@ export function buildWorld(id = 'ravijn') {
     }
   };
   for (const [k, ...a] of T.jumps) jump(routes[k], ...a);
+
+  // De grote sprong: een gewone schans op de rand van een ravijn, met de overkant lager. Het ravijn zelf wordt uit de hoogtekaart gehakt.
+  // a = meters voorbij de rand, s = dwars, + is de kant waar het ravijn doodloopt (binnen de lus)
+  const gap = T.gap ? { ...T.gap, R: main } : null;
+  if (gap) {
+    jump(main, gap.at, gap.h, gap.up, 7); const i = (gap.i = jumps.at(-1).i); jumps.at(-1).big = true; Object.assign(gap, { x: main.x[i], z: main.z[i], tx: main.tx[i], tz: main.tz[i], y: main.y[i], w: main.w[i] });
+    for (let d = 2; d < gap.len + 130; d += main.step) main.y[main.at(i + Math.round(d / main.step))] -= gap.drop * smooth(0, 6, d) * smooth(gap.len + 130, gap.len + 20, d);
+    gap.local = (x, z) => ({ a: (x - gap.x) * gap.tx + (z - gap.z) * gap.tz, s: (x - gap.x) * gap.tz - (z - gap.z) * gap.tx });
+    gap.depth = (x, z, n) => { const { a, s } = gap.local(x, z); if (a < -30 || a > gap.len + 40 || s > gap.head + 4) return 0; const off = smooth(gap.w + 3, gap.w + 16, Math.abs(s)), r = (n - 0.5) * 9 * off, close = smooth(gap.head * 0.45, gap.head, s) * gap.len * 0.42; return smooth(0.7 + close + r, 2.2 + close + r + off * 5, a) * smooth(gap.len - close + r, gap.len - 1.6 - close + r - off * 5, a) * smooth(gap.head + 3, gap.head - 5, s); };
+    gap.ahead = (R, i) => { if (R !== main) return 1e9; const d = ((gap.i - i + main.n) % main.n) * main.step; return d > main.len / 2 ? d - main.len : d; }; // meters tot de rand, onder nul = erover
+  }
 
   const mudZone = (R, a, b) => { for (let i = near(R, a), e = near(R, b); ; i = R.at(i + 1)) { R.mud[i] = 1; if (i === e) break; } };
   for (const [a, b] of T.mud) mudZone(main, a, b);
@@ -162,7 +181,7 @@ export function buildWorld(id = 'ravijn') {
   const M = W * W, H = new Float32Array(M), dist = new Float32Array(M).fill(99), side = new Float32Array(M), mud = new Float32Array(M);
   const wSum = new Float32Array(M), ySum = new Float32Array(M), edge = new Float32Array(M).fill(99), eMain = new Float32Array(M).fill(99), ePath = new Float32Array(M).fill(99), kick = new Float32Array(M); // eMain, ePath: afstand tot de rand van de hoofdbaan en van het dichtstbijzijnde pad
   for (const R of routes) {
-    const d2 = new Float32Array(M).fill(1e9), idx = new Int32Array(M).fill(-1), rad = Math.ceil(52 / CELL);
+    const d2 = new Float32Array(M).fill(1e9), idx = new Int32Array(M).fill(-1), rad = Math.ceil((T.abyss === undefined ? 52 : 100) / CELL);
     for (let i = 0; i < R.n; i++) {
       const cx = Math.round((R.x[i] + HALF) / CELL), cz = Math.round((R.z[i] + HALF) / CELL);
       for (let b = Math.max(0, cz - rad); b <= Math.min(N, cz + rad); b++) for (let a = Math.max(0, cx - rad); a <= Math.min(N, cx + rad); a++) {
@@ -202,6 +221,7 @@ export function buildWorld(id = 'ravijn') {
   if (under) { for (const b of bridges) { const c = (v) => clamp(Math.round((v + HALF) / CELL), 0, N), rad = b.half + 20; for (let j = c(b.z - rad); j <= c(b.z + rad); j++) for (let i = c(b.x - rad); i <= c(b.x + rad); i++) { const q = b.at(i * CELL - HALF, j * CELL - HALF); if (q && Math.abs(q.a) < b.half && Math.abs(q.s) < b.w + 14) under.cells.push({ o: j * W + i, b, s: Math.abs(q.s) }); } }
     pour(hot, flows.filter((l) => l.ditch)); }
   if (hot) { const open = new Set(under?.cells.filter((c) => c.s > c.b.w + 0.4).map((c) => c.o)); for (let o = 0; o < M; o++) if (hot[o] < 8 && !open.has(o)) hot[o] = Math.max(hot[o], Math.min(8, 6.5 - edge[o])); }
+  const inside = T.abyss === undefined ? null : insideOf(main);
   const wet = river ? new Float32Array(M).fill(-99) : null; // peil van de rivier per plek
   if (cave) cave.posts = [-17, 5, 20].map((d) => cave.mid + d); // pilaren in het open raam
   const terrace = (h, s) => { const t = h / s, f = Math.floor(t); return (f + smooth(0.42, 0.95, t - f) * 0.86 + (t - f) * 0.14) * s; };
@@ -215,6 +235,20 @@ export function buildWorld(id = 'ravijn') {
     const cone = coneAt ? coneAt(x, z) : 0, foot = cone > 0 ? smooth(0, 9, cone) : 0, shore = T.isle === undefined ? 0 : Math.pow(x ** 4 + z ** 4, 0.25) + (fbm(x * 0.007 + 90, z * 0.007, 3) - 0.5) * 84; // eiland: ronde hoeken en een grillige kust
     let rel = mesa * tall * (1 - foot) * (1 - 0.9 * smooth(HALF - 105, HALF - 68, shore)) + dune + cone;
     const e = edge[o];
+    if (inside) { // bergkam: buiten de lus de afgrond in, binnen de lus toppen
+      const y0 = wSum[o] > 0 ? ySum[o] / wSum[o] : b, floor = T.abyss - DEEP; let h;
+      if (inside[o]) { const rid = 1 - Math.abs(2 * fbm(x * 0.011 + 13, z * 0.011 + 4, 4) - 1), up = (5 + 58 * Math.pow(rid, 1.6) * (0.35 + 0.65 * c)) * smooth(0, 26 + 46 * (1 - c), e + (n2 - 0.5) * 9 - 1.5) * lerp(1, 0.55, smooth(60, 30, e)) + dune * 0.5 * smooth(0, 8, e); h = lerp(y0, b, smooth(20, 60, e)) + clamp(e, 0, 9) * 0.1 + up; if (up > 4) h = lerp(h, h - up + 4 + terrace(up - 4 + (n2 - 0.5) * 6, land.step), 0.6 * smooth(4, 9, up)); }
+      else {
+        const i0 = Math.hypot(x - main.x[0] + 10, z - main.z[0]), calmer = Math.max(smooth(120, 60, i0), ...fords.map((f) => smooth(46, 26, Math.hypot(f.x - x, f.z - z)))), m = 3.2 + 5.5 * smooth(0.40, 0.70, vnoise(x * 0.028 + 5, z * 0.028)) + 17 * calmer + (n2 - 0.5) * 5, d = e - m;
+        h = y0 - clamp(e - 1.5, 0, 9) * 0.10 + 0.75 * smooth(0.52, 0.66, vnoise(x * 0.05 + 40, z * 0.05)) * smooth(1.5, 4, e) * smooth(1, -1.5, d) * (0.4 + n3) * (1 - calmer);
+        if (d > 0) { const drop = d * (1.15 + 1.3 * smooth(3, 12, d)) + (n1 - 0.5) * 10 * smooth(4, 20, d); h = y0 - drop; h = lerp(h, y0 - terrace(drop + (n2 - 0.5) * 7, 13), 0.75 * smooth(3, 9, d)); h = Math.max(h + (n2 - 0.5) * 7 * smooth(2, 10, d), floor); }
+        if (e > 60) h = Math.min(h, lerp(b, floor, smooth(20, 60, e)));
+      }
+      if (ePath[o] > 0 && eMain[o] > 0 && ePath[o] + eMain[o] < 13) h += smooth(0.1, 2, Math.min(ePath[o], eMain[o])) * (1 - smooth(10.5, 13, ePath[o] + eMain[o])) * (1.1 + 2.2 * smooth(0.3, 0.75, n3));
+      h += smooth(0, 6, e) * ((n3 - 0.5) * 1.1 + (vnoise(x * 0.75, z * 0.75) - 0.5) * 0.8) + (1 - smooth(-1, 3, e)) * ((vnoise(x * 0.22 + 7, z * 0.22) - 0.5) * 0.24 + (n3 - 0.5) * 0.07) - mud[o] * (0.25 + 0.35 * smooth(0.45, 0.75, vnoise(x * 0.16 + 31, z * 0.16)));
+      if (gap) h = lerp(h, Math.min(h, floor), gap.depth(x, z, n2));
+      H[o] = lerp(h, floor, smooth(HALF - 40, HALF - 12, Math.max(Math.abs(x), Math.abs(z)))); continue;
+    }
     const wall = smooth(0, 15, e + (n2 - 0.5) * 9 - 1.5);
     const y0 = wSum[o] > 0 ? ySum[o] / wSum[o] : b;
     let h = lerp(y0 + clamp(e, 0, 9) * 0.10, b + rel, wall);
@@ -283,7 +317,7 @@ export function buildWorld(id = 'ravijn') {
   }
 
   // Onder het dak van de grot, in de rivier of onder een waterval groeit en staat niets. room = extra ruimte
-  const bare = cave || cascades.length ? (x, z, room = 0) => { if (cave) { const q = cave.local(x, z, 40); if (q && q.a > -3 - room && q.a < cave.len + 3 + room && Math.abs(q.s) < main.w[q.i] + 15 + room) return true; } for (const f of cascades) { const px = x - f.x, pz = z - f.z, a = px * f.dx + pz * f.dz, s = Math.abs(px * f.dz - pz * f.dx); if (a > -14 - room && a < 13 + room && s < f.half + 2 + room) return true; } return !!wet && waterAt(x, z) > 0; } : null;
+  const bare = gap ? (x, z, room = 0) => { const { a, s } = gap.local(x, z); return (a > -6 - room && a < gap.len + 6 + room && s < gap.head + 4 + room) || height(x, z) < T.abyss + 4; } : cave || cascades.length ? (x, z, room = 0) => { if (cave) { const q = cave.local(x, z, 40); if (q && q.a > -3 - room && q.a < cave.len + 3 + room && Math.abs(q.s) < main.w[q.i] + 15 + room) return true; } for (const f of cascades) { const px = x - f.x, pz = z - f.z, a = px * f.dx + pz * f.dz, s = Math.abs(px * f.dz - pz * f.dx); if (a > -14 - room && a < 13 + room && s < f.half + 2 + room) return true; } return !!wet && waterAt(x, z) > 0; } : null;
   // Stenen: groot langs de wanden, een paar kleinere op de baan.
   const rocks = [], r = rng(77);
   for (let t = 0; t < 5200 && rocks.length < land.rocks; t++) {
@@ -317,7 +351,7 @@ export function buildWorld(id = 'ravijn') {
   const falls = T.falls ? findFalls(fords, height) : null, trees = land.plants ? plantTrees({ routes, edgeAt: sampler(edge), height, normal, rocks, spots: [ruin, log, lift].filter(Boolean), fords, falls, lake, wood: land.wood, bare }, land.plants) : [];
   for (const t of trees) if (edge[clamp(Math.round((t.z + HALF) / CELL), 0, N) * W + clamp(Math.round((t.x + HALF) / CELL), 0, N)] < 14) rocks.push({ x: t.x, z: t.z, y: t.y + 0.9, r: Math.max(0.72, t.trunk * 1.25), hidden: true });
   // Publiek, breekbare spullen en losse rotsen. Tenten en busjes komen ook als onzichtbare steen in de lijst.
-  const life = new Life({ routes, main, branches, jumps, fords, bridges, waterAt: coast ? (x, z) => (coast.d(x, z) < 17 ? 1 : waterAt(x, z)) : waterAt, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, trees, arch, belt, ruin, log, lift, pier, falls, cave, bare, hotAt: hot ? sampler(hot) : null, isle: T.isle });
+  const life = new Life({ routes, main, branches, jumps, fords, bridges, waterAt: coast ? (x, z) => (coast.d(x, z) < 17 ? 1 : waterAt(x, z)) : waterAt, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, trees, arch, belt, ruin, log, lift, pier, falls, cave, gap, bare, hotAt: hot ? sampler(hot) : null, isle: T.isle });
   if (T.cone) life.fury = new Eruption({ main, jumps, height, mudAt: sampler(mud), hotAt: sampler(hot), cone: T.cone }, life, bumps);
   const grid = new Map(), key = (x, z) => (Math.floor(x / 8) + 200) * 1000 + Math.floor(z / 8) + 200;
   for (const k of rocks) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = key(k.x + a * 8, k.z + b * 8); (grid.get(q) || grid.set(q, []).get(q)).push(k); }
@@ -334,7 +368,7 @@ export function buildWorld(id = 'ravijn') {
   if (seen) { const own = new Set(under.cells.map((c) => c.o)); for (let o = 0; o < M; o++) if (!own.has(o)) seen.H[o] = H[o]; seen.kind = kind.slice(); for (const { o } of under.cells) if (under.hot[o] < 3) seen.kind[o] = Math.max(Math.min(kind[o], 1), smooth(3, 1.5, under.hot[o])) + smooth(0.9, -0.9, under.hot[o]); }
   const heat = hot ? hot.map((d) => smooth(34, 9, d)) : null, kindAt = sampler(kind);
 
-  Object.assign(world, { id, track: T, routes, main, branch, paths, branches, jumps, fords, waterAt, H, dist, side, edge, mud, kind, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), kindAt, heatAt: heat ? sampler(heat) : null, lavaAt: hot ? (x, z) => clamp((kindAt(x, z) - 1) * 1.6) : null, flows, bridges, seen, hotAt: hot ? sampler(hot) : null, isle: T.isle, stumps, rocks, rocksNear, arch, belt, ruin, log, falls, lake, lift, huts, trees, life, slick: land.slick || 0, grip: land.grip ?? 1, suck: land.suck ?? 1, coast, pier, wreck, tower, cave, cascades, river, bare });
+  Object.assign(world, { id, track: T, routes, main, branch, paths, branches, jumps, fords, waterAt, H, dist, side, edge, mud, kind, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), kindAt, heatAt: heat ? sampler(heat) : null, lavaAt: hot ? (x, z) => clamp((kindAt(x, z) - 1) * 1.6) : null, flows, bridges, seen, hotAt: hot ? sampler(hot) : null, isle: T.isle, stumps, rocks, rocksNear, arch, belt, ruin, log, falls, lake, lift, huts, trees, life, slick: land.slick || 0, grip: land.grip ?? 1, suck: land.suck ?? 1, coast, pier, wreck, tower, cave, cascades, river, bare, gap, abyss: T.abyss });
   // Nevel en water van een waterval koelen de motor, zie vehicle.js: 1 = net zo goed als regen, 3 = recht onder het vallende water
   world.sprayAt = cascades.length ? (x, z) => { let m = 0; for (const f of cascades) { const px = x - f.x, pz = z - f.z, a = px * f.dx + pz * f.dz, s = Math.abs(px * f.dz - pz * f.dx) - f.half; if (f.uitgang) { if (s < 6) m = Math.max(m, 3 * smooth(2.5, 1, Math.abs(a - 2.6)), smooth(16, 6, Math.abs(a - 2.6))); continue; } m = Math.max(m, smooth(16, 4, s) * smooth(-18, -8, a) * smooth(f.raam ? 52 : 24, 10, a)); } return m; } : null;
   world.soil = new Soil(world, SIZE); // modderlaag waar de wielen sporen in drukken

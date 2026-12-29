@@ -44,6 +44,7 @@ export class Driver {
     const { c, race } = this, dry = clamp((c.spec.mudDrag - 0.5) / 0.9); let p = B.path ? 0.06 + 0.88 * dry : this.d.hoog + (dry - 0.5) * 0.4;
     if (c.heat > 0.5) p -= B.path ? 0.2 : 0.35;
     if (c.damage > 0.5 && !B.path) p -= 0.15; // hoog zijn de sprongen zwaarder
+    if (B === race.world.branch && race.world.gap) p = 0.12 + (1 - this.d.lef) * 0.7 + (c.damage > 0.5 ? 0.5 : 0); // springen is sneller, eromheen is veilig
     const crowd = race.cars.filter((o) => o !== c && o.total > c.total && o.total - c.total < 0.03).length;
     p += (p < 0.5 ? 1 : -1) * Math.min(0.2, crowd * 0.05); // drukte voor je: neem liever de andere weg
     this.go = this.r() < clamp(p, 0.04, 0.96);
@@ -174,12 +175,16 @@ export class Driver {
     inp.gas = c.speed < vt ? 1 : c.speed < vt + 2 ? 0.4 : 0; inp.brake = c.speed > vt + 3 ? clamp((c.speed - vt) / 8) : 0; inp.hand = this.err === 'slip';
     if (brakeFor > 0.15 && !this.err) { inp.gas *= 1 - brakeFor; if (brakeFor > 0.5) inp.brake = Math.max(inp.brake, brakeFor * 0.6); }
 
+    const leap = race.world.gap && !(turn && turn === race.world.branch) ? race.world.gap.ahead(c.route, c.idx) : 1e9, over = leap > -2 && leap < 95; // grote sprong: volle vaart, niet meer remmen of treuzelen
+    if (over) { inp.gas = 1; inp.brake = 0; inp.hand = false; c.assist = Math.max(c.assist, 1); }
+
     // boosten: op rechte stukken, bij het rammen, en extra lang als er water aankomt om te koelen
     const wet = race.world.fords.some((f) => { if (f.R !== c.route) return false; const a = (f.i - c.idx + f.R.n) % f.R.n; return a > 0 && a * f.R.step < 110; }), near = c.near, max = (wet ? Math.max(d.lef, 0.93) : d.lef) - 0.2 * near /* bij lava eerder van de boost af */, straight = vt > 32 && Math.abs(inp.steer) < 0.4;
     if (this.err === 'heet') inp.boost = true;
     else if (this.boost > 0 || (chase && c.heat < max - 0.15)) { this.boost -= dt; inp.boost = c.heat < max && straight; }
     else { inp.boost = false; if (race.time > 3 && vt > 40 && c.heat < (wet ? 0.6 : 0.3) && this.r() < dt * (0.12 + 0.2 * d.lef * (wet ? 3 : 1) + 0.35 * Math.max(0, rb))) this.boost = 1.2 + this.r() * 2; }
 
+    if (over && c.speed < 36 && c.heat < 0.85) inp.boost = true;
     if (Math.abs(c.speed) < 2.5 && race.time > 1) this.stuck += dt; else this.stuck = Math.max(0, this.stuck - dt * 2);
     if (this.stuck > 2.2) race.respawn(c);
   }

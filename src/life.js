@@ -18,6 +18,7 @@ export class Life {
     this.w = w; this.r = rng(1717); this.crowd = []; this.camp = []; this.things = []; this.zones = []; this.boulders = []; this.events = []; this.n3 = [0, 1, 0]; this.active = false; this.fury = null; /* de uitbarsting, zie eruption.js */
     this.busy = []; // plekken langs de baan die al bezet zijn: [route, index, meters]
     const M = w.main; this.busy.push([M, 0, 75], [M, M.at(-Math.round(70 / M.step)), 75]); /* de aanloop blijft vrij voor de filmische start */ for (const j of w.jumps) this.busy.push([j.R, j.i, 34]); for (const f of w.fords) this.busy.push([f.R, f.i, 24]); for (const b of w.bridges || []) this.busy.push([b.R, b.i, 34]); for (const b of w.branches) if (b.path) this.busy.push([M, b.from + 14, 40], [M, b.to - 8, 34]); /* monding van een pad vrijhouden */ for (const o of [w.arch, w.belt, w.ruin, w.log, w.lift, w.pier]) if (o) this.busy.push([M, this.index(M, o.x, o.z), 26]);
+    if (w.gap) this.busy.push([M, M.at(w.gap.i + Math.round(w.gap.len / M.step)), w.gap.len + 75]); // aanloop en landing van de grote sprong blijven vrij
     if (w.cave) this.busy.push([M, M.at(w.cave.i0 + (w.cave.n >> 1)), w.cave.len / 2 + 30]); /* geen publiek, spullen of vallende rotsen in de grot */ this.planRocks(); this.planCrowd(); this.planThings(); this.heli = [0, 1].map((k) => ({ k, p: [0, 0, 0], v: [0, 0, 0], yaw: 0, pitch: 0, roll: 0, t: 0, new: true })); this.reset(1);
   }
   index(R, x, z) { let b = 0, bd = 1e9; for (let i = 0; i < R.n; i++) { const d = (R.x[i] - x) ** 2 + (R.z[i] - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; }
@@ -40,8 +41,8 @@ export class Life {
       if (this.zones.length >= 5) break; if (this.zones.some((o) => o.R === f.R && this.gap(f.R, f.i, o.i) < 110) || this.zones.some((o) => Math.hypot(o.x - f.x, o.z - f.z) < 60)) continue;
       f.trees = w.trees.filter((t) => Math.hypot(t.x - f.x, t.z - f.z) < 42); f.stones = Array.from({ length: 5 }, (_, k) => { const a = (k - 2) * 2.1 + (r() - 0.5), size = [1.25, 0.95, 1.05, 0.55, 0.5][k], x = f.x + f.R.tx[f.i] * a, z = f.z + f.R.tz[f.i] * a; return { x, z, y: w.height(x, z) + size * 0.8, r: size * (0.9 + r() * 0.2), q: yawQ(r() * 6.28), v: k % 3 }; });
       // proef: hoeveel stenen halen de baan, en na hoeveel tijd?
-      let first = 99, hits = 0; for (const o of f.stones) { const b = this.stone(o, f); this.push(b, f, 0.5); let on = false; for (let t = 0; t < 7 && !b.still; t += 1 / 60) { this.roll(b, 1 / 60); if (!on && w.edgeAt(b.p[0], b.p[2]) < -1) { on = true; hits++; first = Math.min(first, t); } } }
-      this.events.length = 0; if (hits < 2 || first > 5) continue; f.time = first; this.zones.push(f); this.busy.push([f.R, f.i, 30]);
+      let first = 99, hits = 0, stay = 0; for (const o of f.stones) { const b = this.stone(o, f); this.push(b, f, 0.5); let on = false; for (let t = 0; t < 7 && !b.still; t += 1 / 60) { this.roll(b, 1 / 60); if (!on && w.edgeAt(b.p[0], b.p[2]) < -1) { on = true; hits++; first = Math.min(first, t); } } if (b.r >= 0.7 && w.edgeAt(b.p[0], b.p[2]) < 0) stay++; }
+      this.events.length = 0; if (hits < 2 || first > 5 || (w.gap && stay > 1)) continue; f.time = first; this.zones.push(f); this.busy.push([f.R, f.i, 30]);
     }
   }
   stone(o, zone) { return { p: [o.x, o.y, o.z], q: [...o.q], v: [0, 0, 0], w: [0, 0, 0], r: o.r, shape: o.v, zone, on: false, still: false, rest: 0, dust: 0, mass: 11000 * o.r ** 3 * (o.r < 0.7 ? 0.35 : 1) }; }
