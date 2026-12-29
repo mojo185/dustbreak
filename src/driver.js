@@ -1,26 +1,27 @@
 // Het brein van de tegenstanders: karakter, routekeuze, baanpositie, rammen, verdedigen en fouten maken. Geen three.js.
 import { clamp, lerp } from './noise.js';
 import { bikeSteer } from './vehicle.js';
+import { reach } from './draft.js';
 import { PULL, spoutAt } from './gale.js';
 
 // skill = tempo, ram = agressie, fout = foutgevoeligheid, hoog = voorkeur voor de hoge route, blok = verdedigen,
-// wrok = hoe lang hij een klap onthoudt, lef = tot welke motorhitte hij durft te boosten, lijn = vaste voorkeur in de baan (+ = links)
+// wrok = hoe lang hij een klap onthoudt, lef = tot welke motorhitte hij durft te boosten, lijn = vaste voorkeur in de baan (+ = links), zuig = hoe graag hij in iemands slipstream kruipt
 export const MAX_RACERS = 12, CUP_BOTS = 7; // hoogstens zoveel auto's op de baan, en het vaste veld van het kampioenschap
 export const DRIVERS = [
-  { name: 'Vosberg', aard: 'Waaghals', type: 'motor', skill: 0.985, ram: 0.15, fout: 1.7, hoog: 0.85, blok: 0.1, wrok: 0.5, lef: 0.92, lijn: 2.5 },
-  { name: 'Ramos', aard: 'Vechtjas', type: 'pickup', skill: 0.955, ram: 0.8, fout: 1.0, hoog: 0.4, blok: 0.3, wrok: 1.0, lef: 0.85, lijn: -1.5 },
-  { name: 'Okoye', aard: 'Sloper', type: 'monster', skill: 0.955, ram: 0.6, fout: 0.8, hoog: 0.1, blok: 0.5, wrok: 0.7, lef: 0.8, lijn: 0.5 },
-  { name: 'Lindqvist', aard: 'Koel en foutloos', type: 'quad', skill: 0.99, ram: 0.05, fout: 0.4, hoog: 0.65, blok: 0.2, wrok: 0.2, lef: 0.72, lijn: 0 },
-  { name: 'Tanaka', aard: 'Tacticus', type: 'super', skill: 0.99, ram: 0.3, fout: 0.5, hoog: 0.35, blok: 0.8, wrok: 0.4, lef: 0.78, lijn: 1.5 },
-  { name: 'Dubois', aard: 'Heethoofd', type: 'buggy', skill: 0.985, ram: 0.45, fout: 1.4, hoog: 0.55, blok: 0.2, wrok: 1.6, lef: 0.88, lijn: -2.5 },
-  { name: 'Kowalski', aard: 'De muur', type: 'kolos', skill: 0.965, ram: 0.35, fout: 0.6, hoog: 0.15, blok: 1.0, wrok: 0.6, lef: 0.75, lijn: -0.5 },
+  { name: 'Vosberg', aard: 'Waaghals', type: 'motor', skill: 0.985, ram: 0.15, fout: 1.7, hoog: 0.85, blok: 0.1, wrok: 0.5, lef: 0.92, lijn: 2.5, zuig: 0.7 },
+  { name: 'Ramos', aard: 'Vechtjas', type: 'pickup', skill: 0.955, ram: 0.8, fout: 1.0, hoog: 0.4, blok: 0.3, wrok: 1.0, lef: 0.85, lijn: -1.5, zuig: 0.5 },
+  { name: 'Okoye', aard: 'Sloper', type: 'monster', skill: 0.955, ram: 0.6, fout: 0.8, hoog: 0.1, blok: 0.5, wrok: 0.7, lef: 0.8, lijn: 0.5, zuig: 0.2 },
+  { name: 'Lindqvist', aard: 'Koel en foutloos', type: 'quad', skill: 0.99, ram: 0.05, fout: 0.4, hoog: 0.65, blok: 0.2, wrok: 0.2, lef: 0.72, lijn: 0, zuig: 0.8 },
+  { name: 'Tanaka', aard: 'Tacticus', type: 'super', skill: 0.99, ram: 0.3, fout: 0.5, hoog: 0.35, blok: 0.8, wrok: 0.4, lef: 0.78, lijn: 1.5, zuig: 1 },
+  { name: 'Dubois', aard: 'Heethoofd', type: 'buggy', skill: 0.985, ram: 0.45, fout: 1.4, hoog: 0.55, blok: 0.2, wrok: 1.6, lef: 0.88, lijn: -2.5, zuig: 0.5 },
+  { name: 'Kowalski', aard: 'De muur', type: 'kolos', skill: 0.965, ram: 0.35, fout: 0.6, hoog: 0.15, blok: 1.0, wrok: 0.6, lef: 0.75, lijn: -0.5, zuig: 0.2 },
   // invallers: rijden mee als je meer dan zeven bots kiest
-  { name: 'Moretti', aard: 'Showman', type: 'super', skill: 0.98, ram: 0.2, fout: 0.9, hoog: 0.6, blok: 0.5, wrok: 0.8, lef: 0.9, lijn: 2 },
-  { name: 'Haddad', aard: 'Routinier', type: 'pickup', skill: 0.97, ram: 0.4, fout: 0.5, hoog: 0.5, blok: 0.6, wrok: 0.5, lef: 0.8, lijn: 1 },
-  { name: 'Novak', aard: 'Springer', type: 'buggy', skill: 0.975, ram: 0.25, fout: 1.2, hoog: 0.7, blok: 0.2, wrok: 0.9, lef: 0.85, lijn: -2 },
-  { name: 'Eriksen', aard: 'Schaduw', type: 'motor', skill: 0.975, ram: 0.05, fout: 1.0, hoog: 0.75, blok: 0.1, wrok: 0.3, lef: 0.8, lijn: 0.5 },
+  { name: 'Moretti', aard: 'Showman', type: 'super', skill: 0.98, ram: 0.2, fout: 0.9, hoog: 0.6, blok: 0.5, wrok: 0.8, lef: 0.9, lijn: 2, zuig: 0.4 },
+  { name: 'Haddad', aard: 'Routinier', type: 'pickup', skill: 0.97, ram: 0.4, fout: 0.5, hoog: 0.5, blok: 0.6, wrok: 0.5, lef: 0.8, lijn: 1, zuig: 0.8 },
+  { name: 'Novak', aard: 'Springer', type: 'buggy', skill: 0.975, ram: 0.25, fout: 1.2, hoog: 0.7, blok: 0.2, wrok: 0.9, lef: 0.85, lijn: -2, zuig: 0.5 },
+  { name: 'Eriksen', aard: 'Schaduw', type: 'motor', skill: 0.975, ram: 0.05, fout: 1.0, hoog: 0.75, blok: 0.1, wrok: 0.3, lef: 0.8, lijn: 0.5, zuig: 1 },
 ];
-const NEUTRAL = { skill: 0.98, ram: 0, fout: 0.6, hoog: 0.4, blok: 0, wrok: 0, lef: 0.8, lijn: 0 }; // rijdt de auto van de speler na de finish
+const NEUTRAL = { skill: 0.98, ram: 0, fout: 0.6, hoog: 0.4, blok: 0, wrok: 0, lef: 0.8, lijn: 0, zuig: 0.5 }; // rijdt de auto van de speler na de finish
 
 // Hoe goed de bots rijden. Normaal is de maat, de andere twee schuiven daaromheen. Rijdgedrag van de wagens zelf blijft gelijk.
 // tempo = snelheid door bochten, kracht = topsnelheid en trekkracht, fout, ram en boost = hoe vaak, plek = waar het veld rond de speler hangt (m, + = voor hem),
@@ -41,11 +42,11 @@ export class Driver {
     this.next = null; this.go = false; /* de eerstvolgende zijroute, en of hij die neemt */ this.t = this.r() * 9; this.think = this.r() * THINK;
     this.plan = car.lat || 0; this.lane = this.plan; this.stuck = 0; this.boost = 0;
     this.grudge = new Map(); this.target = null; this.ram = 0; this.rest = 6 + this.r() * 6; this.pressure = 0;
-    this.err = null; this.errT = 0;
+    this.err = null; this.errT = 0; this.tail = null; this.full = false; // tail = in wiens zog we rijden, full = trek genoeg, nu inhalen
   }
   get level() { return LEVELS[this.c.human ? 'normaal' : this.race.level]; } // een mens die na de finish uitrijdt, rijdt altijd gewoon
   // Na een herstart: rustig beginnen, maar de wrok blijft
-  reset() { this.stuck = 0; this.boost = 0; this.err = null; this.stopRam(); this.plan = this.lane = this.c.lat || 0; }
+  reset() { this.stuck = 0; this.boost = 0; this.err = null; this.tail = null; this.full = false; this.stopRam(); this.plan = this.lane = this.c.lat || 0; }
   hitBy(o, force) { if (force > 2.5 && this.d.wrok) this.grudge.set(o, Math.min(1.5, (this.grudge.get(o) || 0) + this.d.wrok * force * 0.05)); }
   wreckedBy(o) { if (this.d.wrok) this.grudge.set(o, 1.5 * Math.min(1, this.d.wrok)); }
 
@@ -67,7 +68,7 @@ export class Driver {
     for (const d of [10, 18, 27, 37]) spots.push([conv(Math.round(d / step)), d]);
     const near = [];
     for (const o of race.cars) {
-      if (o === c || o === this.target || o.route !== c.route) continue;
+      if (o === c || o === this.target || o === this.tail || o.route !== c.route) continue;
       const dx = o.p[0] - c.p[0], dz = o.p[2] - c.p[2], fw = dx * c.f[0] + dz * c.f[2], closing = c.speed - o.speed;
       if (fw > -4 && fw < 6 + Math.max(10, closing * 2.2) && (closing > -1 || fw < 6)) near.push([o.lat, (o.wrecked ? 9 : 5) * (1 - Math.max(0, fw) / 70), half + o.spec.box[0] + 0.7]);
     }
@@ -89,6 +90,18 @@ export class Driver {
       if (cost < bc) { bc = cost; best = lane; }
     }
     this.plan = best;
+  }
+
+  // In iemands zog kruipen op een snel stuk, en uitwijken zodra de trek is opgebouwd of de bumper te dichtbij komt
+  pickTail(vt) {
+    const { c, race } = this, was = this.tail; this.tail = null; if (c.tow > 0.85) this.full = true; else if (c.tow < 0.3) this.full = false;
+    if (this.full || this.target || vt < 38 || c.speed < 24 || c.damage > 0.6) return; let bd = 1e9;
+    for (const o of race.cars) {
+      if (o === c || o.wrecked || o.ghost > 0 || o.route !== c.route || o.speed < 22) continue;
+      const dx = o.p[0] - c.p[0], dz = o.p[2] - c.p[2], fw = dx * c.f[0] + dz * c.f[2] - c.spec.box[2] - o.spec.box[2], sd = Math.abs(dx * c.x[0] + dz * c.x[2]);
+      if (fw < 5 + Math.max(0, c.speed - o.speed) * 1.3 || fw > reach(o.spec) * 0.8 || sd > (o === was ? 6 : 1 + this.d.zuig * 4)) continue;
+      if (fw < bd) { bd = fw; this.tail = o; }
+    }
   }
 
   // Wie gaan we rammen? Agressie, wrok en gewicht tellen mee. De speler krijgt er hooguit een tegelijk achter zich aan.
@@ -136,7 +149,7 @@ export class Driver {
     const fork = turn && R === main && base <= turn.from; // de afslag vast in de blik nemen
     const conv = (k) => { let Q = R, i = base + k; if (Q !== main && i >= Q.n) { i += Q.to - Q.n; Q = main; } if (turn && Q === main && i > turn.from && at <= turn.from) return [turn, Math.min(turn.n - 1, i - turn.from)]; return [Q, Q.at(i)]; };
     const sp = Math.max(4, Math.abs(c.speed)), [Q, t] = conv(Math.round((6 + sp * 0.62) / R.step)), lim = Math.max(1, Q.w[t] - 3);
-    let vt = 99; for (const k of [2, 6, 10]) { const [q, i] = conv(k); vt = Math.min(vt, q.v[i]); }
+    let vt = 99; for (const k of c.tow > 0.2 ? [2, 6, 10, 14, 18] : [2, 6, 10]) { /* met slipstream komt hij harder aan, dus kijkt hij verder vooruit */ const [q, i] = conv(k); vt = Math.min(vt, q.v[i]); }
     if (R !== main && base < 12) vt = Math.min(vt, R.v[4]); if (fork) vt = Math.min(vt, Math.sqrt(turn.v[4] ** 2 + 2 * 8 * Math.max(0, turn.from - base - 4) * main.step)); // op tijd remmen voor de scherpe bocht omhoog
 
     // nadenken
@@ -147,6 +160,7 @@ export class Driver {
       this.pressure = clamp(this.pressure + (chased && cd < 13 ? 0.06 : -0.1));
       // verdedigen: op het rechte stuk voor de achtervolger gaan rijden
       if (chased && Math.abs(Q.k[t]) < 0.008) want = lerp(want, chased.lat, d.blok * 0.8);
+      this.pickTail(vt); if (this.tail) want = this.tail.lat;
       this.chooseLane(conv, clamp(want, -lim, lim), lim, R.step);
       for (const [o, g] of this.grudge) { if (g < 0.05) this.grudge.delete(o); else this.grudge.set(o, g * (1 - THINK * 0.02)); }
       if (!this.target && this.rest <= 0) { this.rest = 0.5; this.pickTarget(); }
@@ -185,6 +199,9 @@ export class Driver {
     if (this.err === 'laat') vt *= 1.35; if (chase) vt *= 1.05;
     inp.gas = c.speed < vt ? 1 : c.speed < vt + 2 ? 0.4 : 0; inp.brake = c.speed > vt + 3 ? clamp((c.speed - vt) / 8) : 0; inp.hand = this.err === 'slip';
     if (brakeFor > 0.15 && !this.err) { inp.gas *= 1 - brakeFor; if (brakeFor > 0.5) inp.brake = Math.max(inp.brake, brakeFor * 0.6); }
+
+    // de extra vaart van een slipstream is voor rechte stukken: voor een schans of bocht niet harder dan zonder
+    if (c.tow > 0.2 && !this.err && c.speed > c.spec.vmax * c.assist * 0.93 && !inp.boost && (vt < 40 || Math.abs(inp.steer) > 0.35 || race.world.jumps.some((q) => { if (q.R !== c.route) return false; const a = q.R.closed ? (q.i - c.idx + q.R.n) % q.R.n : q.i - c.idx; return a >= 0 && a * q.R.step < 55; }))) inp.gas = 0;
 
     const leap = race.world.gap && !(turn && turn === race.world.branch) ? race.world.gap.ahead(c.route, c.idx) : 1e9, over = leap > -2 && leap < 95; // grote sprong: volle vaart, niet meer remmen of treuzelen
     if (over) { inp.gas = 1; inp.brake = 0; inp.hand = false; c.assist = Math.max(c.assist, 1); }

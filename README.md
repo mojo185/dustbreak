@@ -26,6 +26,8 @@ Van elke soort zijn er twee extra modellen om vrij te spelen, veertien in totaal
 
 Boost verhit de motor. Bij een volle balk ontploft hij, piepjes waarschuwen vooraf. Modder en sprongen koelen af, water nog veel sneller, en een geslaagde barrelroll ook. Die ontstaat alleen door het terrein, bij een scheve afzet of een harde klap. Een motor maakt geen barrelroll: de rijder trekt hem in de lucht recht, en bij een te hevige zwaai valt hij. Wie op zijn dak landt, is meteen total loss. Land je op een andere wagen, dan is de onderste meteen total loss. Alleen een echte ram, met de neus en met vaart, maakt een wagen stuk. Langs elkaar schuren of ergens achterop tikken niet, ook niet bij de monstertruck. Een voorligger rammen kan zonder jezelf uit te schakelen, tenzij je wagen al zwaar beschadigd is (rook uit de kap) of je vol op iets veel zwaarders knalt. De motor is het kwetsbaarst: een licht stootje vangt de rijder op, een flinke klap niet.
 
+Rijd vlak achter een ander en je zit in zijn slipstream: minder tegenwind, dus tot 9% meer topsnelheid en wat meer trek. Het balkje `Slipstream` boven de snelheid loopt vol in ruim een seconde. Wijk je daarna uit, dan houd je de extra vaart nog even, genoeg om in te halen. Achter een truck werkt het verder en sterker dan achter een motor, en het werkt pas vanaf ongeveer 60 km/u. De bots doen het ook.
+
 Naast elk modderstuk ligt een andere weg. Borden met `Droog pad` (op Vorstpas `Vaste grond`) wijzen naar een smalle richel boven de modder. Een motor, quad, buggy of supercar is daar vaak een tot twee seconden sneller, een zware truck kan beter breeduit door de modder, en die koelt ook de motor. De tegenstanders kiezen per splitsing wat bij hun voertuig past.
 
 Langs de baan staat publiek, met tenten, busjes en vlaggen. Hekken, tonnen, kratten, banden en houten poorten kun je kapot rijden, dat kost alleen wat vaart. Bij een waarschuwingsbord kunnen rotsen naar beneden komen: een groot blok op volle snelheid raken is total loss, kleine stenen zijn alleen hobbels.
@@ -75,6 +77,7 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/link.js`: de rechtstreekse verbinding (WebRTC). Alleen het kennismaken loopt, versleuteld, via openbare Nostr-doorgeefpunten
 - Het hoofdmenu staat in `src/main.js`: `part` is het deel dat open is (`home`, `vrij` of `cup`), `openPart()` wisselt. Wisselen laadt niets, `launch()` laadt zo nodig de baan bij het starten. Multiplayer is het scherm van `src/lobby.js`
 - `src/lobby.js`, `src/bots.js`: de schermen voor een kamer en voor de voertuigen van de bots
+- `src/draft.js`, `src/slip.js`: slipstreamen. Het eerste rekent uit hoe diep een wagen in het zog van een ander zit (`DRAFT` stelt de kracht in), het tweede tekent de luchtstrepen voor de speler. Uit met `q.slip = false`; de snelheid verandert daar niet door. Hoe graag een bot het doet staat als `zuig` in `DRIVERS`
 - `src/race.js`: wedstrijdverloop, ronden en posities
 - `src/cup.js`: het kampioenschap: races en hun voertuigsoorten (`RACES`), punten, stand, startopstelling en prijzen
 - `src/garage.js`: de extra modellen en welke je hebt. De vormen staan in `src/models.js`, `src/photo.js` maakt het portret bij de uitslag
