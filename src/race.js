@@ -1,6 +1,7 @@
 // Wedstrijd: startopstelling, tegenstanders, ronden, posities en herstarten na een crash.
 import { Car, collideCars } from './vehicle.js';
 import { Driver, DRIVERS, CUP_BOTS } from './driver.js';
+import { draft } from './draft.js';
 import { full, span, swell } from './gale.js';
 import { clamp, lerp, rng } from './noise.js';
 
@@ -57,6 +58,7 @@ export class Race {
   }
   step(dt) {
     this.time += dt; this.net?.before(dt); this.world.clock = this.time; const go = this.time >= 0; if (this.world.track.gale) this.blow(dt); const rain = full(this.world.gale);
+    for (const c of this.cars) draft(c, this.cars, go ? dt : 0);
     for (const c of this.cars) {
       if (!go) { c.rev = c.input.gas; c.input.gas = 0; c.input.brake = 0; c.input.boost = false; c.input.steer = 0; const h = Math.exp(-dt * 9); c.v[0] *= h; c.v[2] *= h; }
       else if (!c.remote && (!c.isPlayer || this.demo || c.finished)) c.ai.drive(dt); // remote: een ander toestel rijdt deze auto
