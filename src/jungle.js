@@ -18,12 +18,12 @@ export function findFalls(fords, height) {
 // Ligt een plek in de strook van de waterval? half = halve breedte
 export function inFalls(q, x, z, half) { if (!q) return false; const dx = x - q.x, dz = z - q.z, u = (dz * q.f.tx - dx * q.f.tz) * q.s; return u > 0 && u < q.far + 5 && Math.abs(dx * q.f.tx + dz * q.f.tz) < half; }
 
-export function plantTrees({ routes, edgeAt, height, normal, rocks, spots, fords, falls, lake, wood }, max) {
+export function plantTrees({ routes, edgeAt, height, normal, rocks, spots, fords, falls, lake, wood, bare }, max) {
   const r = rng(909), out = [], grid = new Map(), nn = [0, 1, 0], key = (a, b) => a * 4096 + b, cell = 8;
   const near = (x, z, d) => { const a = Math.floor(x / cell), b = Math.floor(z / cell); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of grid.get(key(a + i, b + j)) || []) if (Math.hypot(o.x - x, o.z - z) < (o.room + d) * 0.5) return true; return false; };
   for (let t = 0; t < max * 14 && out.length < max; t++) {
     const R = routes[r() < 0.86 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + 3 + Math.pow(r(), 1.8) * 62), x = R.x[i] - R.tz[i] * side + (r() - 0.5) * 3, z = R.z[i] + R.tx[i] * side + (r() - 0.5) * 3, e = edgeAt(x, z);
-    if (e < 3.2 || Math.abs(x) > 480 || Math.abs(z) > 480) continue; if (lake && lake.at(x, z) < 1.12) continue; const q = r(), k = wood === 'spar' ? (q < (e < 6 ? 0.3 : 0.68) ? 3 : 4) : q < (e < 6 ? 0.10 : 0.34) ? 0 : q < 0.72 ? 1 : 2, T = TREES[k], s = (0.72 + r() * 0.55) * (e < 6 ? 0.9 : 1);
+    if (e < 3.2 || Math.abs(x) > 480 || Math.abs(z) > 480) continue; if ((lake && lake.at(x, z) < 1.12) || (bare && bare(x, z, 2))) continue; const q = r(), k = wood === 'spar' ? (q < (e < 6 ? 0.3 : 0.68) ? 3 : 4) : q < (e < 6 ? 0.10 : 0.34) ? 0 : q < 0.72 ? 1 : 2, T = TREES[k], s = (0.72 + r() * 0.55) * (e < 6 ? 0.9 : 1);
     if (e < 3.2 + T.trunk * 2 || normal(x, z, nn)[1] < (k === 2 ? 0.8 : 0.66)) continue; // niet tegen een steile wand
     if (near(x, z, T.room * s) || inFalls(falls, x, z, 9) || spots.some((o) => Math.hypot(o.x - x, o.z - z) < o.half + 5) || fords.some((f) => Math.hypot(f.x - x, f.z - z) < f.w - 6) || rocks.some((o) => o.r > 1 && Math.hypot(o.x - x, o.z - z) < o.r + 1)) continue;
     const o = { x, z, y: height(x, z), k, s, rot: r() * 6.283, tilt: r() * 0.09, trunk: T.trunk * s, room: T.room * s }, g = key(Math.floor(x / cell), Math.floor(z / cell)); out.push(o); (grid.get(g) || grid.set(g, []).get(g)).push(o);

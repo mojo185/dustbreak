@@ -6,6 +6,8 @@ import { fbm, vnoise, rng, smooth, clamp, lerp } from './noise.js';
 import { U, propMaterial, rockMaterial, BAKE_UV, HAZE } from './shading.js';
 import { TREES, inFalls } from './jungle.js';
 import { Field } from './culling.js';
+import { Shape } from './shape.js';
+import { photoSet } from './flora.js';
 
 const TAU = Math.PI * 2;
 // Vakken in de textuur: x0, y0, x1, y1
@@ -30,22 +32,6 @@ function atlas(size) {
   const t = new THREE.DataTexture(new Uint8Array(im.buffer), size, size); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 
-// Kleine bouwdoos voor plantvormen: positie, richting voor het licht, plek in de textuur en schaduw per hoekpunt.
-class Shape {
-  constructor() { this.P = []; this.N = []; this.T = []; this.A = []; this.I = []; }
-  uv(k, u, v) { const [a, b, x, y] = CELL[k], e = 0.006; return [lerp(a + e, x - e, clamp(u)), lerp(b + e, y - e, clamp(v))]; }
-  v(p, n, t, a) { this.P.push(...p); this.N.push(...n); this.T.push(...t); this.A.push(a, a, a); return this.P.length / 3 - 1; }
-  // rechthoek rond c met halve assen a en b; het licht valt alsof het blad op een bol om o zit
-  card(k, c, a, b, o, ao) { const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => { const p = c.map((x, i) => x + a[i] * s + b[i] * t), n = p.map((x, i) => x - o[i]), l = Math.hypot(...n) || 1; return this.v(p, [n[0] / l, n[1] / l + 0.35, n[2] / l], this.uv(k, s * 0.5 + 0.5, t * 0.5 + 0.5), typeof ao === 'function' ? ao(p) : ao); }); this.I.push(q[0], q[1], q[2], q[0], q[2], q[3]); }
-  // gebogen blad: begint in o, gaat richting hoek yaw, stijgt met lift en zakt door met drop
-  blade(k, o, yaw, len, wide, lift, drop, seg, ao0 = 0.45) { const dx = Math.cos(yaw), dz = Math.sin(yaw); let last; for (let i = 0; i <= seg; i++) { const t = i / seg, run = len * t * (1 - 0.18 * drop * t), y = o[1] + len * (lift * t - drop * t * t), up = 0.8, n = [dx * 0.35 * (drop * 2 * t - lift), up, dz * 0.35 * (drop * 2 * t - lift)], a = lerp(ao0, 1, Math.min(1, t * 1.6)), m = [o[0] + dx * run, y, o[2] + dz * run], e = [-1, 1].map((s) => this.v([m[0] - dz * wide * s, m[1], m[2] + dx * wide * s], [n[0] - dz * 0.35 * s, n[1], n[2] + dx * 0.35 * s], this.uv(k, t, s * 0.5 + 0.5), a)); if (last) this.I.push(last[0], last[1], e[0], last[1], e[1], e[0]); last = e; } }
-  // buis langs punten [x, y, z, straal]
-  tube(pts, sides, ao = () => 1, rep = 3) { let last; pts.forEach((p, i) => { const row = []; for (let s = 0; s <= sides; s++) { const a = (s / sides) * TAU, q = Array.isArray(p[4]) ? p[4] : [1, 0, 0, 0, 0, 1], n = [Math.cos(a) * q[0] + Math.sin(a) * q[3], Math.cos(a) * q[1] + Math.sin(a) * q[4], Math.cos(a) * q[2] + Math.sin(a) * q[5]], w = (i / (pts.length - 1)) * rep, v = Math.abs((w % 2) - 1); row.push(this.v([p[0] + n[0] * p[3], p[1] + n[1] * p[3], p[2] + n[2] * p[3]], n, this.uv('schors', Math.abs(((s / sides) * 2) % 2 - 1), v), ao(p))); } if (last) for (let s = 0; s < sides; s++) this.I.push(last[s], row[s], last[s + 1], last[s + 1], row[s], row[s + 1]); last = row; }); }
-  // donkere kern van een kruin: houdt het licht tegen en dekt af wat erachter zit
-  core(c, r, detail, ao) { const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, b = this.P.length / 3; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 0.8 + 0.4 * vnoise(x * 2 + c[0] + 9, z * 2 + y * 2 + c[2] + 9); this.v([c[0] + x * r * n, c[1] + y * r * 0.72 * n, c[2] + z * r * n], [x, y + 0.2, z], this.uv('tros', 0.5 + x * 0.23 + z * 0.06, 0.5 + z * 0.22 - y * 0.12), ao * (0.65 + 0.35 * y)); this.I.push(b + i); } }
-  geo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.T, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.A, 3)); g.setIndex(this.I); return g; }
-}
-
 const rand3 = (r) => { const a = r() * TAU, y = r() * 2 - 1, s = Math.sqrt(1 - y * y); return [Math.cos(a) * s, y, Math.sin(a) * s]; };
 function crown(S, r, blobs, cards, size, detail, mid) { // blobs: [x, y, z, straal]
   for (const [x, y, z, R] of blobs) {
@@ -54,7 +40,7 @@ function crown(S, r, blobs, cards, size, detail, mid) { // blobs: [x, y, z, stra
   }
 }
 function treeGeo(k, far, high) {
-  const S = new Shape(), r = rng(60 + k), T = TREES[k];
+  const S = new Shape(CELL), r = rng(60 + k), T = TREES[k];
   if (k === 2) { // palm: gebogen stam en een krans van veren
     const n = far ? 3 : 7, at = (t) => [1.5 * t * t, T.top * t, 0.5 * t * t, lerp(T.trunk, T.trunk * 0.55, t) * (t < 0.08 ? 1.35 : 1)]; S.tube(Array.from({ length: n }, (_, i) => at(i / (n - 1))), far ? 3 : 6, () => 0.9, 7); const o = at(1).slice(0, 3), m = far ? 8 : 15;
     for (let i = 0; i < m; i++) S.blade('palm', o, (i / m) * TAU + r() * 0.3, T.crown * (0.95 + r() * 0.3), far ? 0.72 : 0.6, 0.15 + (i % 3) * 0.32, 0.5 + r() * 0.35, far ? 2 : 5, 0.55); return S.geo();
@@ -67,16 +53,17 @@ function treeGeo(k, far, high) {
   return S.geo();
 }
 const plant = {
-  varen: () => { const S = new Shape(), r = rng(71); for (let i = 0; i < 10; i++) S.blade('varen', [0, 0.02, 0], (i / 10) * TAU + r() * 0.4, 1.05 + r() * 0.4, 0.30, 0.75 + r() * 0.5, 0.75 + r() * 0.3, 3); return S.geo(); },
-  banaan: () => { const S = new Shape(), r = rng(72); for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU * 1.6 + r() * 0.5; S.blade('banaan', [Math.cos(a) * 0.08, 0, Math.sin(a) * 0.08], a, 2.1 + r() * 0.9, 0.40, 1.35 - (i % 3) * 0.3, 0.75 + (i % 3) * 0.12, 4, 0.4); } return S.geo(); },
-  struik: () => { const S = new Shape(), r = rng(73); for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + r() * 0.5, q = i < 2 ? 0.1 : 0.55, w = 0.62 + r() * 0.2, y = 0.5 + r() * 0.35, t = 0.35 + r() * 0.5; S.card('struik', [Math.cos(a) * q, y, Math.sin(a) * q], [-Math.sin(a) * w, 0, Math.cos(a) * w], [Math.cos(a) * w * -t, -w, Math.sin(a) * w * -t], [0, -0.4, 0], (p) => clamp(0.35 + p[1] * 0.6, 0.3, 1.05)); } return S.geo(); },
-  gras: () => { const S = new Shape(); for (let i = 0; i < 3; i++) { const a = (i * Math.PI) / 3; S.card('gras', [0, 0.45, 0], [Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62], [0, -0.5, 0], [0, -3, 0], (p) => 0.55 + clamp(p[1]) * 0.5); } return S.geo(); },
-  liaan: () => { const S = new Shape(); S.card('liaan', [-0.42, -0.5, 0.1], [0.52, 0, 0.12], [0, 0.5, 0], [0, -0.4, -2], (p) => 0.95 + p[1] * 0.25); S.card('liaan', [0.42, -0.42, 0.16], [0.5, 0, -0.14], [0, 0.42, 0], [0, -0.4, -2], (p) => 0.95 + p[1] * 0.25); return S.geo(); },
+  varen: () => { const S = new Shape(CELL), r = rng(71); for (let i = 0; i < 10; i++) S.blade('varen', [0, 0.02, 0], (i / 10) * TAU + r() * 0.4, 1.05 + r() * 0.4, 0.30, 0.75 + r() * 0.5, 0.75 + r() * 0.3, 3); return S.geo(); },
+  banaan: () => { const S = new Shape(CELL), r = rng(72); for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU * 1.6 + r() * 0.5; S.blade('banaan', [Math.cos(a) * 0.08, 0, Math.sin(a) * 0.08], a, 2.1 + r() * 0.9, 0.40, 1.35 - (i % 3) * 0.3, 0.75 + (i % 3) * 0.12, 4, 0.4); } return S.geo(); },
+  struik: () => { const S = new Shape(CELL), r = rng(73); for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + r() * 0.5, q = i < 2 ? 0.1 : 0.55, w = 0.62 + r() * 0.2, y = 0.5 + r() * 0.35, t = 0.35 + r() * 0.5; S.card('struik', [Math.cos(a) * q, y, Math.sin(a) * q], [-Math.sin(a) * w, 0, Math.cos(a) * w], [Math.cos(a) * w * -t, -w, Math.sin(a) * w * -t], [0, -0.4, 0], (p) => clamp(0.35 + p[1] * 0.6, 0.3, 1.05)); } return S.geo(); },
+  gras: () => { const S = new Shape(CELL); for (let i = 0; i < 3; i++) { const a = (i * Math.PI) / 3; S.card('gras', [0, 0.45, 0], [Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62], [0, -0.5, 0], [0, -3, 0], (p) => 0.55 + clamp(p[1]) * 0.5); } return S.geo(); },
+  liaan: () => { const S = new Shape(CELL); S.card('liaan', [-0.42, -0.5, 0.1], [0.52, 0, 0.12], [0, 0.5, 0], [0, -0.4, -2], (p) => 0.95 + p[1] * 0.25); S.card('liaan', [0.42, -0.42, 0.16], [0.5, 0, -0.14], [0, 0.42, 0], [0, -0.4, -2], (p) => 0.95 + p[1] * 0.25); return S.geo(); },
 };
 
 // low: laag groen dat wuift, en plat gaat waar een wagen rijdt
-function leafMaterial(map, low) {
-  return propMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }, { key: 'blad' + low, normal: true, vary: 'varying float vH;', vpars: low ? 'uniform vec4 uPush[4];' : '', vert: /* glsl */ `
+// photo: gefotografeerde bladeren; lit: staat hoger dan de grond eronder, dus altijd in het licht
+function leafMaterial(map, low, { photo = false, lit = false } = {}) {
+  return propMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }, { key: 'blad' + low + photo + lit, normal: true, vary: 'varying float vH;', vpars: low ? 'uniform vec4 uPush[4];' : '', vert: /* glsl */ `
     #ifdef USE_INSTANCING
       vec3 ip = instanceMatrix[3].xyz;
     #else
@@ -88,10 +75,11 @@ function leafMaterial(map, low) {
       float fl = 0.0; for (int i=0;i<4;i++) fl = max(fl, uPush[i].w*(1.0-smoothstep(uPush[i].z*0.55, uPush[i].z, distance(ip.xz, uPush[i].xy)))); transformed.y *= 1.0-0.86*fl; transformed.xz *= 1.0+0.25*fl;
     #endif` : `float sw = smoothstep(4.0,14.0,position.y); transformed.x += (sin(uTime*0.8+ip.x)*0.16+sin(uTime*2.3+position.z*1.7+ip.z)*0.05)*sw; transformed.z += cos(uTime*0.7+ip.z)*0.12*sw;`}`,
   color: /* glsl */ `
-    diffuseColor.rgb *= mix(vec3(0.70,0.72,0.72), vec3(1.25,1.02,0.90), vH)*1.12; diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb,vec3(0.3,0.6,0.1))), diffuseColor.rgb, 0.80);
-    ${low ? '' : 'float up = smoothstep(2.5,9.0,vLP.y); bake.r = mix(bake.r, 0.95, up); bake.g = mix(bake.g, 1.0, up);'}
+    ${photo ? `vec2 px = vMapUv*vec2(textureSize(map,0)); float ml = max(0.0, 0.5*log2(max(dot(dFdx(px),dFdx(px)),dot(dFdy(px),dFdy(px))))); diffuseColor.a *= 1.0+min(ml,4.0)*0.17; // in de verte vervaagt de rand, zonder dit worden kruinen daar kaal
+    diffuseColor.rgb *= mix(vec3(0.72,0.86,0.86), vec3(1.10,1.10,1.02), vH)*1.05; diffuseColor.r *= 0.90;` : 'diffuseColor.rgb *= mix(vec3(0.70,0.72,0.72), vec3(1.25,1.02,0.90), vH)*1.12; diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb,vec3(0.3,0.6,0.1))), diffuseColor.rgb, 0.80);'}
+    ${lit ? 'bake.r = 0.92; bake.g = 0.95;' : low ? '' : 'float up = smoothstep(2.5,9.0,vLP.y); bake.r = mix(bake.r, 0.95, up); bake.g = mix(bake.g, 1.0, up);'}
     bake.g *= vColor.r; bake.r *= 0.55+0.45*vColor.r; vec3 vd = normalize(vWP-cameraPosition); // zon door het blad heen
-    extra = diffuseColor.rgb*vec3(1.25,1.15,0.35)*uSunC*pow(max(dot(vd,uSun),0.0),2.0)*2.1*bake.r*vColor.r;` });
+    extra = diffuseColor.rgb*vec3(${photo ? '0.80,0.95,0.30' : '1.25,1.15,0.35'})*uSunC*pow(max(dot(vd,uSun),0.0),2.0)*2.1*bake.r*vColor.r;` });
 }
 
 function fallsMaterial() {
@@ -102,30 +90,44 @@ function fallsMaterial() {
       c=mix(c,hazeColor(normalize(V)),hazeAmount(V,cameraPosition.y)); gl_FragColor=vec4(c,al); }` });
 }
 
-export function buildJungle(world, scene, q, culler) {
-  const fields = [], r = rng(8181), d = new THREE.Object3D(), map = atlas(q.high ? 1024 : 512), tall = leafMaterial(map, false), low = leafMaterial(map, true), single = leafMaterial(map, true), nn = [0, 1, 0], V = q.view;
+// De getekende bladeren; flora.js levert dezelfde lijst met gefotografeerde bladeren
+const drawn = (size) => ({ map: atlas(size), variants: 1, tree: (k, far, high) => treeGeo(k, far, high), plant, cells: CELL });
+export function buildJungle(world, scene, q, culler, photos) {
+  const fields = [], r = rng(8181), d = new THREE.Object3D(), set = photos ? photoSet(photos) : drawn(q.high ? 1024 : 512), look = (low, o = {}) => leafMaterial(set.map, low, { photo: set.photo, ...o }), tall = look(false), low = look(true), single = look(true), nn = [0, 1, 0], V = q.view, C = world.cave;
   const put = (l, x, y, z, rx, ry, rz, sx, sy, sz, rad) => { d.position.set(x, y, z); d.rotation.set(rx, ry, rz); d.scale.set(sx, sy, sz); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: rad }); };
+  const roof = []; if (C) { const g = rng(66); for (let a = 5; a < C.len - 3; a += 5.5) { const f = C.frame(a, 0), s = (g() - 0.62) * (f.w + 3), p = C.frame(a, s); roof.push({ x: p.x, z: p.z, y: f.y + C.top(a) - 0.3, k: g() < 0.7 ? 1 : 2, s: 0.75 + g() * 0.4, rot: g() * TAU, tilt: 0.08 }); } } // bomen boven op de grot: alleen om te zien
   // --- bomen --- (plaatsen komen uit world.trees, zodat botsen en zien altijd kloppen)
-  for (let k = 0; k < 3; k++) { const l = []; for (const t of world.trees) if (t.k === k) put(l, t.x, t.y, t.z, t.tilt, t.rot, 0, t.s, t.s, t.s, (TREES[k].top + TREES[k].crown) * t.s); if (l.length) fields.push(new Field(scene, l, { geo: treeGeo(k, false, q.high), lod: treeGeo(k, true, q.high), lodAt: q.high ? 85 : 34, mat: tall, max: (R) => (120 + R * 9) * V, sort: true })); }
+  for (let k = 0; k < 3; k++) for (let v = 0; v < (k < 2 ? set.variants : 1); v++) { const l = []; for (const t of [...world.trees, ...roof]) if (t.k === k && (k > 1 || Math.floor(t.rot * 50) % set.variants === v)) put(l, t.x, t.y, t.z, t.tilt, t.rot, 0, t.s, t.s, t.s, (TREES[k].top + TREES[k].crown) * t.s); if (l.length) fields.push(new Field(scene, l, { geo: set.tree(k, false, q.high, v), lod: set.tree(k, true, q.high, v), lodAt: q.high ? 85 : 34, mat: tall, max: (R) => (120 + R * 9) * V, sort: true })); }
   // --- laag groen --- dicht langs de baan, dunner verderop
   const grow = (kind, n, { from, reach, pow, patch, seed, size, max, steep = 0.7 }) => {
-    const l = []; for (let t = 0; t < n * 9 && l.length < n; t++) {
+    if (!set.plant[kind]) return; const l = []; for (let t = 0; t < n * 9 && l.length < n; t++) {
       const R = world.routes[r() < 0.85 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + from + Math.pow(r(), pow) * reach), x = R.x[i] - R.tz[i] * side + (r() - 0.5) * 2, z = R.z[i] + R.tx[i] * side + (r() - 0.5) * 2;
-      if (world.edgeAt(x, z) < from || world.mudAt(x, z) > 0.45 || vnoise(x * 0.09 + seed, z * 0.09) < patch || world.waterAt(x, z) > 0.05 || inFalls(world.falls, x, z, 5.5) || world.normal(x, z, nn)[1] < steep) continue; const s = size * (0.65 + r() * 0.75); put(l, x, world.height(x, z) - 0.05, z, nn[2] * 0.5, r() * TAU, -nn[0] * 0.5, s, s * (0.8 + r() * 0.35), s, s * 1.6);
-    } if (l.length) fields.push(new Field(scene, l, { geo: plant[kind](), mat: low, max: () => max * V, sort: true }));
+      if (world.edgeAt(x, z) < from || world.mudAt(x, z) > 0.45 || vnoise(x * 0.09 + seed, z * 0.09) < patch || world.waterAt(x, z) > 0.05 || inFalls(world.falls, x, z, 5.5) || world.normal(x, z, nn)[1] < steep || (C && C.glow(x, z) < 0.55) || (world.cascades.length && world.sprayAt(x, z) > 2)) continue; const s = size * (0.65 + r() * 0.75); put(l, x, world.height(x, z) - 0.05, z, nn[2] * 0.5, r() * TAU, -nn[0] * 0.5, s, s * (0.8 + r() * 0.35), s, s * 1.6);
+    } if (l.length) fields.push(new Field(scene, l, { geo: set.plant[kind](), mat: low, max: () => max * V, sort: true }));
   }, m = q.high ? 1 : q.lod > 0.6 ? 0.55 : 0.35;
   grow('varen', 9000 * m, { from: 0.2, reach: 26, pow: 1.7, patch: 0.30, seed: 3, size: 0.95, max: 78, steep: 0.5 }); grow('gras', 9000 * m, { from: -0.8, reach: 14, pow: 1.5, patch: 0.36, seed: 40, size: 0.8, max: 62 });
   grow('banaan', 3600 * m, { from: 1.0, reach: 22, pow: 1.5, patch: 0.42, seed: 77, size: 1.0, max: 120, steep: 0.62 }); grow('struik', 6500 * m, { from: 0.9, reach: 34, pow: 1.5, patch: 0.32, seed: 120, size: 1.35, max: 130, steep: 0.42 });
+  grow('olifant', 2600 * m, { from: 0.8, reach: 16, pow: 1.4, patch: 0.50, seed: 160, size: 1.05, max: 100, steep: 0.6 }); grow('groot', 3600 * m, { from: 0.4, reach: 12, pow: 1.5, patch: 0.48, seed: 205, size: 1.0, max: 60, steep: 0.6 }); grow('varenbos', 2600 * m, { from: 1.4, reach: 34, pow: 1.3, patch: 0.36, seed: 260, size: 1.1, max: 125, steep: 0.45 }); grow('bloem', 1500 * m, { from: 0.3, reach: 9, pow: 1.3, patch: 0.55, seed: 310, size: 1.0, max: 60, steep: 0.6 });
   // --- lianen langs steile wanden ---
-  { const n = 1300 * m, l = []; for (let t = 0; t < n * 20 && l.length < n; t++) { const R = world.routes[r() < 0.8 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + 5 + r() * 26), x = R.x[i] - R.tz[i] * side, z = R.z[i] + R.tx[i] * side; if (world.normal(x, z, nn)[1] > 0.52 || world.edgeAt(x, z) < 4) continue; const f = Math.hypot(nn[0], nn[2]), a = nn[0] / f, b = nn[2] / f, s = 3 + r() * 4; put(l, x + a * 0.25, world.height(x, z) + 0.4, z + b * 0.25, 0, Math.atan2(a, b), 0, s * 0.8, s, 1, s); d.rotation.set(-Math.acos(clamp(f)) * 0.9, Math.atan2(a, b), 0, 'YXZ'); d.updateMatrix(); l[l.length - 1].m.copy(d.matrix); d.rotation.order = 'XYZ'; } if (l.length) fields.push(new Field(scene, l, { geo: plant.liaan(), mat: low, max: () => 170 * V, sort: true })); }
+  { const n = 1300 * m, l = []; for (let t = 0; t < n * 20 && l.length < n; t++) { const R = world.routes[r() < 0.8 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + 5 + r() * 26), x = R.x[i] - R.tz[i] * side, z = R.z[i] + R.tx[i] * side; if (world.normal(x, z, nn)[1] > 0.52 || world.edgeAt(x, z) < 4 || (set.photo && vnoise(x * 0.12 + 50, z * 0.12) < 0.5) || (C && C.cover(x, z) > 0) || (world.cascades.length && world.sprayAt(x, z) > 1.5)) continue; const f = Math.hypot(nn[0], nn[2]), a = nn[0] / f, b = nn[2] / f, s = set.photo ? 1.6 + r() * r() * 6 : 3 + r() * 4; put(l, x + a * 0.25, world.height(x, z) + 0.4, z + b * 0.25, 0, Math.atan2(a, b), 0, s * 0.8, s, 1, s); d.rotation.set(-Math.acos(clamp(f)) * 0.9, Math.atan2(a, b), 0, 'YXZ'); d.updateMatrix(); l[l.length - 1].m.copy(d.matrix); d.rotation.order = 'XYZ'; } if (l.length) fields.push(new Field(scene, l, { geo: set.plant.liaan(), mat: low, max: () => 170 * V, sort: true })); }
+  if (C) overgrown(C, set, m, look(true, { lit: true }), fields, scene, put, V);
   const add = (g, mat, max, shadow = false) => { const o = new THREE.Mesh(g, mat); o.castShadow = shadow; o.receiveShadow = true; scene.add(o); culler.prop(o, max); return o; };
-  if (world.log) fallenGiant(world, r, add, single); if (world.ruin) temple(world, r, add, single); if (world.falls) world.spout = waterfall(world, scene, culler);
+  if (world.log) fallenGiant(world, r, add, single, set.cells); if (world.ruin) temple(world, r, add, single, set.cells); if (world.falls) world.spout = waterfall(world, scene, culler);
   return fields;
 }
 
+// Begroeiing op het dak van de grot en lianen die over de ingangen en het open raam hangen
+function overgrown(C, set, m, mat, fields, scene, put, V) {
+  const r = rng(4411), field = (kind, l, max) => { if (l.length && set.plant[kind]) fields.push(new Field(scene, l, { geo: set.plant[kind](), mat, max: () => max * V, sort: true })); };
+  for (const [kind, n, size, max] of [['varen', 260, 1.2, 120], ['struik', 330, 1.7, 220], ['varenbos', 130, 1.4, 200], ['banaan', 90, 1.1, 180]]) { const l = []; for (let i = 0; i < n * Math.max(m, 0.5); i++) { const a = 1 + r() * (C.len - 2), f = C.frame(a, 0), k = C.window(a), out = lerp(f.w + 8, f.w + 5, k), edge = r() < 0.4 ? out - r() * 1.4 : lerp(-f.w - 9, out, r()), p = C.frame(a, edge), s = size * (0.7 + r() * 0.7); put(l, p.x, f.y + C.top(a) - 0.25, p.z, 0, r() * TAU, 0, s, s, s, s * 1.8); } field(kind, l, max); }
+  const l = []; for (let i = 0; i < 84 * Math.max(m, 0.6); i++) { // over de ingangen (kijkt langs de weg) en de lip van het raam (kijkt naar buiten)
+    const at = i % 3, s = 2.2 + r() * 3.2; let a, side, y, yaw; if (at < 2) { a = at ? C.len + 0.9 : -0.9; const f = C.frame(a, 0); side = (Math.round(r() * 5) / 2.5 - 1 + (r() - 0.5) * 0.22) * (f.w + 3); y = r() < 0.35 ? C.ceil(clamp(a, 0, C.len), side, f.w) + 1.6 + r() : lerp(C.ceil(clamp(a, 0, C.len), side, f.w) + 2, C.top(a), r()); yaw = Math.atan2(f.tx, f.tz) + (at ? 0 : Math.PI); } else { a = C.mid + (r() * 2 - 1) * (C.open + 4); const f = C.frame(a, 0); side = f.w + 5.9; y = 10.5 + r() * (C.top(a) - 11); yaw = Math.atan2(-f.tz * C.side, f.tx * C.side); if (Math.abs(a - C.mid) < C.open - 6) continue; }
+    const f = C.frame(a, 0), p = C.frame(a, side); put(l, p.x, f.y + y, p.z, 0, yaw, 0, s * 0.8, s, 1, s); } field('liaan', l, 260);
+}
+
 // Omgevallen woudreus van oever naar oever, hoog genoeg om onderdoor te rijden
-function fallenGiant(world, r, add, mat) {
-  const L = world.log, X = [-L.tz, L.tx], S = new Shape(), half = L.half + 9, gy = (u) => world.height(L.x + X[0] * u, L.z + X[1] * u), ends = [-half, half].map((u) => clamp(gy(u) + 1.2, L.y + 8.6, L.y + 15)), at = (t) => { const u = lerp(-half - 5, half + 5, t); return [L.x + X[0] * u, lerp(ends[0], ends[1], t) + Math.sin(t * Math.PI) * 0.5 + (vnoise(t * 7, 3) - 0.5) * 0.5, L.z + X[1] * u]; }, frame = [0, 1, 0, L.tx, 0, L.tz];
+function fallenGiant(world, r, add, mat, cells) {
+  const L = world.log, X = [-L.tz, L.tx], S = new Shape(cells), half = L.half + 9, gy = (u) => world.height(L.x + X[0] * u, L.z + X[1] * u), ends = [-half, half].map((u) => clamp(gy(u) + 1.2, L.y + 8.6, L.y + 15)), at = (t) => { const u = lerp(-half - 5, half + 5, t); return [L.x + X[0] * u, lerp(ends[0], ends[1], t) + Math.sin(t * Math.PI) * 0.5 + (vnoise(t * 7, 3) - 0.5) * 0.5, L.z + X[1] * u]; }, frame = [0, 1, 0, L.tx, 0, L.tz];
   S.tube(Array.from({ length: 19 }, (_, i) => { const t = i / 18; return [...at(t), lerp(1.75, 1.1, t) * (0.92 + 0.2 * vnoise(t * 11, 8)), frame]; }), 14, () => 0.95, 9);
   for (let i = 0; i < 7; i++) { const t = 0.12 + r() * 0.8, p = at(t), a = r() * 1.6 - 0.8, up = r() < 0.7 ? 1 : -0.3, l = 1.5 + r() * 2.5, dx = X[0] * Math.sin(a) + L.tx * Math.cos(a) * (r() - 0.5) * 2, dz = X[1] * Math.sin(a) + L.tz * Math.cos(a) * (r() - 0.5) * 2; S.tube([[...p, 0.34], [p[0] + dx * l * 0.5, p[1] + up * l, p[2] + dz * l * 0.5, 0.22], [p[0] + dx * l, p[1] + up * l * 1.7, p[2] + dz * l, 0.05]], 5, () => 0.9, 2); } // afgebroken takken
   for (let i = 0; i < 26; i++) { const p = at(0.08 + r() * 0.84), o = [p[0], p[1] + 1.05, p[2]], a = r() * TAU; for (let k = 0; k < 6; k++) S.blade('varen', o, a + (k / 6) * TAU, 0.9 + r() * 0.5, 0.26, 0.7, 0.8, 3); }
@@ -134,7 +136,7 @@ function fallenGiant(world, r, add, mat) {
 }
 
 // Verweerde tempelpoort over de baan, met losse zuilen ernaast en een trappiramide in het groen
-function temple(world, r, add, leaf) {
+function temple(world, r, add, leaf, cells) {
   const T = world.ruin, gs = [], stone = rockMaterial(-0.45), yaw = Math.atan2(T.tx, T.tz), at = (u, v) => [T.x - T.tz * u + T.tx * v, T.z + T.tx * u + T.tz * v], M = new THREE.Matrix4(), E = new THREE.Euler();
   const block = (x, y, z, w, h, l, turn = 0, tilt = 0) => { const g = new THREE.BoxGeometry(w, h, l, 2, 2, 2).deleteAttribute('uv'), p = g.attributes.position, s = r() * 90; for (let i = 0; i < p.count; i++) { const a = p.getX(i), b = p.getY(i), c = p.getZ(i), edge = (Math.abs(a) > w * 0.49) + (Math.abs(b) > h * 0.49) + (Math.abs(c) > l * 0.49), k = edge > 1 ? 1 - 0.06 * vnoise(a * 3 + s, b * 3 + c * 3) - 0.03 : 1; p.setXYZ(i, a * k, b * k, c * k); } g.computeVertexNormals(); M.makeRotationFromEuler(E.set(tilt, turn, tilt * 0.6)).setPosition(x, y, z); gs.push(g.applyMatrix4(M)); };
   const pillar = (u, v, rows, w) => { const [x, z] = at(u, v), g = world.height(x, z) - 0.6; let y = g; for (let i = 0; i < rows; i++) { const h = 1.15 + r() * 0.3, k = i === 0 ? 1.3 : i % 3 === 0 ? 1.14 : 1; block(x, y + h / 2, z, w * k, h * 0.985, w * k, yaw + (r() - 0.5) * 0.07); y += h; } return y; };
@@ -146,7 +148,7 @@ function temple(world, r, add, leaf) {
   add(mergeGeometries(gs), stone, 620, true); gs.length = 0;
   let best = null; for (let i = 0; i < 400; i++) { const a = r() * TAU, l = 38 + r() * 40, x = T.x + Math.cos(a) * l, z = T.z + Math.sin(a) * l; if (world.edgeAt(x, z) < 21) continue; let lo = 1e9, hi = -1e9; for (let k = 0; k < 8; k++) { const h = world.height(x + Math.cos(k) * 9, z + Math.sin(k) * 9); lo = Math.min(lo, h); hi = Math.max(hi, h); } const c = hi - lo + Math.abs(hi - T.y - 8) * 0.4; if (!best || c < best.c) best = { c, x, z, lo }; }
   if (best) { let y = best.lo - 1, w = 19; for (let i = 0; i < 6; i++) { block(best.x, y + 1.5, best.z, w, 3, w, yaw); for (const s of [0, 1]) block(best.x + Math.cos(s * Math.PI / 2 - yaw) * w * 0.5, y + 1.2, best.z + Math.sin(s * Math.PI / 2 - yaw) * w * 0.5, 2.4, 2.5, 2.4, yaw); y += 2.9; w -= 2.9; } block(best.x, y + 1.4, best.z, 3.4, 3, 3.4, yaw); add(mergeGeometries(gs), stone, 700); }
-  const S = new Shape(); for (let i = 0; i < 22; i++) { const u = (r() - 0.5) * span, l = 1.2 + r() * 2.8, s = r() < 0.5 ? 1.42 : -1.42, [x, z] = at(u, s); S.card('liaan', [x, top + 0.9 - l / 2, z], [-T.tz * 0.9, 0, T.tx * 0.9], [0, -l / 2, 0], [T.x, top, T.z], 0.95); if (i < 12) { const [a, b] = at(u, 0); for (let k = 0; k < 6; k++) S.blade('varen', [a, top + 1.45, b], k + r(), 1 + r() * 0.5, 0.28, 0.7, 0.8, 3); } } add(S.geo(), leaf, 300);
+  const S = new Shape(cells); for (let i = 0; i < 22; i++) { const u = (r() - 0.5) * span, l = 1.2 + r() * 2.8, s = r() < 0.5 ? 1.42 : -1.42, [x, z] = at(u, s); S.card('liaan', [x, top + 0.9 - l / 2, z], [-T.tz * 0.9, 0, T.tx * 0.9], [0, -l / 2, 0], [T.x, top, T.z], 0.95); if (i < 12) { const [a, b] = at(u, 0); for (let k = 0; k < 6; k++) S.blade('varen', [a, top + 1.45, b], k + r(), 1 + r() * 0.5, 0.28, 0.7, 0.8, 3); } } add(S.geo(), leaf, 300);
 }
 
 // Waterval: volgt de rotswand (plek uit world.falls) en komt in de plas uit

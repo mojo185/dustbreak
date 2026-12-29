@@ -10,6 +10,7 @@ import { buildJungle } from './foliage.js';
 import { buildWinter, iceMaterial } from './winter.js';
 import { buildVolcano, columnGeo } from './volcano.js';
 import { buildCoast, farLand } from './sea.js';
+import { buildCascades } from './cascade.js';
 
 export class Terrain {
   constructor(world, scene, scale, lite) {
@@ -79,7 +80,7 @@ function slabGeo(seed, fine) {
   g = toCreasedNormals(g, 0.5); return mergeVertices(g, 1e-3);
 }
 
-export function buildLandscape(world, root, q, scan = null) { // scan = gescande rotsen, zie scan.js
+export function buildLandscape(world, root, q, scan = null, plants = null) { // scan = gescande rotsen, zie scan.js; plants = gefotografeerde bladeren, zie foliage.js
   const scene = new THREE.Group(); root.add(scene); // alles hierin staat stil
   const terrain = new Terrain(world, scene, q.lod, !q.fine), skin = new MudSkin(world, scene, q), culler = new Culler(world), fields = []; const d = new THREE.Object3D(), r = rng(4242);
   // --- stenen ---
@@ -95,7 +96,7 @@ export function buildLandscape(world, root, q, scan = null) { // scan = gescande
   // --- wandblokken: breken de gladde canyonwand op in richels, pijlers en afgebroken hoeken. Alleen decor, ze staan buiten het rijvlak ---
   { const n = (q.high ? 1500 : 1000) * (world.trees.length ? 0.45 : 1), l = [[], []], nn = [0, 0, 0], sm = rockMaterial(-0.2); let got = 0;
     for (let t = 0; t < n * 14 && got < n; t++) {
-      const R = world.routes[r() < 0.75 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + 6 + Math.pow(r(), 1.5) * 44), x = R.x[i] - R.tz[i] * side, z = R.z[i] + R.tx[i] * side, e = world.edgeAt(x, z); if (e < 7) continue; world.normal(x, z, nn); if (nn[1] > 0.62) continue;
+      const R = world.routes[r() < 0.75 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + 6 + Math.pow(r(), 1.5) * 44), x = R.x[i] - R.tz[i] * side, z = R.z[i] + R.tx[i] * side, e = world.edgeAt(x, z); if (e < 7 || world.bare?.(x, z, 2)) continue; world.normal(x, z, nn); if (nn[1] > 0.62) continue;
       const s = Math.min(1.3 + 4.6 * r() * r(), (e - 3) * 0.42), tall = s * (0.8 + r() * 1.3), h = world.height(x, z), yaw = Math.atan2(nn[0], nn[2]) + (r() - 0.5) * 0.7; d.position.set(x - nn[0] * s * 0.45, h - tall * 0.25, z - nn[2] * s * 0.45); d.rotation.set((r() - 0.5) * 0.12, yaw, (r() - 0.5) * 0.12); d.scale.set(s * (0.9 + r() * 0.8), tall, s); d.updateMatrix(); l[got & 1].push({ m: d.matrix.clone(), r: Math.max(s * 1.8, tall) * 1.3 }); got++;
     }
     l.forEach((a, k) => fields.push(new Field(scene, a, { geo: (world.track.look.lava ? columnGeo : slabGeo)(21 + k, true), lod: (world.track.look.lava ? columnGeo : slabGeo)(21 + k, false), lodAt: q.high ? 90 : 45, mat: sm, max: (r) => (130 + r * 34) * q.view }))); }
@@ -128,8 +129,8 @@ export function buildLandscape(world, root, q, scan = null) { // scan = gescande
       fields.push(new Field(scene, l, { geo: mk(s), mat, max: () => 135 * q.view })); } }
   // --- water in de doorwaadbare plassen ---
   const wm = waterMaterial(); for (const f of world.fords) { const g = new THREE.PlaneGeometry(f.w * 2, f.l * 2, 1, 1).rotateX(-Math.PI / 2), m = new THREE.Mesh(g, wm); m.position.set(f.x, f.y, f.z); m.rotation.y = Math.atan2(f.tx, f.tz); m.renderOrder = 3; scene.add(m); culler.prop(m, 420); }
-  buildProps(world, scene, r, culler); if (world.coast) fields.push(...buildCoast(world, scene, q, culler)); if (world.trees.length) fields.push(...(world.track.land.wood === 'spar' ? buildWinter : buildJungle)(world, scene, q, culler));
-  if (world.track.look.lava) fields.push(...buildVolcano(world, scene, q, culler));
+  buildProps(world, scene, r, culler); if (world.coast) fields.push(...buildCoast(world, scene, q, culler)); if (world.trees.length) fields.push(...(world.track.land.wood === 'spar' ? buildWinter : buildJungle)(world, scene, q, culler, plants));
+  if (world.track.look.lava) fields.push(...buildVolcano(world, scene, q, culler)); if (world.cascades.length) fields.push(...buildCascades(world, scene, q, culler));
   scene.updateMatrixWorld(true); scene.traverse((o) => { o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; });
   const drop = (k) => scene.traverse((o) => { if (k === 'geometry') { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); } else if (o.material) { o.material.map?.dispose(); o.material.dispose(); } });
   // opruimen in twee stappen: vormen eerst, materialen pas als de volgende baan er staat, dan hoeven de shaders niet opnieuw vertaald te worden

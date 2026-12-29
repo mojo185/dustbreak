@@ -7,6 +7,7 @@ import { plantTrees, canopyShade, findFalls } from './jungle.js';
 import { Life } from './life.js';
 import { Coast } from './coast.js';
 import { Eruption, rise } from './eruption.js';
+import { Cave, River, LIP, bed, cliff } from './cave.js';
 
 export const SIZE = 1024, N = 768, CELL = SIZE / N, W = N + 1, HALF = SIZE / 2;
 export const SUN = sunOf('dag');
@@ -116,6 +117,14 @@ export function buildWorld(id = 'ravijn') {
     } };
   });
 
+  // Grot, watervallen en rivier, zie cave.js. f = waterval: rand (x, z), valrichting (dx, dz), halve breedte, hoogte van de rand en van het water eronder
+  const cave = T.cave ? new Cave(main, near, T.cave) : null, river = T.river ? new River(T.river) : null, cascades = (T.cascades || []).map((c) => {
+    const out = (o, d) => ({ dx: -o.tz * d * (cave?.side ?? 1), dz: o.tx * d * (cave?.side ?? 1) });
+    if (c.raam) { const o = cave.frame(cave.mid, 0), p = cave.frame(cave.mid, o.w + LIP + 0.4); return { ...out(o, 1), x: p.x, z: p.z, half: c.half, top: o.y + cave.top(cave.mid) - 0.4, base: river.pools[0].y, speed: 2.6, raam: true }; }
+    if (c.uitgang) { const o = cave.frame(cave.len + 1.6, 0), f = fords.reduce((a, b) => (Math.hypot(a.x - o.x, a.z - o.z) < Math.hypot(b.x - o.x, b.z - o.z) ? a : b)); return { dx: o.tx, dz: o.tz, x: o.x, z: o.z, half: c.half, top: o.y + cave.top(cave.len) - 0.6, base: f.y, speed: 1.6, uitgang: true }; }
+    const i = near(main, c.at), side = c.side, off = c.off ?? 7, u = (main.w[i] + off) * side, f = fords.find((q) => Math.hypot(q.x - main.x[i], q.z - main.z[i]) < 9), base = f ? f.y : main.y[i] - 0.4; return { dx: main.tz[i] * side, dz: -main.tx[i] * side, x: main.x[i] - main.tz[i] * u, z: main.z[i] + main.tx[i] * u, half: c.half, top: base + c.high, base, speed: 2, droog: !f };
+  }), lone = cascades.filter((f) => !f.raam && !f.uitgang);
+
   // Droge paden: smalle richels naast een modderstuk. Ze volgen de baan op afstand, iets hoger, en komen er verderop weer op uit.
   const paths = (T.paths || []).map(({ mud: k, side, pre = 62, post = 62, off = 19, rise = 4, w = 4.6, ease = 84 }) => {
     const [a, b] = T.mud[k], i0 = near(main, a) - Math.round(pre / main.step), n = near(main, b) + Math.round(post / main.step) - i0, seg = Math.round(n / 8), pts = [];
@@ -193,6 +202,8 @@ export function buildWorld(id = 'ravijn') {
   if (under) { for (const b of bridges) { const c = (v) => clamp(Math.round((v + HALF) / CELL), 0, N), rad = b.half + 20; for (let j = c(b.z - rad); j <= c(b.z + rad); j++) for (let i = c(b.x - rad); i <= c(b.x + rad); i++) { const q = b.at(i * CELL - HALF, j * CELL - HALF); if (q && Math.abs(q.a) < b.half && Math.abs(q.s) < b.w + 14) under.cells.push({ o: j * W + i, b, s: Math.abs(q.s) }); } }
     pour(hot, flows.filter((l) => l.ditch)); }
   if (hot) { const open = new Set(under?.cells.filter((c) => c.s > c.b.w + 0.4).map((c) => c.o)); for (let o = 0; o < M; o++) if (hot[o] < 8 && !open.has(o)) hot[o] = Math.max(hot[o], Math.min(8, 6.5 - edge[o])); }
+  const wet = river ? new Float32Array(M).fill(-99) : null; // peil van de rivier per plek
+  if (cave) cave.posts = [-17, 5, 20].map((d) => cave.mid + d); // pilaren in het open raam
   const terrace = (h, s) => { const t = h / s, f = Math.floor(t); return (f + smooth(0.42, 0.95, t - f) * 0.86 + (t - f) * 0.14) * s; };
   for (let o = 0; o < M; o++) {
     const x = (o % W) * CELL - HALF, z = ((o / W) | 0) * CELL - HALF;
@@ -219,6 +230,9 @@ export function buildWorld(id = 'ravijn') {
     h += on * ((vnoise(x * 0.22 + 7, z * 0.22) - 0.5) * 0.24 + (n3 - 0.5) * 0.07);
     h -= mud[o] * (0.25 + 0.35 * smooth(0.45, 0.75, vnoise(x * 0.16 + 31, z * 0.16)));
     if (lake) h = lerp(h, lake.y, smooth(1.16, 1.0, lake.at(x, z)));
+    if (cave) h = cave.carve(h, x, z, n3 * 0.5 + n2 * 0.5);
+    if (e > 0.5) for (const f of lone) h = lerp(h, cliff(f, h, x, z, n3 * 0.5 + n2 * 0.5), smooth(0.5, 4, e));
+    if (river) { const q = river.at(x, z); if (q.d < 9) { h = bed(h, q, e); if (q.d < 3) wet[o] = q.y; } }
     // de lava ligt verzonken in een bedding die het gladde verloop van het land volgt, met een lage wal ernaast
     if (hot && hot[o] < 12) { const d = hot[o], bed = lerp(y0, b + cone, wall); h = lerp(h, bed + 0.5 * smooth(0, 3, d) * wall, smooth(10, 1.5, d) * wall); h -= 1.35 * smooth(1.4, -1.6, d); }
     const rim = T.isle === undefined ? smooth(HALF - 60, HALF - 12, Math.max(Math.abs(x), Math.abs(z))) : smooth(HALF - 66, HALF - 14, shore);
@@ -254,7 +268,7 @@ export function buildWorld(id = 'ravijn') {
   };
 
   // diepte van het water op een plek (0 = droog)
-  const waterAt = (x, z) => { for (const f of fords) { const a = (x - f.x) * f.tx + (z - f.z) * f.tz, b = (z - f.z) * f.tx - (x - f.x) * f.tz; if (Math.abs(a) < f.l && Math.abs(b) < f.w) return Math.max(0, f.y - height(x, z)); } return coast ? Math.max(0, coast.water(x, z, world.clock, world.gale) - height(x, z)) : 0; };
+  const waterAt = (x, z) => { for (const f of fords) { const a = (x - f.x) * f.tx + (z - f.z) * f.tz, b = (z - f.z) * f.tx - (x - f.x) * f.tz; if (Math.abs(a) < f.l && Math.abs(b) < f.w) return Math.max(0, f.y - height(x, z)); } if (wet) { const l = wet[clamp(Math.round((z + HALF) / CELL), 0, N) * W + clamp(Math.round((x + HALF) / CELL), 0, N)]; return l > -90 ? Math.max(0, l - height(x, z)) : 0; } return coast ? Math.max(0, coast.water(x, z, world.clock, world.gale) - height(x, z)) : 0; };
 
   // Berghutten: zo vlak mogelijk naast de baan, met de voorkant naar de baan. De grond eronder wordt afgevlakt.
   const huts = []; for (const p of T.huts || []) {
@@ -268,6 +282,8 @@ export function buildWorld(id = 'ravijn') {
     for (let b = -10; b <= 10; b++) for (let a = -10; a <= 10; a++) { const i = Math.round((best.x + HALF) / CELL) + a, j = Math.round((best.z + HALF) / CELL) + b, o = j * W + i; H[o] = lerp(best.y, H[o], Math.max(smooth(5.5, 12, Math.hypot(i * CELL - HALF - best.x, j * CELL - HALF - best.z)), smooth(5, 2, edge[o]))); }
   }
 
+  // Onder het dak van de grot, in de rivier of onder een waterval groeit en staat niets. room = extra ruimte
+  const bare = cave || cascades.length ? (x, z, room = 0) => { if (cave) { const q = cave.local(x, z, 40); if (q && q.a > -3 - room && q.a < cave.len + 3 + room && Math.abs(q.s) < main.w[q.i] + 15 + room) return true; } for (const f of cascades) { const px = x - f.x, pz = z - f.z, a = px * f.dx + pz * f.dz, s = Math.abs(px * f.dz - pz * f.dx); if (a > -14 - room && a < 13 + room && s < f.half + 2 + room) return true; } return !!wet && waterAt(x, z) > 0; } : null;
   // Stenen: groot langs de wanden, een paar kleinere op de baan.
   const rocks = [], r = rng(77);
   for (let t = 0; t < 5200 && rocks.length < land.rocks; t++) {
@@ -276,9 +292,10 @@ export function buildWorld(id = 'ravijn') {
     if (e > 45 && r() > 0.25) continue;
     const big = r(), rad = 0.35 + 2.6 * big * big * big * big + (e > 8 ? 0.8 * r() * r() : 0);
     if (e < rad + 0.8) { if (e < -2.5 || rad > 0.6 || r() > 0.2) continue; }
-    if (huts.some((o) => Math.hypot(o.x - x, o.z - z) < 9 + rad) || (lake && lake.at(x, z) < 1.04) || (hot && hot[v * W + u] < 1 + rad) || (T.isle !== undefined && height(x, z) < T.isle)) continue; // niet in een hut, op het ijs, in de lava of in zee
+    if ((bare && bare(x, z, rad - 8) && (e < 1 || cave?.cover(x, z) > 0)) || huts.some((o) => Math.hypot(o.x - x, o.z - z) < 9 + rad) || (lake && lake.at(x, z) < 1.04) || (hot && hot[v * W + u] < 1 + rad) || (T.isle !== undefined && height(x, z) < T.isle)) continue; // niet in een hut, op het ijs, in de lava of in zee
     rocks.push({ x, z, y: height(x, z) + rad * 0.1, r: rad, rot: r() * 6.28, sq: 0.6 + r() * 0.5, v: (r() * 3) | 0 });
   }
+  if (cave) for (const a of cave.posts) { const f = cave.frame(a, 0), q = cave.frame(a, f.w + 3.1); rocks.push({ x: q.x, z: q.z, y: f.y + 1, r: 1.5, hidden: true }); }
   // Verkoolde bomen: dode stammen op de as, dicht bij de baan zijn ze hard
   const stumps = []; for (let t = 0; t < 6000 && stumps.length < (land.stumps || 0); t++) {
     const R = routes[r() < 0.75 ? 0 : 1], i = (r() * R.n) | 0, s = (r() < 0.5 ? -1 : 1) * (R.w[i] + 4 + r() * r() * 48), x = R.x[i] - R.tz[i] * s, z = R.z[i] + R.tx[i] * s, o = clamp(Math.round((z + HALF) / CELL), 0, N) * W + clamp(Math.round((x + HALF) / CELL), 0, N), n = [0, 1, 0];
@@ -297,10 +314,10 @@ export function buildWorld(id = 'ravijn') {
   if (wreck) for (let k = -4; k <= 4; k++) rocks.push({ x: wreck.x + Math.sin(wreck.yaw) * k * 5, z: wreck.z + Math.cos(wreck.yaw) * k * 5, y: wreck.y + 1, r: Math.abs(k) === 4 ? 2.6 : 4.4, hidden: true });
   if (tower) rocks.push({ x: tower.x, z: tower.z, y: tower.y + 1, r: 4, hidden: true });
   // Bomen: stammen dicht bij de baan zijn hard, met een onzichtbare steen als botsvorm
-  const falls = T.falls ? findFalls(fords, height) : null, trees = land.plants ? plantTrees({ routes, edgeAt: sampler(edge), height, normal, rocks, spots: [ruin, log, lift].filter(Boolean), fords, falls, lake, wood: land.wood }, land.plants) : [];
+  const falls = T.falls ? findFalls(fords, height) : null, trees = land.plants ? plantTrees({ routes, edgeAt: sampler(edge), height, normal, rocks, spots: [ruin, log, lift].filter(Boolean), fords, falls, lake, wood: land.wood, bare }, land.plants) : [];
   for (const t of trees) if (edge[clamp(Math.round((t.z + HALF) / CELL), 0, N) * W + clamp(Math.round((t.x + HALF) / CELL), 0, N)] < 14) rocks.push({ x: t.x, z: t.z, y: t.y + 0.9, r: Math.max(0.72, t.trunk * 1.25), hidden: true });
   // Publiek, breekbare spullen en losse rotsen. Tenten en busjes komen ook als onzichtbare steen in de lijst.
-  const life = new Life({ routes, main, branches, jumps, fords, bridges, waterAt: coast ? (x, z) => (coast.d(x, z) < 17 ? 1 : waterAt(x, z)) : waterAt, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, trees, arch, belt, ruin, log, lift, pier, falls, hotAt: hot ? sampler(hot) : null, isle: T.isle });
+  const life = new Life({ routes, main, branches, jumps, fords, bridges, waterAt: coast ? (x, z) => (coast.d(x, z) < 17 ? 1 : waterAt(x, z)) : waterAt, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, trees, arch, belt, ruin, log, lift, pier, falls, cave, bare, hotAt: hot ? sampler(hot) : null, isle: T.isle });
   if (T.cone) life.fury = new Eruption({ main, jumps, height, mudAt: sampler(mud), hotAt: sampler(hot), cone: T.cone }, life, bumps);
   const grid = new Map(), key = (x, z) => (Math.floor(x / 8) + 200) * 1000 + Math.floor(z / 8) + 200;
   for (const k of rocks) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = key(k.x + a * 8, k.z + b * 8); (grid.get(q) || grid.set(q, []).get(q)).push(k); }
@@ -317,7 +334,9 @@ export function buildWorld(id = 'ravijn') {
   if (seen) { const own = new Set(under.cells.map((c) => c.o)); for (let o = 0; o < M; o++) if (!own.has(o)) seen.H[o] = H[o]; seen.kind = kind.slice(); for (const { o } of under.cells) if (under.hot[o] < 3) seen.kind[o] = Math.max(Math.min(kind[o], 1), smooth(3, 1.5, under.hot[o])) + smooth(0.9, -0.9, under.hot[o]); }
   const heat = hot ? hot.map((d) => smooth(34, 9, d)) : null, kindAt = sampler(kind);
 
-  Object.assign(world, { id, track: T, routes, main, branch, paths, branches, jumps, fords, waterAt, H, dist, side, edge, mud, kind, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), kindAt, heatAt: heat ? sampler(heat) : null, lavaAt: hot ? (x, z) => clamp((kindAt(x, z) - 1) * 1.6) : null, flows, bridges, seen, hotAt: hot ? sampler(hot) : null, isle: T.isle, stumps, rocks, rocksNear, arch, belt, ruin, log, falls, lake, lift, huts, trees, life, slick: land.slick || 0, grip: land.grip ?? 1, suck: land.suck ?? 1, coast, pier, wreck, tower });
+  Object.assign(world, { id, track: T, routes, main, branch, paths, branches, jumps, fords, waterAt, H, dist, side, edge, mud, kind, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), kindAt, heatAt: heat ? sampler(heat) : null, lavaAt: hot ? (x, z) => clamp((kindAt(x, z) - 1) * 1.6) : null, flows, bridges, seen, hotAt: hot ? sampler(hot) : null, isle: T.isle, stumps, rocks, rocksNear, arch, belt, ruin, log, falls, lake, lift, huts, trees, life, slick: land.slick || 0, grip: land.grip ?? 1, suck: land.suck ?? 1, coast, pier, wreck, tower, cave, cascades, river, bare });
+  // Nevel en water van een waterval koelen de motor, zie vehicle.js: 1 = net zo goed als regen, 3 = recht onder het vallende water
+  world.sprayAt = cascades.length ? (x, z) => { let m = 0; for (const f of cascades) { const px = x - f.x, pz = z - f.z, a = px * f.dx + pz * f.dz, s = Math.abs(px * f.dz - pz * f.dx) - f.half; if (f.uitgang) { if (s < 6) m = Math.max(m, 3 * smooth(2.5, 1, Math.abs(a - 2.6)), smooth(16, 6, Math.abs(a - 2.6))); continue; } m = Math.max(m, smooth(16, 4, s) * smooth(-18, -8, a) * smooth(f.raam ? 52 : 24, 10, a)); } return m; } : null;
   world.soil = new Soil(world, SIZE); // modderlaag waar de wielen sporen in drukken
   world.top = (x, z) => height(x, z) + world.soil.at(x, z); // bovenkant van wat je ziet: grond plus modder
   return world;
@@ -352,6 +371,8 @@ export function* bakeLight(world, light = 'dag') {
   const b1 = blur(H, 3), b2 = blur(H, 14); yield 0.95;
   for (let o = 0; o < W * W; o++) ao[o] = clamp(1 - Math.max(0, b1[o] - H[o]) * 0.2 - Math.max(0, b2[o] - H[o]) * 0.028, 0.18, 1);
   if (world.trees.length) canopyShade(world, sun, ao, W, CELL, HALF, SUN); // gevlekte schaduw onder het bladerdak
+  // In de grot komt geen zon. Bij de uiteinden en achter het open raam valt nog hemellicht naar binnen.
+  if (world.cave) { const c = world.cave; for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const x = i * CELL - HALF, z = j * CELL - HALF; if (c.far(x, z, 30)) continue; const k = c.cover(x, z); if (k <= 0) continue; const o = j * W + i; sun[o] = lerp(sun[o], 0.42 * smooth(0.62, 1, c.glow(x, z)), k); ao[o] = lerp(ao[o], c.glow(x, z), k); } }
   world.sun = sun; world.ao = ao;
   world.sunAt = (x, z) => sun[clamp(Math.round((z + HALF) / CELL), 0, N) * W + clamp(Math.round((x + HALF) / CELL), 0, N)];
 }

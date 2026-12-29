@@ -1,6 +1,6 @@
 # Dustbreak
 
-Off-road race in de browser: tot twaalf rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), zes banen, drie spelmodi (vrij rijden, multiplayer en toernooi), schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Bijna alles wordt in code gemaakt; alleen de rotsen en de grond gebruiken foto's.
+Off-road race in de browser: tot twaalf rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), zeven banen, drie spelmodi (vrij rijden, multiplayer en toernooi), schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Bijna alles wordt in code gemaakt; alleen rotsen, grond en de planten van Nevelwoud gebruiken foto's.
 
 ## Spelen
 
@@ -19,7 +19,7 @@ Lokaal: `npm start` en open http://localhost:8080.
 
 Het hoofdmenu heeft drie spelmodi. `Vrij rijden` is een losse race in je eentje: je kiest zelf de baan, het aantal ronden (1 tot 5), de bots en het weer. `Multiplayer` is racen met vrienden in een kamer; daar kiest de host. Wie nooit een aantal ronden koos, krijgt het aantal dat bij de baan hoort (`laps` in `src/tracks.js`). `Toernooi` is nu één kampioenschap; je ziet er alle races met je uitslagen. Het spel onthoudt wat je het laatst koos.
 
-In het kampioenschap rijd je tien races van twee ronden: twee keer Rood Ravijn, Zoutgroeve, Lianenkloof en Vorstpas, en een keer Vuureiland en Schuimkust. In acht daarvan rijdt iedereen in dezelfde soort, of in een van twee soorten: supercars, motoren, quads tegen motoren, supercars tegen quads, supercars tegen rallytrucks, buggy's, zware trucks tegen rallytrucks en monstertrucks. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
+In het kampioenschap rijd je elf races van twee ronden: twee keer Rood Ravijn, Zoutgroeve, Lianenkloof en Vorstpas, en een keer Vuureiland, Schuimkust en Nevelwoud. In negen daarvan rijdt iedereen in dezelfde soort, of in een van twee soorten: supercars, motoren, quads tegen motoren, supercars tegen quads, supercars tegen rallytrucks, supercars tegen zware trucks, buggy's, zware trucks tegen rallytrucks en monstertrucks. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
 
 Van elke soort zijn er twee extra modellen om vrij te spelen, veertien in totaal. Ze rijden precies hetzelfde als het gewone model en zien er alleen anders uit. Soms staat erbij wat je kunt winnen (dan moet je eerste worden), soms alleen dat er iets te winnen is, en soms staat er niets en krijg je toch iets. Bij die laatste twee is een plek bij de eerste drie genoeg. De kampioen krijgt er nog een bij.
 
@@ -37,6 +37,8 @@ Op Vuureiland maakt lava de boost gevaarlijker: vlakbij loopt de balk tot 70% sn
 
 Een keer per race barst de vulkaan uit, in de eerste ronde bij het begin van de asvlakte. Eerst rommelt de berg, daarna vliegen er gloeiende blokken over het eiland. Je ziet ze aankomen, maar waar ze neerkomen verraadt het spel niet: pas na de klap staat de krater op de kaart. Elke inslag blijft de rest van de race liggen: zes kraters met een blok op de ene helft van de weg (de andere helft blijft altijd vrij) en op de asvlakte een nieuwe schans. Een vol raak blok is total loss, over een krater rijden niet. Uitzetten kan met `Uitbarsting` bij de beeldinstellingen; in een kamer telt de keuze van de host.
 
+In Nevelwoud rijd je door een brede rivierbedding op een waterval van veertig meter af. Daar splitst de weg: buitenom door het water ervoor langs, of door de grot erachter, met open ramen waar het water vlak langs valt. Aan het eind van de grot hangt een watergordijn over de weg. Water en nevel koelen je boost, en in de grot regent het niet.
+
 Op Schuimkust rijd je langs zee over een breed strand. Elke acht seconden spoelt er een golf over de baan. Door de branding rijden remt wat af, maar koelt je boost; aan de landkant is het droog en ligt een schans.
 
 Op Vorstpas zuigt de diepe sneeuw zoals modder, en ook daar blijven je sporen liggen. Op blauw ijs, zoals het bevroren meer, heb je veel minder grip: stuur en rem er vroeg.
@@ -49,6 +51,10 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/jungle.js`, `src/foliage.js`: het oerwoud. Het eerste bepaalt waar bomen staan (ook voor botsingen) en welke schaduw ze geven (daarna ook `tools/build-pvs.mjs` draaien), het tweede tekent bomen, planten, lianen, de tempelpoort en de waterval
 - `src/coast.js`: de zee als gegevens: kustlijn, strandhelling en golven. Alles volgt uit de klok van de race, dus iedereen in een kamer en elke herhaling ziet dezelfde golven. De natuurkunde en de shaders (`SURF`) gebruiken dezelfde formules: wijzig ze samen
 - `src/sea.js`: de kust in beeld: water, schuim, pier, gestrand schip, vuurtoren, helmgras en meeuwen. Alleen op een baan met `sea: true`; `look.sea` kiest het natte zand. De details gaan uit met `q.surf` (instelling Zee)
+- `src/cave.js`: grot, watervallen en rivier als gegevens (`cave`, `cascades` en `river` in `src/tracks.js`): hoe ze de hoogtekaart vormen, waar het dak hangt en waar water staat. De kaart kent maar een hoogte per plek, dus de grot is een kloof met een los dak
+- `src/cascade.js`: tekent het dak van de grot, het vallende water, de rivier, de nevel en de regenboog. Nevel instellen met `q.mist`
+- `src/shape.js`: bouwdoos voor plantvormen, gedeeld door `src/foliage.js` en `src/flora.js`
+- `src/flora.js`, `textures/planten*`: dezelfde soorten van gefotografeerde bladeren van [Poly Haven](https://polyhaven.com) (CC0), op een baan met `real.plants`. `tools/fetch-plants.py` haalt ze op en legt ze op een plaat. Uit met `q.flora = false`; lukt het laden niet, dan tekent `src/foliage.js` de bladeren zelf
 - `src/winter.js`: de sneeuwbaan in beeld: sparren, ijspegels, ijsboog, berghutten, stoeltjeslift en vallende sneeuw (`flakes` per beeldkwaliteit in `src/main.js`). Waar bomen en hutten staan, bepalen `src/jungle.js` en `src/world.js`. `look.snow` kiest de sneeuwversie van de shaders, `land.slick` het gripverlies op ijs
 - `src/world.js`: maakt van die gegevens een wereld: routes, hoogtekaart, schansen, modder en vooraf berekend zonlicht
   Rotsruggen die afsnijden voorkomen staan in `ridges`. Droge paden staan per baan in `paths` in `src/tracks.js`: welk modderstuk, aan welke kant en hoe ver van de baan. `node tools/paths.mjs` meet per pad hoeveel seconden elk voertuig er wint of verliest

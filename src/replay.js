@@ -101,7 +101,7 @@ export class Director {
   clear(pos, t0, t1) {
     let n = 0, ok = 0; const { w, rec } = this; for (let t = t0; t <= t1; t += 0.16) {
       n++; const c = pos(t), p = this.car(t).p, dx = p[0] - c[0], dy = p[1] + 0.5 - c[1], dz = p[2] - c[2], l2 = dx * dx + dz * dz || 1; if (w.height(c[0], c[2]) > c[1] - 0.25 || dx * dx + dy * dy + dz * dz < (2.5 * this.big) ** 2) continue; let free = true;
-      for (let k = 0.08; k < 0.94 && free; k += 0.07) if (w.height(c[0] + dx * k, c[2] + dz * k) > c[1] + dy * k) free = false;
+      for (let k = 0.08; k < 0.94 && free; k += 0.07) if (w.height(c[0] + dx * k, c[2] + dz * k) > c[1] + dy * k || w.cave?.solid(c[0] + dx * k, c[1] + dy * k, c[2] + dz * k)) free = false;
       for (const [l, r] of [[this.rocks, (o) => o.r], [this.trees, (o) => o.trunk + 0.15]]) for (const o of l) { if (!free) break; const k = clamp(((o.x - c[0]) * dx + (o.z - c[2]) * dz) / l2, 0, 0.92), R = r(o) + (k ? 0 : 0.6); if ((c[0] + dx * k - o.x) ** 2 + (c[2] + dz * k - o.z) ** 2 < R * R && (o.trunk || c[1] + dy * k < o.y + o.r)) free = false; }
       for (let id = 0; id < rec.n && free; id++) if (id !== this.clip.id) { const o = rec.at(id, t).p; if ((o[0] - c[0]) ** 2 + (o[1] - c[1]) ** 2 + (o[2] - c[2]) ** 2 < 6.5) free = false; }
       if (free) ok++;

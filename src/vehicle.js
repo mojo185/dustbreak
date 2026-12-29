@@ -121,9 +121,9 @@ export class Car {
     else this.steer += clamp(tgt - this.steer, -dt * 2.6, dt * 2.6);
     // boost en motorhitte
     this.boosting = alive && input.boost && input.gas > 0.1;
-    const rain = Math.max(this.world.rain || 0, this.rain); // regen koelt de motor, ook tijdens de boost: die houdt het een kwart langer vol. Hangt aan het gekozen weer en niet aan de beeldinstelling, zodat het voor iedereen gelijk is
+    const spray = world.sprayAt ? world.sprayAt(p[0], p[2]) : 0, rain = Math.max((this.world.rain || 0) * (world.cave ? 1 - world.cave.cover(p[0], p[2]) : 1), this.rain, Math.min(1, spray)); // regen koelt de motor, ook tijdens de boost: die houdt het een kwart langer vol. Hangt aan het gekozen weer en niet aan de beeldinstelling, zodat het voor iedereen gelijk is
     const near = this.near = world.heatAt ? world.heatAt(p[0], p[2]) : 0; // bij lava loopt de hitte sneller op en koelt de motor trager af; water blijft gewoon koelen
-    if (this.boosting) this.heat += dt * (0.2 - 0.04 * rain) * (1 + LAVA.boost * near); else this.heat -= dt * ((0.115 + rain * 0.115 + this.inMud * 0.22 + (this.air > 0.25 ? 0.12 : 0)) * (1 - LAVA.cool * near) + this.inWater * 0.75);
+    if (this.boosting) this.heat += dt * (0.2 - 0.04 * rain) * (1 + LAVA.boost * near); else this.heat -= dt * ((0.115 + rain * 0.115 + this.inMud * 0.22 + (this.air > 0.25 ? 0.12 : 0)) * (1 - LAVA.cool * near) + Math.max(this.inWater, spray - 2) * 0.75);
     this.heat += dt * LAVA.touch * this.inLava;
     this.heat = Math.max(0, this.heat); if (this.heat >= 1) { this.wreck(this.inLava > 0.2 ? 'lava' : 'oververhit'); this.heat = 1; }
     const bo = this.boosting ? 1 : 0, vmax = s.vmax * this.assist * (1 + 0.24 * bo);
@@ -229,6 +229,7 @@ export class Car {
     this.rocks(); if (world.bridges?.length) this.rails();
     const wm = Math.hypot(w[0], w[1], w[2]); const wx = this.wrecked ? 12 : 9; if (wm > wx) { w[0] *= wx / wm; w[1] *= wx / wm; w[2] *= wx / wm; }
     p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;
+    if (world.cave) { const top = world.cave.roof(p[0], p[2]) - s.box[1] - 0.4; if (p[1] > top && p[1] < top + 6) { p[1] = top; if (v[1] > 0) v[1] *= -0.2; } } // het plafond van de grot
     const q = this.q, h = dt * 0.5, [a, b, cc, d] = q;
     q[0] += h * (w[0] * d + w[1] * cc - w[2] * b); q[1] += h * (w[1] * d + w[2] * a - w[0] * cc); q[2] += h * (w[2] * d + w[0] * b - w[1] * a); q[3] += h * (-w[0] * a - w[1] * b - w[2] * cc);
     const l = Math.hypot(...q); q[0] /= l; q[1] /= l; q[2] /= l; q[3] /= l;

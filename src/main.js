@@ -9,6 +9,7 @@ import { Garage, MODELS, modelOf, botModels, stats } from './garage.js';
 import { photo } from './photo.js';
 import { loadPhotos } from './textures.js';
 import { loadScan } from './scan.js';
+import { loadPlants } from './flora.js';
 import { bakeBounce } from './bounce.js';
 import { makeTextures, bakeTextures, bakeMix, makeSky, duller, setLook, setReal, sunDir, flushSoil, U } from './shading.js';
 import { buildLandscape } from './landscape.js';
@@ -69,7 +70,7 @@ const rules = () => (mode === 'cup' && !online ? cup.types : null), ride = () =>
 const live = () => !!(race?.net && online && !online.closed); // een race met vrienden kan niet stilstaan
 const trackId = () => (online ? online.track : mode === 'cup' ? cup.track : mode);
 let ownLight = cleanLight(store.get('licht')), lamps, rain, thunder; // eigen keuze voor licht en weer; in een kamer kiest de host, in het kampioenschap ligt het vast
-const lightId = () => (online ? online.light : mode === 'cup' ? cup.light : ownLight), realId = (id) => (TRACKS[id].real ? `${+q.photo}${+q.bounce}${+(q.scan && !!TRACKS[id].real.rocks)}` : ''), current = () => world.id === trackId() && world.light === lightId() && world.real === realId(world.id), wet = () => LIGHTS[world.light].rain && !world.track.look.snow, soaked = () => wet() || (weather?.gale && weather.here > 0.4); // soaked = het regent nu, door onweer of door de orkaan
+const lightId = () => (online ? online.light : mode === 'cup' ? cup.light : ownLight), realId = (id) => (TRACKS[id].real ? `${+q.photo}${+q.bounce}${+(q.scan && !!TRACKS[id].real.rocks)}${+(q.flora && !!TRACKS[id].real.plants)}` : ''), current = () => world.id === trackId() && world.light === lightId() && world.real === realId(world.id), wet = () => LIGHTS[world.light].rain && !world.track.look.snow, soaked = () => wet() || (weather?.gale && weather.here > 0.4); // soaked = het regent nu, door onweer of door de orkaan
 let state = 'load', type = SPECS[store.get('car')] ? store.get('car') : 'pickup', camMode = 0, slow = 1, shake = 0, lens = null, flash = 0, menuT = 0, crashT = 0, bestLap = 0, lapStart = 0, lastLap = -1, msgT = 0, count = 9, carGroup, sat = 1, expo = 0.8, intro = null, film = null; // intro = filmische start, film = de camerastand ervan in dit beeld
 const CRASH = 3.1, cam = { p: new THREE.Vector3(), t: new THREE.Vector3(), fov: 62, yaw: 0 }, v3 = new THREE.Vector3(), w3 = new THREE.Vector3(), mapCtx = $('map').getContext('2d'); let mapBg;
 
@@ -91,9 +92,10 @@ async function buildTrack() {
   world.real = realId(world.id); let pair = null; // foto's en weerkaatst licht, op banen die daarvoor gemaakt zijn
   if (world.track.real) { if (q.bounce) for (const p of bakeBounce(world, world.track.look)) { prog(0.6 + p * 0.02); await tick(); } if (q.photo) { prog(0.62, 'Foto\'s van rots en grond laden'); pair = await loadPhotos(world.track.real.photos, q.tex * 2, q.high); } }
   let scan = null; if (q.scan && world.track.real?.rocks) { prog(0.62, 'Rotsen uitladen'); await tick(); scan = await loadScan(world.track.real.rocks, q.high ? 1024 : 512, q.high); }
+  const plants = q.flora && world.track.real?.plants ? await loadPlants(world.track.real.plants, q.high ? 2048 : 1024, q.high) : null;
   setReal(pair, world); prog(0.62, 'Zand en rots mengen'); await tick(); bakeTextures(world); bakeMix(renderer); prog(0.75, 'Lucht schilderen'); await tick();
   sky?.dispose(); sky = makeSky(renderer, q.sky, light); scene.environment = sky.env; scene.environmentIntensity = L.env; scene.add(sky.dome);
-  prog(0.82, 'Stenen neerleggen'); await tick(); land = buildLandscape(world, scene, q, scan); post?.look(world.track.look); show = new Spectacle(world, scene, q, land.culler); drawMap(); old?.dispose(); was?.dispose();
+  prog(0.82, 'Stenen neerleggen'); await tick(); land = buildLandscape(world, scene, q, scan, plants); post?.look(world.track.look); show = new Spectacle(world, scene, q, land.culler); drawMap(); old?.dispose(); was?.dispose();
 }
 // Wisselen van baan met het laadscherm ervoor. go = daarna meteen starten.
 async function toTrack(go = false) {
@@ -291,11 +293,18 @@ function flatten() {
 function splat(c, kind, n, far, size = 1) { const d = Math.hypot(c.p[0] - camera.position.x, c.p[1] - camera.position.y, c.p[2] - camera.position.z); if (d < far) lens.burst(kind, Math.round(n * q.lens * (1 - (d / far) ** 2)), size); }
 // Een klap met vuur: zwaar of gewoon, naar de instelling
 function bang(c, k) { splat(c, CLOD, 16 * k, 20, 0.7); if (q.blast) blast.boom(parts, ...c.p, c.v, k, q.rate, world.height(c.p[0], c.p[2])); else parts.boom(...c.p, c.v, k); }
+const under = () => (world.cave ? world.cave.cover(camera.position.x, camera.position.z) : 0); // in de grot regent het niet
+// Een wagen rijdt door een watergordijn: een klap water om hem heen, en op het glas als je zelf rijdt
+function curtain(c, id, dist) {
+  const on = world.sprayAt(c.p[0], c.p[2]) > 2, was = c.under; c.under = on; if (!on || was || was === undefined || Math.abs(c.speed) < 3 || dist > 90) return;
+  sound.play('plons', { v: 0.8, at: [...c.p] }); fleet.views[id].wet.value = 1; if (c.isPlayer && q.lens && state !== 'menu') lens.burst(1, Math.round(22 * q.lens), 1.3);
+  const R = () => Math.random() - 0.5, B = c.spec.box; for (let i = 0, n = 34 * q.rate; i < n; i++) { const a = Math.random() * 6.28; parts.add(i % 3 ? WATER : MIST, c.p[0] + Math.cos(a) * B[0], c.p[1] + 0.3 + Math.random() * 1.4, c.p[2] + Math.sin(a) * B[2], c.v[0] * 0.45 + Math.cos(a) * 4 + R() * 2, 1.5 + Math.random() * 4, c.v[2] * 0.45 + Math.sin(a) * 4 + R() * 2, 0.5 + Math.random() * 0.5, i % 3 ? 0.35 : 0.9, i % 3 ? 2.2 : 3); }
+}
 function spray(dt) {
   const R = () => Math.random() - 0.5, cp = camera.position; flatten();
   if (world.spout) { const s = world.spout, d = Math.hypot(s.x - cp.x, s.z - cp.z); if (d < 130 && land.culler.inView(s.x, s.y, s.z, 12) && Math.random() < dt * 26 * q.rate) { const a = R() * 9; parts.add(WATER, s.x + s.tx * a, s.y + 0.3, s.z + s.tz * a, R() * 3, 2.5 + Math.random() * 3, R() * 3, 1.0 + Math.random() * 0.5, 0.6, 2.8); } }
   race.cars.forEach((c, id) => {
-    const dist = Math.hypot(c.p[0] - cp.x, c.p[2] - cp.z); const s = Math.abs(c.speed), cu = land.culler, seen = dist < 25 || (dist < 190 && cu.seesAt(c.p[0], c.p[2]) && cu.inView(c.p[0], c.p[1], c.p[2], 14)), rate = seen ? q.rate * post.fx * (crashT > 0 ? 0.55 : 1) * (dist < 50 ? 1 : 0.4) : 0;
+    const dist = Math.hypot(c.p[0] - cp.x, c.p[2] - cp.z); const s = Math.abs(c.speed), cu = land.culler, seen = dist < 25 || (dist < 190 && cu.seesAt(c.p[0], c.p[2]) && cu.inView(c.p[0], c.p[1], c.p[2], 14)), rate = seen ? q.rate * post.fx * (crashT > 0 ? 0.55 : 1) * (dist < 50 ? 1 : 0.4) : 0; if (world.sprayAt) curtain(c, id, dist);
     // zwaar beschadigd: rook uit de motorkap
     if (!c.wrecked && c.damage > 0.55 && seen && Math.random() < dt * 16 * (c.damage - 0.3) * q.rate) parts.add(SMOKE, c.p[0] + c.f[0] * 1.3 + R() * 0.4, c.p[1] + 0.7, c.p[2] + c.f[2] * 1.3 + R() * 0.4, c.v[0] * 0.55, 1.1, c.v[2] * 0.55, 1.1, 0.22, 1.3);
     // brandende brokstukken trekken een rookspoor
@@ -370,7 +379,7 @@ function moveCamera(dt) {
     else { const d = (camMode ? L * 1.45 : L) * por * (1 + 0.10 * (s / 45) + (c.boosting ? 0.08 : 0)), h = (camMode ? 3.1 : 1.75) * big; P.set(...c.p); pos = new THREE.Vector3(P.x - sy * d, P.y + h, P.z - cy * d); tgt = new THREE.Vector3(P.x + sy * 5, P.y + 1.05 * big, P.z + cy * 5); const k = cam.snap || swing ? 1 : 1 - Math.exp(-dt * 16), ky = cam.snap || swing ? 1 : 1 - Math.exp(-dt * 8); cam.p.x += (pos.x - cam.p.x) * k; cam.p.z += (pos.z - cam.p.z) * k; cam.p.y += (pos.y - cam.p.y) * ky; cam.t.x += (tgt.x - cam.t.x) * k; cam.t.z += (tgt.z - cam.t.z) * k; cam.t.y += (tgt.y - cam.t.y) * ky; fov = 60 + smooth(8, 50, s) * 16 + (c.boosting ? 9 : 0); }
     cam.snap = false;
   }
-  if (camMode !== 2 || film || crashT > 0 || state === 'menu') { const g = world.top(cam.p.x, cam.p.z) + 0.55; if (cam.p.y < g) cam.p.y = g; }
+  if (camMode !== 2 || film || crashT > 0 || state === 'menu') { const g = world.top(cam.p.x, cam.p.z) + 0.55; if (cam.p.y < g) cam.p.y = g; if (world.cave) { const top = world.cave.roof(cam.p.x, cam.p.z) - 0.8; if (cam.p.y > top && cam.p.y < top + 7) cam.p.y = top; } }
   cam.fov += (fov - cam.fov) * (state === 'menu' ? 1 : 1 - Math.exp(-dt * 5)); shake *= Math.exp(-dt * 4.5); const t = U.uTime.value, rumble = state === 'race' && c.ground ? smooth(12, 48, s) * 0.012 + (c.boosting ? 0.02 : 0) : 0, k = shake * 0.32 + rumble;
   camera.position.copy(cam.p); camera.position.x += Math.sin(t * 47) * k; camera.position.y += Math.sin(t * 59 + 1) * k; camera.lookAt(cam.t.x + Math.sin(t * 41) * k, cam.t.y + Math.sin(t * 53) * k, cam.t.z); if (film) camera.rotateZ(film.roll || 0); else if (state === 'race' && !crashT) camera.rotateZ(c.spec.bike ? -c.bank * (camMode === 2 ? 0.4 : 0.05) : -((c.steer || 0) + c.tug * 1.6) * smooth(5, 40, s) * 0.12); camera.fov = clamp(cam.fov, 20, 100); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 }
@@ -418,8 +427,8 @@ function update(dt) {
   if (world.life.fury) { const f = world.life.fury; f.on = q.erupt !== false; U.uFury.value = state === 'menu' || (!f.on && !race.net) ? 0 : f.power(race.time); }
   sound.storm = weather.power * 0.35 + weather.here * 0.65 + weather.near(camera.position) * 0.6 + gale * (0.1 + 0.6 * weather.gust);
   if (film?.cut) lens.clear(); // telkens een andere camera
-  { const on = q.lens > 0 && state !== 'menu', [mud, water] = on ? thrown(race.cars, camera.position) : [0, 0], s = world.spout, fall = s && Math.hypot(s.x - camera.position.x, s.z - camera.position.z) < 11 ? 30 : 0; if (!on && lens.l.length) lens.clear();
-    lens.step(sd, { mud, wet: water + fall + (on ? Math.max(wet() ? 1 : 0, gale) * Math.min(9, q.rain / 320) : 0), level: q.lens, speed: Math.abs(p.speed), melt: !!world.track.look.snow }); }
+  { const on = q.lens > 0 && state !== 'menu', [mud, water] = on ? thrown(race.cars, camera.position) : [0, 0], s = world.spout, fall = s && Math.hypot(s.x - camera.position.x, s.z - camera.position.z) < 11 ? 30 : world.sprayAt ? 9 * Math.max(0, world.sprayAt(camera.position.x, camera.position.z) - 0.3) : 0; if (!on && lens.l.length) lens.clear();
+    lens.step(sd, { mud, wet: water + fall + (1 - under()) * (on ? Math.max(wet() ? 1 : 0, gale) * Math.min(9, q.rain / 320) : 0), level: q.lens, speed: Math.abs(p.speed), melt: !!world.track.look.snow }); }
   flash *= Math.exp(-dt * 7); sat += ((crashT > 0.5 ? 0.66 : 0.94) - sat) * (1 - Math.exp(-dt * 6)); return sd;
 }
 function runRace(dt) {
@@ -436,7 +445,7 @@ function runRace(dt) {
 const sunR = new THREE.Vector3(), sunU = new THREE.Vector3(), sunAxes = () => { sunR.set(0, 1, 0).cross(sunDir).normalize(); sunU.copy(sunDir).cross(sunR); };
 function aimSun(x, y, z) { const t = sun.target.position.set(x, y, z), px = (2 * q.box) / (q.shadow || 1024); for (const a of [sunR, sunU]) { const d = t.dot(a); t.addScaledVector(a, Math.round(d / px) * px - d); } sun.position.copy(t).addScaledVector(sunDir, 110); }
 function frame(dt) {
-  lastSd = update(dt); if (state !== 'replay') world.clock = state === 'menu' ? U.uTime.value : race.time; U.uSea.value.x = world.clock; U.uSea.value.y = q.surf ? 1 : 0; if (state !== 'pause' || live()) moveCamera(dt * (crashT > 0 ? 0.8 : 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); drawTags(); land.update(camera, film || race.player); show.update(lastSd, race, camera); fleet.update(lastSd, race, land.culler, state === 'menu'); lamps.update(LIGHTS[world.light].lamps * (showing() ? 0.3 : 1), q, fleet, show, race, camera, state === 'menu'); rain.update(Math.round(q.rain * Math.max(wet() ? 1 : 0, weather.gale ? weather.here : 0)), camera.position, weather.wind, weather.off); parts.flush(); const p = race.player; sound.touch = input.last === 'touch'; sound.update(race, camera, dt, slow, state === 'replay' ? 'done' : state, show);
+  lastSd = update(dt); if (state !== 'replay') world.clock = state === 'menu' ? U.uTime.value : race.time; U.uSea.value.x = world.clock; U.uSea.value.y = q.surf ? 1 : 0; if (state !== 'pause' || live()) moveCamera(dt * (crashT > 0 ? 0.8 : 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); drawTags(); land.update(camera, film || race.player); show.update(lastSd, race, camera); fleet.update(lastSd, race, land.culler, state === 'menu'); lamps.update(LIGHTS[world.light].lamps * (showing() ? 0.3 : 1), q, fleet, show, race, camera, state === 'menu'); rain.update(Math.round(q.rain * (1 - under()) * Math.max(wet() ? 1 : 0, weather.gale ? weather.here : 0)), camera.position, weather.wind, weather.off); parts.flush(); const p = race.player; sound.touch = input.last === 'touch'; sound.update(race, camera, dt, slow, state === 'replay' ? 'done' : state, show);
   const f = state === 'menu' ? 0 : 18, tx = film ? film.t[0] : p.p[0] + p.f[0] * f, tz = film ? film.t[2] : p.p[2] + p.f[2] * f; aimSun(tx, film ? film.t[1] - 0.6 : p.p[1], tz);
   renderer.info.reset(); const s = Math.abs(p.speed); flushSoil(renderer, world.soil, camera.position.x, camera.position.z, q.high ? 24 : 10);
   // het oog went aan licht en donker: in de schaduw van de wanden gaat de belichting langzaam omhoog

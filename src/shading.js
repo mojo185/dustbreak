@@ -536,13 +536,13 @@ export function mudMaterial(fade) {
     diffuseColor.a = mudEdge(bake.b, dt, m, s1.b)*smoothstep(0.0,0.05,soilH(soilPx(floor(vG.xy+0.5), vG.zw))+0.02); if (diffuseColor.a < 0.004) discard;
     mudLook(soilPx(floor(vG.xy+0.5), vG.zw), 1.0, normalize(vWN), s1, dt, m.b, bake, diffuseColor.rgb, newN, extra);` });
 }
-export function rockMaterial(bias = 0, far = false) {
-  return patchFast(new THREE.MeshLambertMaterial(), {
-    tone: true, key: 'rock' + bias + far, pars: earth(far), color: `
-    float rk; vec4 s1; vec4 m = texture2D(tMix, bakeUv(vWP.xz)); earth(vWP, normalize(vWN), ${bias.toFixed(2)}, m, diffuseColor.rgb, newN, rk, s1);
+// rockLook: de gewone rots, more = eigen toevoegingen (zoals het dak van de grot, dat zijn licht niet uit de gebakken kaart haalt)
+export const rockLook = (bias, more = {}, far = false) => ({
+  tone: true, ...more, key: 'rock' + bias + far + (more.key || ''), pars: earth(far), color: `
+    ${more.color || ''} float rk; vec4 s1; vec3 eP = vWP; vec4 m = texture2D(tMix, bakeUv(vWP.xz)); vec3 mine = diffuseColor.rgb; ${more.warp || ''} earth(eP, normalize(vWN), ${bias.toFixed(2)}, m, diffuseColor.rgb, newN, rk, s1); ${more.color ? 'diffuseColor.rgb *= mine;' : ''}
     ${bias > -0.5 ? '' : 'float gy = texture2D(tGround, bakeUv(vWP.xz)).r; float g = 1.0-smoothstep(0.0,0.7,vWP.y-gy); diffuseColor.rgb*=1.0-0.35*g; bake.g*=1.0-0.4*g;'}`,
-  });
-}
+});
+export function rockMaterial(bias = 0, far = false) { return patchFast(new THREE.MeshLambertMaterial(), rockLook(bias, {}, far)); }
 // Gescande rots (zie scan.js), k = welke. De normaal komt uit de foto en draait mee met de steen; de kleur past bij de wand en op vlakke stukken ligt zand, mos of sneeuw.
 export function scanMaterial(scan, k) {
   return patchFast(new THREE.MeshLambertMaterial(), {
