@@ -13,6 +13,7 @@ Lokaal: `npm start` en open http://localhost:8080.
 | Boost | Shift | kruisje / A | knop Boost |
 | Handrem | spatie | rondje of R1 / B of RB | |
 | Terug op de baan | R | driehoek / Y | knop Reset |
+| Rondkijken | | rechterstick; loslaten draait terug | |
 | Menu (verder, herstarten, hoofdmenu) | P of Esc | Options / Start | knop Menu |
 | Door de menu's | Tab en Enter | pijltjes of linkerstick, kruisje kiest, rondje gaat terug / A en B | tikken |
 | Camera, geluid, fps | C, M, F | | in het menu (geluid, fps) |

@@ -1,7 +1,7 @@
 // Toetsenbord, gamepad en aanraking.
 export class Input {
   constructor() {
-    this.k = {}; this.t = {}; this.pressed = new Set(); this.touch = false; this.last = 'keys'; this.moved = new Set(); this.down = {}; this.still = false; this.nav = { active: false, dir: '', spin: 0 };
+    this.k = {}; this.t = {}; this.pressed = new Set(); this.touch = false; this.last = 'keys'; this.moved = new Set(); this.down = {}; this.still = false; this.nav = { active: false, dir: '', spin: 0 }; this.eye = [0, 0]; this.free = false;
     addEventListener('gamepadconnected', () => { this.last = 'pad'; });
     addEventListener('keydown', (e) => { if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && e.target.type !== 'range') e.preventDefault(); if (!e.repeat) this.pressed.add(e.code); this.k[e.code] = true; this.last = 'keys'; });
     addEventListener('keyup', (e) => (this.k[e.code] = false)); addEventListener('blur', () => { this.k = {}; this.t = {}; });
@@ -15,12 +15,14 @@ export class Input {
   val(gp, i) { const v = gp.buttons[i] ? gp.buttons[i].value : 0; if (i !== 6 && i !== 7) return v; const k = gp.index + ':' + gp.id + ':' + i; if (v !== 0.5) this.moved.add(k); return this.moved.has(k) ? v : 0; }
   // Elk beeld, ook in het menu. Wie de controller pakt, neemt het gas over; een tik op de knoppen op het scherm geeft het terug.
   poll() {
-    const gp = this.pad; if (!gp) { this.down = {}; this.nav = { active: false, dir: '', spin: 0 }; return null; }
+    const gp = this.pad; if (!gp) { this.down = {}; this.nav = { active: false, dir: '', spin: 0 }; this.eye = [0, 0]; this.free = false; return null; }
     const on = (i) => this.val(gp, i) > 0.5, [x, y] = gp.axes, ax = Math.abs(x), ay = Math.abs(y), busy = ax > 0.3 || gp.buttons.some((_, i) => this.val(gp, i) > 0.3); if (busy) this.last = 'pad';
     for (const [i, n] of [[9, 'Start'], [0, 'Kruisje'], [1, 'Rondje'], [3, 'Driehoek']]) { const d = on(i); if (d && !this.down[i]) this.pressed.add(n); this.down[i] = d; }
     // richting voor de menu's: de pijltjes of de linkerstick. spin = de rechterstick, die draait om de wagen bij het kiezen
-    const rx = gp.axes[2] || 0, spin = Math.abs(rx) > 0.2 ? rx : 0;
+    const rx = gp.axes[2] || 0, ry = gp.axes[3] || 0, spin = Math.abs(rx) > 0.2 ? rx : 0;
     this.nav = { active: busy || ay > 0.6 || !!spin, spin, dir: on(12) ? 'up' : on(13) ? 'down' : on(14) ? 'left' : on(15) ? 'right' : Math.max(ax, ay) < 0.6 ? '' : ax > ay ? (x > 0 ? 'right' : 'left') : y > 0 ? 'down' : 'up' };
+    // eye = de rechterstick tijdens het rijden. Hij telt pas als hij een keer in rust stond, want bij een onbekende controller kan hier iets anders zitten
+    if (Math.hypot(rx, ry) < 0.18) this.free = true; this.eye = this.free ? [rx, ry] : [0, 0];
     if (!on(0) && !on(1)) this.still = false; return gp;
   }
   // Aan het begin van een race: met een controller geef je zelf gas, op een telefoon zonder controller gaat het gas vanzelf
@@ -40,4 +42,4 @@ export class Input {
 }
 
 // Namen van de knoppen op de controller, zoals ze erop staan
-export const padHelp = (id) => { const ps = /054c|sony|playstation|dualsense|dualshock|^wireless controller/i.test(id), [gas, rem, boost, hand, reset, menu] = ps ? ['R2', 'L2', 'kruisje', 'rondje', 'driehoek', 'Options'] : ['RT', 'LT', 'A', 'B', 'Y', 'Start']; return [['Sturen', 'linkerstick'], ['gas', gas], ['rem', rem], ['boost', boost], ['handrem', hand], ['reset', reset], ['menu', menu]]; };
+export const padHelp = (id) => { const ps = /054c|sony|playstation|dualsense|dualshock|^wireless controller/i.test(id), [gas, rem, boost, hand, reset, menu] = ps ? ['R2', 'L2', 'kruisje', 'rondje', 'driehoek', 'Options'] : ['RT', 'LT', 'A', 'B', 'Y', 'Start']; return [['Sturen', 'linkerstick'], ['gas', gas], ['rem', rem], ['boost', boost], ['handrem', hand], ['reset', reset], ['rondkijken', 'rechterstick'], ['menu', menu]]; };
