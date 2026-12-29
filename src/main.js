@@ -30,7 +30,7 @@ import { Sound } from './audio.js';
 import { Input, padHelp } from './input.js';
 import { PadMenu } from './padmenu.js';
 import { Pace, Rhythm } from './pace.js';
-import { FIELDS, SettingsPanel, changes, complete, kept, readOwn, withOwn } from './settings.js';
+import { FIELDS, MP4K, SettingsPanel, changes, complete, kept, readOwn, withOwn } from './settings.js';
 import { BotPanel, readBots, botTypes } from './bots.js';
 import { Lobby } from './lobby.js';
 import { cleanName } from './net.js';
@@ -266,7 +266,7 @@ function soundLabel() { for (const b of document.querySelectorAll('.snd')) b.tex
 function mute() { sound.mute(!sound.muted); store.set('stil', sound.muted ? '1' : ''); soundLabel(); }
 function showFps() { $('fps').hidden = !$('fps').hidden; store.set('fps', $('fps').hidden ? '' : '1'); for (const b of ['fpsb', 'pfps']) $(b).textContent = $('fps').hidden ? 'Toon fps' : 'Verberg fps'; }
 // Het canvas houdt zijn maat; alleen het 3D-beeld wordt kleiner bij slim opschalen of als de tempobewaker ingrijpt.
-function resize() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, Math.sqrt((q.mp * 1e6) / (w * h))); const c = renderer.domElement; if (c.width !== Math.floor(w * pr) || c.height !== Math.floor(h * pr)) { renderer.setPixelRatio(1); renderer.setSize(w * pr, h * pr, false); } /* zelfde maat opnieuw zetten wist het canvas */ post.size(w * pr, h * pr, q.up * pace.level.k); post.fx = pace.level.fx; lens.size(w * pr, h * pr, q.high); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, Math.sqrt(((q.uhd ? MP4K : q.mp) * 1e6) / (w * h))); const c = renderer.domElement; if (c.width !== Math.floor(w * pr) || c.height !== Math.floor(h * pr)) { renderer.setPixelRatio(1); renderer.setSize(w * pr, h * pr, false); } /* zelfde maat opnieuw zetten wist het canvas */ post.size(w * pr, h * pr, q.up * pace.level.k); post.fx = pace.level.fx; lens.size(w * pr, h * pr, q.high); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 // ---------- beeldinstellingen, meteen toegepast ----------
 const PARTS = 2200; let panel = null;
 function setShadow() { const s = sun.shadow, S = s.camera, on = q.shadow > 0; if (sun.castShadow !== on) sun.castShadow = on; if (on && s.mapSize.x !== q.shadow) { s.mapSize.set(q.shadow, q.shadow); s.map?.dispose(); s.map = null; } S.left = S.bottom = -q.box; S.right = S.top = q.box; S.updateProjectionMatrix(); }
