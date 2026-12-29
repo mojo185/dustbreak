@@ -10,6 +10,7 @@ import { readBots, botTypes } from '../src/bots.js';
 import { TRACKS } from '../src/tracks.js';
 import { CORE, full, gust, span, spoutAt, swell } from '../src/gale.js';
 import { Car, SPECS, collideCars } from '../src/vehicle.js';
+import { COIL, MOST, bikeGear, carGear } from '../src/axles.js';
 const w = buildWorld(); for (const _ of bakeLight(w)); let bad = 0; const verbose = process.argv.includes('-v');
 const worlds = Object.keys(TRACKS).map((id) => { if (id === w.id) return w; const o = buildWorld(id); for (const _ of bakeLight(o)); return o; });
 for (const o of worlds) if (worldHash(o) !== PVS[o.id]?.hash) { bad++; console.log(o.id, 'zichtbaarheidsdata verouderd: draai node tools/build-pvs.mjs FOUT'); }
@@ -18,6 +19,10 @@ for (const type of Object.keys(SPECS)) { // stilstaan op de startlijn: de auto m
   const sp = Math.hypot(...c.v), ok = sp < 0.3 && c.u[1] > 0.95; if (!ok) bad++; console.log(type, 'rust', sp.toFixed(3), c.u[1].toFixed(3), ok ? 'ok' : 'FOUT');
 }
 const check = (name, ok) => { if (!ok) bad++; console.log(name, ok ? 'ok' : 'FOUT'); }, put = (type, i, v) => { const c = new Car(type, w), R = w.main; c.place(R.x[i], R.z[i], R.tx[i], R.tz[i]); c.v = [R.tx[i] * v, 0, R.tz[i] * v]; return c; };
+{ // ophanging: past altijd in de voorraad (anders verdwijnen de draagarmen van wie als laatste getekend wordt) en komt bij elk wiel uit, van uitgeveerd tot ingedrukt
+  let most = 0, coils = 0, off = 0; for (const [type, s] of Object.entries(SPECS)) for (const k of [0, 0.3, 1]) for (const turn of [-s.steer, 0, s.steer]) { let n = 0, m = 0; for (const h of new Car(type, w).wheels) { if (h.twin) continue; const y = h.y - s.L * (1 - k), X = s.bike ? 0 : h.x; let near = 9; const set = (kind, r, ...p) => { if (kind === COIL) m++; else n++; if (!p.every(Number.isFinite)) near = NaN; for (const i of [0, 3]) near = Math.min(near, Math.hypot(p[i] - X, p[i + 1] - y, p[i + 2] - h.z)); }; if (s.bike) bikeGear(set, h, y, h.front ? turn : 0, (q) => [q, 0.6, h.z - 0.345], 5); else carGear(set, type, s, h, y, h.front ? turn : 0, 0.4, 5); if (!(near < 0.2)) off++; } most = Math.max(most, n); coils = Math.max(coils, m); }
+  check(`wielen zitten vast, hoogstens ${most} stangen`, !off && most <= MOST && coils <= 4);
+}
 { // van achteren rammen: alleen fataal bij veel schade of een veel zwaardere voorligger
   const ram = (mine, other, damage) => { const a = put(mine, 30, 55), b = put(other, 37, 15); a.damage = damage; a.input.gas = 1; for (let t = 0; t < 240; t++) { a.step(1 / 120); b.step(1 / 120); collideCars(a, b); } return !!a.wrecked; };
   check('rammen zonder schade', !ram('pickup', 'pickup', 0) && !ram('buggy', 'pickup', 0)); check('rammen met veel schade', ram('pickup', 'pickup', 0.8)); check('rammen van een veel zwaardere', ram('buggy', 'kolos', 0) && ram('super', 'monster', 0));

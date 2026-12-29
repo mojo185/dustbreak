@@ -10,6 +10,7 @@ import { TILE, CELLS } from './soil.js';
 import { modelOf } from './garage.js';
 import { forms, ZONES } from './models.js';
 import { depthFor } from './warm.js';
+import { COIL, COLORS, FAR, MOST, bikeGear, carGear } from './axles.js';
 import { Jets } from './jets.js';
 import { clamp, lerp, smooth } from './noise.js';
 let FINE = true; // false = zelfde vorm met veel minder driehoeken, voor afstand en schaduw
@@ -100,9 +101,9 @@ const shapes = {
     P.push(turn(tint(loft([[0.74, 0.08, 0.11, 0.34, 0.60, 4], [0.68, 0.10, 0.13, 0.32, 0.62, 4]]), c1))); L.push(turn(cyl(0.065, 0.065, 0.03, 0, 0.47, 0.755, 'z'))); lamp({ D, A, M: M2 }, 0, 0.475, -1.165, 0.036); D.push(tint(box(0.17, 0.115, 0.012, 0, 0.375, -1.13, 0.35), K));
     for (const q of [1, -1]) D.push(tint(box(0.16, 0.025, 0.06, q * 0.20, -0.15, -0.06), 0x77706a));
     if (FINE) {
-      // handkappen, spaken in de remschijven, ketting met tandwiel, radiateurs, kabels en een standaardje
+      // handkappen, spaken in de remschijven, radiateurs, kabels en een standaardje
       for (const q of [1, -1]) { K2.push(turn(tint(tube([[q * 0.44, 0.70, 0.36], [q * 0.40, 0.72, 0.47], [q * 0.27, 0.69, 0.47]], 0.012), K)), turn(tint(slab(0.15, 0.085, 0.015, q * 0.36, 0.715, 0.475, -0.2, q * 0.25), c1)), turn(tint(tube([[q * 0.31, 0.71, 0.42], [q * 0.42, 0.715, 0.42]], 0.008), 0xb5aca0)), tint(slab(0.05, 0.26, 0.13, q * 0.155, 0.24, 0.40, -0.2), 0x23201d)); for (let i = 0; i < 6; i++) M2.push(tint(slab(0.052, 0.008, 0.12, q * 0.156, 0.14 + i * 0.04, 0.42 - i * 0.008, -0.2), 0x7b736a)); }
-      M2.push(tint(new THREE.TorusGeometry(0.115, 0.012, 4, 20).rotateY(Math.PI / 2).translate(0.10, -0.30, -0.80), 0xc78a12), tint(cyl(0.05, 0.05, 0.02, 0.10, -0.08, -0.16, 'x', 12), 0x8a8178)); K2.push(tint(tube([[0.10, -0.03, -0.16], [0.10, -0.19, -0.80]], 0.010, 4), 0x2a2622), tint(tube([[0.10, -0.13, -0.16], [0.10, -0.41, -0.80]], 0.010, 4), 0x2a2622));
+      M2.push(tint(cyl(0.05, 0.05, 0.02, 0.10, -0.08, -0.16, 'x', 12), 0x8a8178));
       K2.push(turn(tint(tube([[0.10, 0.62, 0.52], [0.13, 0.50, 0.66], [0.10, 0.2, 0.68]], 0.007, 4), K)), turn(tint(tube([[-0.25, 0.68, 0.44], [-0.10, 0.52, 0.60], [-0.06, 0.30, 0.42]], 0.007, 4), K)), tint(tube([[0.12, -0.18, 0.02], [0.22, -0.30, -0.20]], 0.012, 5), 0x55504a)); M2.push(tint(bolts([[0.135, 0.30, 0.3], [0.135, 0.36, -0.3], [0.13, 0.02, 0.1], [-0.13, 0.02, 0.1], [-0.135, 0.30, 0.3]], 0.012), 0xb5aca0), tint(cyl(0.05, 0.05, 0.02, 0, 0.555, 0.30, 'y', 12), 0xb5aca0));
       for (let i = 0; i < 5; i++) K2.push(tint(slab(0.20, 0.006, 0.02, 0, 0.503, -0.05 - i * 0.12), 0x0a0908));
     }
@@ -391,7 +392,7 @@ export class Fleet {
   constructor(scene, cars, q) {
     this.q = q; const N = Math.max(8, cars.length), mk = (g, n, m, sh) => { const o = new THREE.InstancedMesh(g, m, n); if (!m.transparent) o.renderOrder = FIRST; o.frustumCulled = false; o.receiveShadow = sh; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(o); return o; };
     const rub = carMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.1 }, { key: 'rubber', instanced: true }); this.w = [cache.wh ??= mergeVertices(wheel(true), 1e-4), cache.wl ??= mergeVertices(wheel(false), 1e-4)].map((g, i) => { g = g.clone(); const a = new THREE.InstancedBufferAttribute(new Float32Array(N * 36), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aDirt', a); const o = mk(g, N * 9, rub, !i); o.dirt = a; return o; });
-    this.arms = mk(cache.arm ??= clean(new THREE.CylinderGeometry(1, 1.2, 1, 6, 1, true).rotateX(Math.PI / 2)), N * 8, new THREE.MeshStandardMaterial({ metalness: 0.4, roughness: 0.5 }), false); this.arms.setColorAt(0, new THREE.Color()); this.c = [new THREE.Color(0x3a3531), new THREE.Color(0xc78a12)];
+    this.arms = mk(cache.arm ??= clean(new THREE.CylinderGeometry(1, 1.1, 1, 8).rotateX(Math.PI / 2)), N * MOST, new THREE.MeshStandardMaterial({ metalness: 0.4, roughness: 0.5 }), false); this.arms.setColorAt(0, new THREE.Color()); this.c = COLORS.map((c) => new THREE.Color(c));
     this.coils = mk(cache.coil ??= coil(), N * 4, new THREE.MeshStandardMaterial({ color: 0xc78a12, metalness: 0.2, roughness: 0.45 }), false); this.arms.castShadow = true; this.cine = false; // cine = van dichtbij gefilmd, dus eerder de fijne vorm
     this.ws = caster(mk(this.w[1].geometry, N * 5, shadowMats, false), this.w[1].geometry); // schaduw van de wielen
     this.pan = mk(cache.pan ??= new THREE.BoxGeometry(1, 1, 1), 180, new THREE.MeshStandardMaterial({ metalness: 0.3, roughness: 0.5 }), false); this.pan.setColorAt(0, new THREE.Color());
@@ -406,7 +407,7 @@ export class Fleet {
   spare() { return this.views.flatMap((v) => v.parts.filter(Boolean).map((p) => [p.geo, v.partMat])); } // onderdelen die er nog aan zitten, zie warm.js
   wheel(lo, m, v, burnt) { const o = this.w[lo]; if (o.count >= o.instanceMatrix.count) return; o.setMatrixAt(o.count, m); o.dirt.setXYZW(o.count, v.mud * (1 - 0.8 * v.soak), v.wet.value, burnt, v.dust); o.count++; }
   panel(o, q) { const p = this.pan; if (p.count >= 180) return; p.setMatrixAt(p.count, M4.compose(o.p, q, o.s)); p.setColorAt(p.count++, o.col); }
-  arm(m, k) { const o = k === 2 ? this.coils : this.arms; if (o.count >= o.instanceMatrix.count) return; if (k === 2) return void o.setMatrixAt(o.count++, m); o.setMatrixAt(o.count, m); o.setColorAt(o.count++, this.c[k]); }
+  arm(m, k) { const o = k === COIL ? this.coils : this.arms; if (o.count >= o.instanceMatrix.count) return; if (k === COIL) return void o.setMatrixAt(o.count++, m); o.setMatrixAt(o.count, m); o.setColorAt(o.count++, this.c[k]); }
   update(dt, race, cu, menu) {
     this.w[0].count = this.w[1].count = this.arms.count = this.pan.count = this.blob.count = this.ws.count = this.coils.count = 0; this.jets.begin(); for (const v of this.views) v.update(dt, race, cu, menu); this.jets.end();
     for (const o of [...this.w, this.arms, this.pan, this.blob, this.ws, this.coils]) { o.visible = o.count > 0; for (const a of [o.instanceMatrix, o.dirt, o.instanceColor]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, o.count * a.itemSize); a.needsUpdate = true; } }
@@ -452,10 +453,8 @@ export class CarView {
     }
     const cast = this.shadow.visible; if ((see || cast) && !c.wrecked) c.wheels.forEach((w, i) => {
       if (w.twin) return; const y = w.y - (s.L - w.comp), k = w.front ? 0 : 1; const bn = this.bend[i] || 0; Q1.setFromAxisAngle(UP, (w.front ? -(s.bike ? this.bar : c.steer) * 1.15 : 0) + bn * 0.55); if (bn) Q1.multiply(Q2.setFromAxisAngle(Z, bn * Math.sign(w.x))); Q1.multiply(Q2.setFromAxisAngle(X, w.spin)); if (bn) Q1.multiply(Q2.setFromAxisAngle(UP, bn * 0.3)); /* krom wiel: staat scheef en slingert */ Q1.premultiply(this.root.quaternion); P1.set(s.bike ? 0 : w.x, y, w.z).applyQuaternion(this.root.quaternion).add(this.root.position); M4.compose(P1, Q1, S1.set(this.wd[k], w.R, w.R)); if (cast) F.ws.setMatrixAt(F.ws.count++, M4); if (!see) return; F.wheel(hi ? 0 : 1, M4, this, 0);
-      if (dist > 28) return; const bx = 0.115, ix = Math.sign(w.x) * Math.min(0.32, s.hw * 0.33), th = Math.max(s.open ? 0.6 : 1, s.R / 0.72), set = (n, r, x0, y0, z0, x1, y1, z1) => { const l = Math.hypot(x1 - x0, y1 - y0, z1 - z0); Q1.setFromUnitVectors(Z, P1.set((x1 - x0) / l, (y1 - y0) / l, (z1 - z0) / l)).premultiply(this.root.quaternion); P1.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).applyQuaternion(this.root.quaternion).add(this.root.position); F.arm(M4.compose(P1, Q1, S1.set(r, r, l)), n); }; if (s.bike) { // voorvork en schokbreker draaien mee met het stuur
-        const B = this.crew.bones[BAR], a = this.bar * 1.15, ca = Math.cos(a), sa = Math.sin(a); for (const q of [-bx, bx]) { if (w.front) { const p = X1.set(q, 0.60, w.z - 0.345).applyMatrix4(B).toArray(), e = [q * ca, y, w.z + q * sa], m = p.map((v, i) => v + (e[i] - v) * 0.52); set(1, 0.024, ...p, ...m); set(0, 0.034, ...p.map((v, i) => v + (e[i] - v) * 0.42), ...e); } else set(0, 0.03, q, -0.1, -0.12, q, y, w.z); } if (!w.front && dist < 14) set(2, 0.045, 0, 0.22, -0.30, 0, y + 0.20, -0.52); return;
-      }
-      const yt = s.tower ?? 0.42 * (s.R / 0.5), zt = w.z - 0.1; set(0, 0.05 * th, ix, -0.12, w.z + 0.14, w.x * 0.92, y - 0.03, w.z); set(0, 0.035 * th, ix, 0.02, w.z - 0.14, w.x * 0.92, y + 0.06, w.z); set(0, 0.032 * th, ix * 1.5, yt, zt, w.x * 0.78, y + 0.02, w.z); if (dist < 14) set(2, 0.07 * th, ix * 1.5, yt, zt, w.x * 0.78, y + 0.02, w.z); else set(1, 0.065 * th, ix * 1.5, yt, zt, w.x * 0.78, y + 0.02, w.z);
+      if (dist > (F.cine ? 2 : 1) * FAR) return; const set = (n, r, x0, y0, z0, x1, y1, z1) => { const l = Math.hypot(x1 - x0, y1 - y0, z1 - z0); if (l < 1e-4) return; Q1.setFromUnitVectors(Z, P1.set((x1 - x0) / l, (y1 - y0) / l, (z1 - z0) / l)).premultiply(this.root.quaternion); P1.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).applyQuaternion(this.root.quaternion).add(this.root.position); F.arm(M4.compose(P1, Q1, S1.set(r, r, l)), n); };
+      if (s.bike) bikeGear(set, w, y, this.bar * 1.15, (q) => X1.set(q, 0.60, w.z - 0.345).applyMatrix4(this.crew.bones[BAR]).toArray(), dist); else carGear(set, c.type, s, w, y, w.front ? -c.steer * 1.15 : 0, this.wd[k], dist);
     });
     const D = this.debris; for (let i = D.length - 1; i >= 0; i--) if (D[i].t > D[i].life) { const m = D[i].mesh; if (m) { m.removeFromParent(); if (m.geometry !== D[i].part.geo) m.geometry.dispose(); } D.splice(i, 1); }
     for (const o of D) {
