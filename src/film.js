@@ -14,7 +14,7 @@ const VIEW = /* glsl */ `uniform highp sampler2D tZ; uniform mat4 iVP; uniform v
 export const FILM_PARS = 'uniform sampler2D tA,tV; uniform vec3 film; float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715)))); }';
 export const filmMain = (n) => /* glsl */ `if(film.x+film.y>0.5){ vec4 A=texture2D(tA,uv); float vl=length(A.xy*src);
   if(film.x>0.5&&vl>1.0){ vec3 m=vec3(0.0); float w=0.0, jj=ign(gl_FragCoord.xy); for(int i=0;i<${n};i++){ vec2 q=uv+A.xy*((float(i)+jj)/${n}.0-0.5); vec4 b=texture2D(tA,q); float ok=b.w<A.w-0.8&&length(b.xy*src)<vl*0.5?0.02:1.0; /* een scherpe wagen niet uitsmeren over de weg erachter */ m+=min(texture2D(t,q).rgb,vec3(9.0))*ok; w+=ok; } c=m/w; }
-  c*=mix(vec3(A.z),vec3(1.0),vec3(0.16,0.09,0.05)); }
+  if(film.y>0.5) c*=mix(vec3(A.z),vec3(1.0),vec3(0.16,0.09,0.05)); }
   if(film.z>0.5){ vec4 V=texture2D(tV,uv); c=c*(1.0-V.a)+V.rgb; }`;
 
 export class Film {
@@ -41,8 +41,9 @@ export class Film {
         gl_FragColor=vec4(c*mix(vec3(1.0),uDust,0.5),1.0-T); }`, U);
     this.mBlur = mk('uniform sampler2D t; uniform vec2 px; void main(){ vec4 c=vec4(0.0); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) c+=texture2D(t,v+vec2(x,y)*px); gl_FragColor=c/9.0; }', { t: { value: this.fog.texture }, px: { value: new THREE.Vector2() } });
   }
-  size(w, h) {
-    const s = (t, k) => t.setSize(Math.max(2, w >> k), Math.max(2, h >> k)); s(this.raw, 1); s(this.aux, 1); s(this.fog, 2); s(this.vol, 2);
+  // x = een stap kleiner rekenen, voor heel grote beelden
+  size(w, h, x = 0) {
+    const s = (t, k) => t.setSize(Math.max(2, w >> (k + x)), Math.max(2, h >> (k + x))); s(this.raw, 1); s(this.aux, 1); s(this.fog, 2); s(this.vol, 2);
     this.u.res.value.set(w, h); this.mSoft.uniforms.px.value.set(1 / this.raw.width, 1 / this.raw.height); this.mBlur.uniforms.px.value.set(1 / this.fog.width, 1 / this.fog.height);
   }
   dispose() { for (const t of [this.raw, this.aux, this.fog, this.vol]) t.dispose(); for (const m of [this.mAux, this.mSoft, this.mVol, this.mBlur]) m.dispose(); }
@@ -50,7 +51,7 @@ export class Film {
   track(cam, all, dt, cut) {
     // meer wagens dan plekken: alleen de dichtstbijzijnde tellen mee, en wie al een plek had houdt die, anders verspringt de beweging
     let cars = all; if (all.length > CARS) { const e = cam.position, near = all.map((c) => [(c.p[0] - e.x) ** 2 + (c.p[2] - e.z) ** 2, c]).sort((a, b) => a[0] - b[0]).slice(0, CARS).map((x) => x[1]), rest = near.filter((c) => !this.who.includes(c)); cars = this.who.map((c) => (near.includes(c) ? c : rest.shift())); }
-    const u = this.u; u.pVP.value.copy(this.vp); if (cam.position.distanceToSquared(this.eye) > FAR * FAR) cut = true; this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); u.iVP.value.copy(this.vp).invert(); this.eye.copy(cam.position); if (cut || this.fresh) u.pVP.value.copy(this.vp); this.fresh = false;
+    const u = this.u; u.pVP.value.copy(this.vp); if (cam.position.distanceToSquared(this.eye) > FAR * FAR) cut = true; this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); u.iVP.value.copy(this.vp).invert(); this.eye.copy(cam.position); this.cut = cut || this.fresh; if (this.cut) u.pVP.value.copy(this.vp); this.fresh = false;
     u.shut.value = Math.min(1.2, 0.0075 / Math.max(dt, 0.004));
     for (let i = 0; i < CARS; i++) {
       const c = cars[i], E = u.ext.value[i]; if (!c) { E.set(-1, -1, -1, 0); this.who[i] = null; continue; }

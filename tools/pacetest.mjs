@@ -1,6 +1,6 @@
 // Controleert de tempobewaker (src/pace.js) en de beeldinstellingen (src/settings.js) zonder beeld.
 import { Pace, Rhythm, LEVELS } from '../src/pace.js';
-import { OPTIONS, changes, chosen, complete, kept, readOwn, withOwn } from '../src/settings.js';
+import { OPTIONS, changes, chosen, complete, is4K, kept, readOwn, withOwn } from '../src/settings.js';
 let bad = 0; const check = (name, ok, x = '') => { if (!ok) bad++; console.log('tempo', name, x, ok ? 'ok' : 'FOUT'); };
 // Doet een apparaat na: cost = ms per beeld op volle resolutie, fixed = deel dat niet van de resolutie afhangt, hz = scherm. Beelden wachten op het scherm.
 function run(p, { cost, fixed = 2, hz = 60, goal = 0, secs = 60, t = 0 }) { let changes = 0; const end = t + secs * 1000, vs = 1000 / hz; while (t < end) { const l = p.level, need = fixed + (cost - fixed) * l.k * l.k * (l.fx < 1 ? 0.8 : 1); let raw = Math.max(vs, Math.ceil(need / vs - 0.02) * vs); if (goal) raw = Math.max(raw, 1000 / goal); t += raw; if (p.step(raw, t, goal)) changes++; } return { t, changes, i: p.i }; }
@@ -33,4 +33,6 @@ const base = complete({ mp: 0.55, msaa: 0, shadow: 1024, box: 28, parts: 1200, f
 for (const o of OPTIONS) if (o.key) { check(`instelling ${o.key} heeft een beginstand`, chosen(o, base) >= 0); for (const [i, [n]] of o.pick.entries()) if (chosen(o, withOwn(base, { [o.key]: n })) !== i) check(`instelling ${o.key} ${n}`, false); }
 { const o = kept({ storm: 'Uit', flakes: 'Uit', mp: 'Laag' }); check('weer uit blijft uit bij een andere stand', Object.keys(o).length === 2 && changes(o) === 0 && !withOwn(base, o).storm && withOwn(base, o).flakes === 0); }
 check('kapotte opslag', Object.keys(readOwn('{x')).length === 0 && Object.keys(readOwn('[1]')).length === 0 && withOwn(base, { weg: 'x', mp: 'bestaat niet' }).mp === 0.55);
+check('4K alleen op schermen die het aankunnen', is4K(3840, 2160, 1) && is4K(2560, 1440, 1.5) && is4K(2194, 1234, 1.75) && is4K(5120, 2880, 1) && !is4K(1920, 1080, 1) && !is4K(2560, 1440, 1) && !is4K(915, 412, 2.625) && !is4K(384, 854, 3.75));
+check('4K en rustig beeld staan uit tot de speler ze kiest', !base.uhd && !base.taa && withOwn(base, { uhd: 'Aan' }).uhd && !withOwn(base, kept({ uhd: 'Aan' })).uhd && chosen(OPTIONS.find((o) => o.key === 'msaa'), complete({ msaa: 4 })) === 2);
 process.exit(bad ? 1 : 0);
