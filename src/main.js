@@ -3,7 +3,7 @@ import { buildWorld, bakeLight, SIZE } from './world.js';
 import { SPECS } from './vehicle.js';
 import { Race } from './race.js';
 import { TRACKS, LAPS, cleanLaps } from './tracks.js';
-import { MAX_RACERS, CUP_BOTS } from './driver.js';
+import { MAX_RACERS, CUP_BOTS, LEVELS, cleanLevel } from './driver.js';
 import { Cup, RACES, ROUNDS, POINTS, CUP_LAPS } from './cup.js';
 import { Garage, MODELS, modelOf, botModels, stats } from './garage.js';
 import { photo } from './photo.js';
@@ -61,6 +61,8 @@ let mode = store.get('mode') === 'cup' || TRACKS[store.get('mode')] ? store.get(
 let ownLaps = cleanLaps(store.get('ronden')); // zelf gekozen aantal ronden voor vrij rijden en de eigen kamer, 0 = nog niets gekozen: dan het aantal dat bij de baan hoort
 const lapsOn = (id) => ownLaps || TRACKS[id].laps, laps = () => (online?.plan ? online.plan.laps : mode === 'cup' ? CUP_LAPS : lapsOn(mode)), rounds = (n) => `${n} ${n === 1 ? 'ronde' : 'ronden'}`;
 function setLaps(n) { ownLaps = cleanLaps(n); store.set('ronden', ownLaps); }
+let level = cleanLevel(store.get('niveau')); // hoe goed de bots rijden, voor vrij rijden, het toernooi en de eigen kamer
+function setLevel(k) { level = cleanLevel(k); store.set('niveau', level); if (race && !race.net) race.level = level; }
 // Het menu: thuis kies je een spelmodus. vrij = losse race in je eentje, samen = multiplayer (het scherm van lobby.js), cup = toernooi.
 let part = 'home', lastPart = ['vrij', 'samen', 'cup'].includes(store.get('deel')) ? store.get('deel') : mode === 'cup' ? 'cup' : 'vrij', track = TRACKS[mode] ? mode : TRACKS[store.get('baan')] ? store.get('baan') : 'ravijn', from = 'vrij', turn = 0; // from = het deel waar het scherm met voertuigen ('wagen') vandaan openging, turn = hoe ver de speler de wagen daar heeft gedraaid; track = de baan voor vrij rijden, ook als mode op 'cup' staat
 let rec = null, replay = null; // rec = opname van deze race, replay = de herhaling die nu speelt
@@ -127,7 +129,7 @@ function scrap(group, f) { group.traverse((o) => { if (o.isMesh) worn.push(o.mat
 function clearCars() { scene.remove(carGroup); scrap(carGroup, fleet); tracks.g.dispose(); carGroup = null; }
 function newRace() {
   if (replay) endReplay(false); document.body.classList.remove('cine'); shot = null; stopIntro(); if (carGroup) clearCars();
-  carGroup = new THREE.Group(); scene.add(carGroup); const plan = online?.plan, alone = part === 'wagen'; /* dan hoeven er geen bots klaar te staan en wisselt het voertuig sneller */ race = plan ? new Race(world, type, plan.seed, plan.laps, null, plan.crew) : new Race(world, ride(), (Math.random() * 1e6) | 0, laps(), mode === 'cup' && !alone ? cup.grid() : null, null, alone ? 0 : mode === 'cup' ? CUP_BOTS : bots, mode === 'cup' ? cup.botTypes() : botTypes(botCars), { me: mine(), bots: botLook }); $('field').textContent = `van ${race.cars.length}`; weather = new Weather(race); rec = new Recorder(race); blast.clear(); fleet = new Fleet(carGroup, race.cars, q); tracks = new Tracks(carGroup, race.cars, q.high ? 300 : 110);
+  carGroup = new THREE.Group(); scene.add(carGroup); const plan = online?.plan, alone = part === 'wagen'; /* dan hoeven er geen bots klaar te staan en wisselt het voertuig sneller */ race = plan ? new Race(world, type, plan.seed, plan.laps, null, plan.crew) : new Race(world, ride(), (Math.random() * 1e6) | 0, laps(), mode === 'cup' && !alone ? cup.grid() : null, null, alone ? 0 : mode === 'cup' ? CUP_BOTS : bots, mode === 'cup' ? cup.botTypes() : botTypes(botCars), { me: mine(), bots: botLook }); race.level = plan ? plan.level : level; $('field').textContent = `van ${race.cars.length}`; weather = new Weather(race); rec = new Recorder(race); blast.clear(); fleet = new Fleet(carGroup, race.cars, q); tracks = new Tracks(carGroup, race.cars, q.high ? 300 : 110);
   for (let i = 0; i < 90; i++) for (const c of race.cars) c.step(1 / 120); for (const c of race.cars) c.events.length = 0; slow = 1; crashT = 0; lens.clear(); count = 9; lapStart = 0; lastLap = -1; sat = 1; cam.yaw = Math.atan2(race.player.f[0], race.player.f[2]); cam.snap = true; if (plan) online.play.attach(race); drawTags(true); if (state !== 'load') { warm(renderer, post.main, scene, camera, sun, [carGroup], fleet.spare()); toss(); }
 }
 // Alles wat deze baan kan laten zien alvast naar de grafische chip, zodat er onderweg niets meer geladen wordt
@@ -200,7 +202,7 @@ function toLobby() { newRace(); setState('menu'); lobby.show(); syncTrack(); }
 function leaveOnline() { const r = online; online = null; r?.play?.detach(); if (r && !r.closed) r.leave(); lobby.room = null; lobby.hide(); toMenu(); }
 function makeLobby() {
   lobby = new Lobby($('lobby'), {
-    name: () => cleanName(store.get('naam') || 'Racer'), setName: (t) => store.set('naam', t), type: () => type, model: () => garage.model(type), garage: openGarage, bots: () => bots, botCars: () => botPanel.show(), track: () => (mode === 'cup' ? world.id : mode), light: () => ownLight, laps: lapsOn, setLaps: (n) => { setLaps(n); menuUi(); }, lead: (INTRO + 1) * 1000,
+    name: () => cleanName(store.get('naam') || 'Racer'), setName: (t) => store.set('naam', t), type: () => type, model: () => garage.model(type), garage: openGarage, bots: () => bots, botCars: () => botPanel.show(), track: () => (mode === 'cup' ? world.id : mode), light: () => ownLight, laps: lapsOn, setLaps: (n) => { setLaps(n); menuUi(); }, level: () => level, setLevel: (k) => { setLevel(k); menuUi(); }, lead: (INTRO + 1) * 1000,
     tap: () => { sound.unlock(); goFull(); }, opened: (r) => { online = r; r.types = () => botTypes(botCars); r.models = () => botLook; r.windy = () => q.gale !== false; }, left: () => { if (!online) return; online = null; toMenu(); },
     events: { change: () => { if (!online) return; if (!online.play && ['race', 'pause', 'done', 'replay'].includes(state)) toLobby(); else syncTrack(); }, start: () => startOnline(), left: (n) => { if (state === 'race') say(`${n} is weg`, 1.6); }, gone: () => { if (['race', 'pause', 'done'].includes(state)) { say('Host is weg', 2); if (state === 'done') rankRows(); } else lobby.fail('De host heeft de kamer gesloten.'); } },
   });
@@ -228,11 +230,12 @@ function menuUi() {
   const st = cup.standings(), me = st.findIndex((x) => x.name === 'Jij'), on = part === 'cup', home = part === 'home', box = part === 'wagen';
   $('home').hidden = !home; $('setup').hidden = home || box; $('terug').hidden = home; $('wagen').hidden = !box; $('mtitle').textContent = home ? 'Dustbreak' : box ? 'Voertuig' : on ? 'Toernooi' : 'Vrij rijden'; for (const k of ['vrij', 'samen', 'cup']) $(k).classList.toggle('last', k === lastPart);
   $('cupinfo').textContent = cup.round && !cup.done ? `Kampioenschap, race ${cup.round + 1} van ${ROUNDS.length}. Je staat ${me + 1}e.` : `Kampioenschap van ${ROUNDS.length} races, met prijzen.`; if (home) return; if (box) return garageUi();
-  $('bots').hidden = $('where').hidden = on; $('rounds').hidden = !on; $('botn').textContent = bots; $('botmin').disabled = bots <= 0; $('botplus').disabled = bots >= MAX_RACERS - 1;
+  $('where').hidden = on; $('bots').classList.toggle('cup', on); $('rounds').hidden = !on; $('botn').textContent = bots; $('botmin').disabled = bots <= 0; $('botplus').disabled = bots >= MAX_RACERS - 1;
   if (!on) pick('where', Object.entries(TRACKS).map(([k, t]) => [k, t.name, rounds(lapsOn(k))]), mode, (k) => { mode = track = k; store.set('mode', k); store.set('baan', k); sound.click(); toTrack(); });
   else $('rounds').replaceChildren(...RACES.map((r, i) => { const l = document.createElement('li'), n = document.createElement('b'), t = document.createElement('span'), pos = cup.log[i] ? cup.log[i].indexOf('Jij') : -1; n.textContent = TRACKS[r.track].name; t.textContent = pos >= 0 ? `${pos + 1}e, ${POINTS[pos]} ${POINTS[pos] === 1 ? 'punt' : 'punten'}` : r.name; l.append(n, t); if (pos >= 0) l.className = 'af'; if (i === cup.round) l.setAttribute('aria-current', 'step'); return l; }));
   { const m = modelOf(ride(), mine()); $('autonaam').textContent = m.name; $('autosoort').textContent = garage.fresh.size ? 'Nieuw model' : SPECS[m.type].kind; }
   $('light').replaceChildren(...Object.keys(LIGHTS).map((k) => new Option(lightName(k, TRACKS[track]), k, false, k === ownLight)));
+  $('niveau').replaceChildren(...Object.entries(LEVELS).map(([k, v]) => new Option(v.label, k, false, k === level)));
   $('laps').replaceChildren(...LAPS.map((n) => new Option(n, n, false, n === lapsOn(track))));
   const goal = on && cup.prize(garage), hint = !goal || goal.kind === 'stil' ? '' : goal.kind === 'bekend' ? ` Win en de ${goal.item.name} is van jou.` : ' Er is iets te winnen. Eindig bij de eerste drie.';
   $('wdesc').textContent = !on ? TRACKS[mode].desc : `${cup.race.name}, ${TRACKS[cup.track].name}, ${lightName(cup.light, TRACKS[cup.track]).toLowerCase()}.${cup.round ? ` Je staat ${me + 1}e met ${st[me].points} ${st[me].points === 1 ? 'punt' : 'punten'}.` : ''}${hint}`;
@@ -247,6 +250,7 @@ function ui() {
   $('botmin').onclick = () => setBots(bots - 1); $('botplus').onclick = () => setBots(bots + 1);
   $('light').onchange = (e) => { if (building) return; ownLight = cleanLight(e.target.value); store.set('licht', ownLight); e.target.blur(); sound.click(); toTrack(); };
   $('laps').onchange = (e) => { setLaps(e.target.value); sound.click(); menuUi(); };
+  $('niveau').onchange = (e) => { setLevel(e.target.value); sound.click(); menuUi(); };
   $('fpsb').onclick = showFps; if (store.get('fps')) showFps();
   // focus loslaten en toetsen wissen, anders drukt de spatiebalk (handrem) of Enter dezelfde knop nog eens in
   const on = (id, f) => { $(id).onclick = () => { $(id).blur(); f(); input.pressed.clear(); }; }, again = () => { newRace(); start(false); }, next = () => { if (race.net) { if (live()) online.back(); else leaveOnline(); } else if (mode === 'cup') { if (cup.done) newCup(); toTrack(true); } else again(); };

@@ -6,7 +6,7 @@ import { clamp, lerp, rng } from './noise.js';
 
 export class Race {
   constructor(world, playerType = 'pickup', seed = 5, laps = world.track.laps, grid = null, crew = null, bots = CUP_BOTS, types = [], models = {}) { // grid = namen van voor naar achter, crew = online: wie op welke plek start, zie net.js; bots = aantal computerrijders, types = waar ze in rijden, models = { me, bots: [] }: in welk model, zie garage.js
-    this.seed = seed; world.clock = 0; world.gale = 0; this.lead = 0; this.windy = true; // windy = mag de orkaan komen (instelling, in een kamer die van de host)
+    this.seed = seed; world.clock = 0; world.gale = 0; this.lead = 0; this.windy = true; this.level = 'normaal'; /* hoe goed de bots rijden, zie LEVELS in driver.js */ // windy = mag de orkaan komen (instelling, in een kamer die van de host)
     this.world = world; this.laps = laps; this.time = -4; this.r = rng(seed); this.cars = []; this.finishOrder = []; this.demo = false;
     this.hunter = null; this.truce = 0; this.news = null; this.rams = 0; this.errs = {}; // hunter = wie de speler nu wil rammen, truce = tot wanneer de speler rust heeft
     const R = world.main; world.soil?.reset(); world.life?.reset(seed); // nieuwe race, verse modder, en alles staat weer overeind

@@ -5,6 +5,7 @@ import { TRACKS, LAPS } from './tracks.js';
 import { LIGHTS, lightName } from './light.js';
 import { SPECS } from './vehicle.js';
 import { modelOf } from './garage.js';
+import { LEVELS } from './driver.js';
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const WAIT = 40000; // zo lang zoeken we naar de kamer
@@ -30,7 +31,7 @@ export class Lobby {
     try { line = await this.connect(code, host, (why) => { if (me !== this.try || why !== 'peer-connect-failed') return; const t = 'Jullie netwerken laten geen rechtstreekse verbinding toe. Probeer een ander netwerk, bijvoorbeeld wifi in plaats van mobiel internet.'; if (host) { this.note = `Een vriend probeerde mee te doen. ${t}`; this.draw(); } else if (this.room?.hostId === null) this.fail(t); }); } catch (e) { console.error(e); if (me === this.try) this.fail('Verbinden lukt niet. Controleer je internet en probeer het opnieuw.'); return; }
     if (me !== this.try) { line.close(); return; }
     const ev = this.api.events; this.room = new Room(line, { name: this.api.name(), type: this.api.type(), model: this.api.model() }, { ...ev, change: () => { if (this.room && this.busy && (host || this.room.me.id)) { this.busy = false; this.note = ''; clearTimeout(this.timer); this.api.opened(this.room); } ev.change?.(); if (this.open) this.draw(); }, error: (t) => this.fail(t) });
-    if (host) { this.room.bots = this.api.bots(); this.room.light = this.api.light(); { const k = this.api.track(); this.room.setTrack(k, this.api.laps(k)); } } else this.timer = setTimeout(() => this.fail('Geen kamer gevonden. Klopt de code, en heeft je vriend de kamer nog open?'), WAIT);
+    if (host) { this.room.bots = this.api.bots(); this.room.light = this.api.light(); this.room.level = this.api.level(); { const k = this.api.track(); this.room.setTrack(k, this.api.laps(k)); } } else this.timer = setTimeout(() => this.fail('Geen kamer gevonden. Klopt de code, en heeft je vriend de kamer nog open?'), WAIT);
   }
   async share() {
     const url = `${location.origin}${location.pathname}?kamer=${this.code}`, text = 'Race met me mee in Dustbreak';
@@ -60,7 +61,8 @@ export class Lobby {
     const laps = this.pick('Ronden', LAPS.map((n) => [n, `${n}`]), r.laps, (n) => { this.api.setLaps(+n); r.setTrack(r.track, +n); }, !host); laps.dataset.k = 'ronden';
     const light = this.pick('Licht en weer', Object.keys(LIGHTS).map((k) => [k, lightName(k, TRACKS[r.track])]), r.light, (k) => r.setLight(k), !host); light.dataset.k = 'licht';
     const seats = 12 - r.players.length, bots = this.pick('Bots', Array.from({ length: seats + 1 }, (_, n) => [n, `${n}`]), Math.min(r.bots, seats), (n) => r.setBots(+n), !host); bots.dataset.k = 'bots';
-    l.push(this.row('Baan', host ? '' : 'De host kiest', track), this.row('Licht en weer', '', light), this.row('Ronden', '', laps), this.row('Bots', 'Samen met jullie hooguit 12 racers', ...(host ? [this.button('Voertuigen', () => this.api.botCars())] : []), bots));
+    const level = this.pick('Niveau van de bots', Object.entries(LEVELS).map(([k, v]) => [k, v.label]), r.level, (k) => { this.api.setLevel(k); r.setLevel(k); }, !host); level.dataset.k = 'niveau';
+    l.push(this.row('Baan', host ? '' : 'De host kiest', track), this.row('Licht en weer', '', light), this.row('Ronden', '', laps), this.row('Bots', 'Samen met jullie hooguit 12 racers', ...(host ? [this.button('Voertuigen', () => this.api.botCars())] : []), bots), this.row('Niveau van de bots', '', level));
     if (host) { const s = this.button('Start race', () => { this.api.tap(); r.start(this.api.lead); }, 'big'); s.disabled = alone || wait > 0; s.dataset.k = 'start'; l.push(s, el('p', 'uitleg', alone ? 'Wacht tot er een vriend in de kamer is.' : wait ? 'Nog niet iedereen heeft de baan geladen.' : 'Iedereen is klaar.')); } else l.push(el('p', 'uitleg', r.busy ? 'De race is bezig.' : 'De host start de race.'));
     return l;
   }

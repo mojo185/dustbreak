@@ -7,6 +7,7 @@ import { LIGHTS } from '../src/light.js';
 import { Garage, MODELS, PRIZES, botModels } from '../src/garage.js';
 const LIGHT_OF = (i) => { const c = new Cup(); c.log = Array(i).fill([]); return Object.hasOwn(LIGHTS, c.light) ? c.light : 'onbekend'; };
 import { readBots, botTypes } from '../src/bots.js';
+import { LEVELS, cleanLevel } from '../src/driver.js';
 import { TRACKS } from '../src/tracks.js';
 import { CORE, full, gust, span, spoutAt, swell } from '../src/gale.js';
 import { Car, SPECS, collideCars } from '../src/vehicle.js';
@@ -190,6 +191,11 @@ for (const [i, R] of RACES.entries()) if (R.types) { // races met een vaste soor
   const t = r.finishOrder.map((c) => c.finished); check(R.name, r.finishOrder.length === 8 && r.cars.every((c) => R.types.includes(c.type)) && r.player.model === 2); console.log(`  ${t[0]?.toFixed(0)} tot ${t.at(-1)?.toFixed(0)} s, ${r.finishOrder.map((c) => c.type).join(' ')}`);
 }
 { // elk soort voertuig rijdt mee, en de opstelling telt nog steeds acht wagens
+{ // moeilijkheidsgraden: tegen dezelfde speler ligt het veld telkens verder naar voren, en onbekende waarden zijn normaal
+  // de speler is hier een vast tempo in plaats van een wagen, anders beslist een toevallige crash de uitkomst
+  const field = Object.keys(LEVELS).map((level) => { let m = 0, n = 0; for (const seed of [7, 14]) { const r = new Race(w, 'buggy', seed, 9); r.level = level; r.player.ghost = 1e9; Object.defineProperty(r, 'pace', { get: () => Math.max(0, r.time) * 31 / w.main.len }); while (r.time < 75) { r.step(1 / 120); for (const c of r.cars) { c.events.length = 0; if (!c.isPlayer && r.time > 40) { m += (c.total - r.pace) * w.main.len; n++; } } } } return Math.round(m / n); });
+  check(`niveau van de bots: veld ${field.join(', ')} m voor een vast tempo`, field[0] < field[1] - 15 && field[1] < field[2] - 15 && cleanLevel('x') === 'normaal' && cleanLevel('toString') === 'normaal' && cleanLevel('moeilijk') === 'moeilijk' && new Race(w).level === 'normaal');
+}
 { // gekozen voertuigen voor de bots, ook als de opslag onzin bevat
   const l = readBots(JSON.stringify(['kolos', 'wissel', 'raket', 3])), t = botTypes(l, () => 0.999), r = new Race(w, 'quad', 1, 1, null, null, 4, t), last = Object.keys(SPECS).at(-1);
   check('bots rijden in het gekozen voertuig', r.cars.map((c) => c.type).join() === ['kolos', last, 'monster', 'quad', 'quad'].join() && readBots('{kapot').length === 11 && readBots('{kapot').every((x) => x === ''));

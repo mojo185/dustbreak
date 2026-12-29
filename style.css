@@ -79,6 +79,8 @@ body:not(.race) #title{visibility:hidden}
 #tags{position:fixed;inset:0;pointer-events:none;z-index:2;overflow:hidden}#tags b{position:absolute;left:0;top:0;font:600 14px/1.2 system-ui,sans-serif;padding:2px 7px;background:#150b0699;border-bottom:2px solid #3fc4e8;white-space:nowrap}body.cine #tags{display:none}
 body:has(#botpanel:not([hidden])) #lobby{visibility:hidden}
 @media(max-width:600px){.weer{margin-left:0}}
+/* in het toernooi ligt alles vast, behalve hoe goed de bots rijden */
+.bots.cup>:not(.niveau){display:none}
 @media(max-height:430px){.bots{margin-bottom:0}}
 
 #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:2}

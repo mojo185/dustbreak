@@ -22,6 +22,16 @@ export const DRIVERS = [
 ];
 const NEUTRAL = { skill: 0.98, ram: 0, fout: 0.6, hoog: 0.4, blok: 0, wrok: 0, lef: 0.8, lijn: 0 }; // rijdt de auto van de speler na de finish
 
+// Hoe goed de bots rijden. Normaal is de maat, de andere twee schuiven daaromheen. Rijdgedrag van de wagens zelf blijft gelijk.
+// tempo = snelheid door bochten, kracht = topsnelheid en trekkracht, fout, ram en boost = hoe vaak, plek = waar het veld rond de speler hangt (m, + = voor hem),
+// trek = hoe hard ze bijkomen als ze achterliggen, wacht = hoever ze inhouden als ze ver voor liggen
+export const LEVELS = {
+  makkelijk: { label: 'Makkelijk', tempo: 0.95, kracht: 0.98, fout: 1.5, ram: 0.4, boost: 0.6, plek: -25, trek: 1.07, wacht: 0.82 },
+  normaal: { label: 'Normaal', tempo: 1, kracht: 1, fout: 1, ram: 1, boost: 1, plek: 0, trek: 1.09, wacht: 0.86 },
+  moeilijk: { label: 'Moeilijk', tempo: 1.02, kracht: 1.035, fout: 0.5, ram: 1.4, boost: 1.6, plek: 45, trek: 1.1, wacht: 0.92 },
+};
+export const cleanLevel = (k) => (typeof k === 'string' && Object.hasOwn(LEVELS, k) ? k : 'normaal');
+
 const LANES = 9, THINK = 0.12, RAM_TIME = 2.4, RAM_REST = 11;
 
 export class Driver {
@@ -33,6 +43,7 @@ export class Driver {
     this.grudge = new Map(); this.target = null; this.ram = 0; this.rest = 6 + this.r() * 6; this.pressure = 0;
     this.err = null; this.errT = 0;
   }
+  get level() { return LEVELS[this.c.human ? 'normaal' : this.race.level]; } // een mens die na de finish uitrijdt, rijdt altijd gewoon
   // Na een herstart: rustig beginnen, maar de wrok blijft
   reset() { this.stuck = 0; this.boost = 0; this.err = null; this.stopRam(); this.plan = this.lane = this.c.lat || 0; }
   hitBy(o, force) { if (force > 2.5 && this.d.wrok) this.grudge.set(o, Math.min(1.5, (this.grudge.get(o) || 0) + this.d.wrok * force * 0.05)); }
@@ -92,7 +103,7 @@ export class Driver {
       const s = d.ram * 0.6 + (this.grudge.get(o) || 0) * 0.6 + clamp(Math.log2(c.spec.mass / o.spec.mass), -2, 2) * 0.15 + (o.human ? 0.12 : 0) - fw * 0.01 - c.damage * 0.3;
       if (s > bs) { bs = s; best = o; }
     }
-    if (!best || this.r() > bs * 0.35) return;
+    if (!best || this.r() > bs * 0.35 * this.level.ram) return;
     this.target = best; this.ram = RAM_TIME; race.rams++;
     if (best.human) { race.hunter = c; if (best.isPlayer) race.news = { who: c.name, revenge: (this.grudge.get(best) || 0) > 0.5 }; }
   }
@@ -106,7 +117,7 @@ export class Driver {
   maybeErr(dt, vt) {
     if (this.err) { if ((this.errT -= dt) <= 0) this.err = null; return; }
     const { c, race } = this; if (race.time < 6 || c.ground < 3 || c.ghost > 0 || this.target) return;
-    if (this.r() > dt * 0.012 * this.d.fout * (1 + 1.5 * this.pressure)) return;
+    if (this.r() > dt * 0.012 * this.d.fout * this.level.fout * (1 + 1.5 * this.pressure)) return;
     const corner = vt < c.speed + 4 && vt < 34, x = this.r();
     if (corner) { this.err = x < 0.4 ? 'laat' : x < 0.75 ? 'wijd' : 'slip'; this.errT = { laat: 1.1, wijd: 1.3, slip: 0.45 }[this.err]; }
     else if (x < 0.22 && c.heat > 0.3) { this.err = 'heet'; this.errT = 4; } // blijft te lang op de boost staan
@@ -115,7 +126,7 @@ export class Driver {
   }
 
   drive(dt) {
-    const { c, d, race } = this, inp = c.input, { main, branches } = race.world; this.t += dt;
+    const { c, d, race, level: L } = this, inp = c.input, { main, branches } = race.world; this.t += dt;
     let R = c.route, base = c.idx;
     // routekeuze vlak voor elke splitsing, elke ronde opnieuw; at = plek op de hoofdbaan, ook vanaf het eind van een zijroute
     const at = R === main ? base : R.to - (R.n - base), B = branches.find((b) => b !== R && at > b.from - 60 && at < b.from + 26) || null;
@@ -169,8 +180,8 @@ export class Driver {
     if (this.err === 'zwieber') inp.steer = clamp(inp.steer + this.swing * Math.sin((0.8 - this.errT) * 7.85) * 0.7, -1, 1);
 
     // tempo, met een elastiek zodat het veld rond de speler blijft
-    vt *= this.skill; const gap = race.demo || c.human ? 0 : c.total - race.pace, rb = clamp(-gap * main.len / 130, -1, 1);
-    c.assist = lerp(1, rb > 0 ? 1.09 : 0.86, Math.abs(rb)) * lerp(0.95, 1, clamp((this.skill - 0.9) * 10)); vt *= rb > 0 ? 1 + rb * 0.06 : 1 + rb * 0.12;
+    vt *= this.skill * L.tempo; const gap = race.demo || c.human ? 0 : (c.total - race.pace) * main.len - L.plek, rb = clamp(-gap / 130, -1, 1);
+    c.assist = lerp(1, rb > 0 ? L.trek : L.wacht, Math.abs(rb)) * L.kracht * lerp(0.95, 1, clamp((this.skill - 0.9) * 10)); vt *= rb > 0 ? 1 + rb * 0.06 : 1 + rb * 0.12;
     if (this.err === 'laat') vt *= 1.35; if (chase) vt *= 1.05;
     inp.gas = c.speed < vt ? 1 : c.speed < vt + 2 ? 0.4 : 0; inp.brake = c.speed > vt + 3 ? clamp((c.speed - vt) / 8) : 0; inp.hand = this.err === 'slip';
     if (brakeFor > 0.15 && !this.err) { inp.gas *= 1 - brakeFor; if (brakeFor > 0.5) inp.brake = Math.max(inp.brake, brakeFor * 0.6); }
@@ -182,7 +193,7 @@ export class Driver {
     const wet = race.world.fords.some((f) => { if (f.R !== c.route) return false; const a = (f.i - c.idx + f.R.n) % f.R.n; return a > 0 && a * f.R.step < 110; }), near = c.near, max = (wet ? Math.max(d.lef, 0.93) : d.lef) - 0.2 * near /* bij lava eerder van de boost af */, straight = vt > 32 && Math.abs(inp.steer) < 0.4;
     if (this.err === 'heet') inp.boost = true;
     else if (this.boost > 0 || (chase && c.heat < max - 0.15)) { this.boost -= dt; inp.boost = c.heat < max && straight; }
-    else { inp.boost = false; if (race.time > 3 && vt > 40 && c.heat < (wet ? 0.6 : 0.3) && this.r() < dt * (0.12 + 0.2 * d.lef * (wet ? 3 : 1) + 0.35 * Math.max(0, rb))) this.boost = 1.2 + this.r() * 2; }
+    else { inp.boost = false; if (race.time > 3 && vt > 40 && c.heat < (wet ? 0.6 : 0.3) && this.r() < dt * (0.12 + 0.2 * d.lef * (wet ? 3 : 1) + 0.35 * Math.max(0, rb)) * L.boost) this.boost = 1.2 + this.r() * 2; }
 
     if (over && c.speed < 36 && c.heat < 0.85) inp.boost = true;
     if (Math.abs(c.speed) < 2.5 && race.time > 1) this.stuck += dt; else this.stuck = Math.max(0, this.stuck - dt * 2);

@@ -18,7 +18,7 @@ Lokaal: `npm start` en open http://localhost:8080.
 | Door de menu's | Tab en Enter | pijltjes of linkerstick, kruisje kiest, rondje gaat terug / A en B | tikken |
 | Camera, geluid, fps | C, M, F | | in het menu (geluid, fps) |
 
-Het hoofdmenu heeft drie spelmodi. `Vrij rijden` is een losse race in je eentje: je kiest zelf de baan, het aantal ronden (1 tot 5), de bots en het weer. `Multiplayer` is racen met vrienden in een kamer; daar kiest de host. Wie nooit een aantal ronden koos, krijgt het aantal dat bij de baan hoort (`laps` in `src/tracks.js`). `Toernooi` is nu één kampioenschap; je ziet er alle races met je uitslagen. Het spel onthoudt wat je het laatst koos.
+Het hoofdmenu heeft drie spelmodi. `Vrij rijden` is een losse race in je eentje: je kiest zelf de baan, het aantal ronden (1 tot 5), de bots, hun niveau en het weer. Het niveau (makkelijk, normaal of moeilijk) geldt ook in het toernooi en in je eigen kamer. `Multiplayer` is racen met vrienden in een kamer; daar kiest de host. Wie nooit een aantal ronden koos, krijgt het aantal dat bij de baan hoort (`laps` in `src/tracks.js`). `Toernooi` is nu één kampioenschap; je ziet er alle races met je uitslagen. Het spel onthoudt wat je het laatst koos.
 
 In het kampioenschap rijd je twaalf races van twee ronden: twee keer Rood Ravijn, Zoutgroeve, Lianenkloof en Vorstpas, en een keer Vuureiland, Schuimkust, Nevelwoud en Hemelkam. In tien daarvan rijdt iedereen in dezelfde soort, of in een van twee soorten: supercars, motoren, quads tegen motoren, supercars tegen quads, supercars tegen rallytrucks, supercars tegen zware trucks, rallytrucks tegen buggy's, buggy's, zware trucks tegen rallytrucks en monstertrucks. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
 
@@ -78,7 +78,7 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/race.js`: wedstrijdverloop, ronden en posities
 - `src/cup.js`: het kampioenschap: races en hun voertuigsoorten (`RACES`), punten, stand, startopstelling en prijzen
 - `src/garage.js`: de extra modellen en welke je hebt. De vormen staan in `src/models.js`, `src/photo.js` maakt het portret bij de uitslag
-- `src/driver.js`: het brein van de tegenstanders. Per rijder staan karakter en vaardigheden in `DRIVERS`: tempo, agressie, foutgevoeligheid, routevoorkeur, verdedigen en wrok
+- `src/driver.js`: het brein van de tegenstanders. Per rijder staan karakter en vaardigheden in `DRIVERS`: tempo, agressie, foutgevoeligheid, routevoorkeur, verdedigen en wrok. De drie niveaus staan in `LEVELS`; `node tools/levels.mjs 3 ravijn` meet op een baan hoe een vaste speler het tegen elk niveau doet
 - `src/shading.js`, `src/post.js`, `src/effects.js`: licht, materialen, nabewerking, stof en modder. Stof, rook en vuur worden apart op halve resolutie getekend, zodat dikke wolken betaalbaar blijven
 - `src/landscape.js`, `src/carmodels.js`: decor en voertuigen
 - `src/textures.js`, `textures/`: fototexturen van [Poly Haven](https://polyhaven.com) (CC0), per baan zes stuks, gekozen met `real.photos` in `src/tracks.js`. De shader kiest de kleur, de foto geeft de variatie. `python3 tools/fetch-textures.py` haalt ze op en maakt ze klaar. Uit met `q.photo = false`; lukt het laden niet, dan gebruikt de baan de texturen uit code
