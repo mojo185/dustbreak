@@ -37,7 +37,7 @@ export class Race {
     c.wrong = c.v[0] * c.route.tx[i] + c.v[2] * c.route.tz[i] < -4;
   }
   respawn(c) {
-    const R = c.route; let i = R.at(c.idx - 2), best = 0; const lava = this.world.lavaAt; if (lava) for (let k = 0; k < 30 && [0, 6, 14].some((d) => lava(R.x[R.at(i + d)], R.z[R.at(i + d)]) > 0.1); k++) i = R.at(i + 1); if (this.world.gap) { const g = this.world.gap, d = g.ahead(R, i); if (d < 55 && d > -g.len - 14) i = R.at(g.i + Math.round((g.len + 14) / R.step)); } /* niet voor of in het ravijn, maar aan de overkant: van stilstand haal je de sprong niet */ // niet in de lava terugzetten, maar erachter
+    const R = c.route; let i = R.at(c.idx - 2), best = 0; const lava = this.world.lavaAt; if (lava) for (let k = 0; k < 30 && [0, 6, 14].some((d) => lava(R.x[R.at(i + d)], R.z[R.at(i + d)]) > 0.1); k++) i = R.at(i + 1); if (this.world.gap) { const g = this.world.gap, d = g.ahead(R, i); if (d < 55 && d > -g.len - 14) i = R.at(g.i + Math.round((g.len + 14) / R.step)); } /* niet voor of in het ravijn, maar aan de overkant: van stilstand haal je de sprong niet */ if (this.world.flight && R === this.world.main) i = c.idx = this.world.flight.back(i); // niet in de lava terugzetten, maar erachter
     // vrije plek kiezen
     for (const s of [0, 3, -3, 5, -5]) { const x = R.x[i] + R.tz[i] * s, z = R.z[i] - R.tx[i] * s; if (!this.cars.some((o) => o !== c && Math.hypot(o.p[0] - x, o.p[2] - z) < 5) && !this.world.life?.near(x, z, 3)) { best = s; break; } }
     c.place(R.x[i] + R.tz[i] * best, R.z[i] - R.tx[i] * best, R.tx[i], R.tz[i]);
@@ -65,8 +65,9 @@ export class Race {
       if (c.finished) { c.input.boost = false; if (c.speed > 24) c.input.gas = 0; }
       c.rain = rain; c.step(dt); this.track(c);
       if (go && !c.remote) {
-        const far = c.dist > c.route.w[c.idx] + 16 || this.world.edgeAt(c.p[0], c.p[2]) > 40; c.off = far ? c.off + dt : 0;
-        if ((c.wrecked > c.wreckTime) || c.upside > 1.6 || c.off > 2.2 || c.p[1] < (this.world.abyss ?? -23) - 7) { if (this.world.abyss !== undefined && c.p[1] < this.world.abyss - 7 && !c.wrecked) { c.falls = (c.falls || 0) + 1; c.events.push({ t: 'afgrond' }); } this.respawn(c); }
+        const fell = this.world.flight?.fell(c); if (fell && !c.wrecked) { c.falls = (c.falls || 0) + 1; c.events.push({ t: 'afgrond' }); }
+        const far = !c.leap && (c.dist > c.route.w[c.idx] + 16 || this.world.edgeAt(c.p[0], c.p[2]) > 40); c.off = far ? c.off + dt : 0;
+        if ((c.wrecked > c.wreckTime) || c.upside > 1.6 || c.off > 2.2 || (fell && !c.wrecked) || c.p[1] < (this.world.abyss ?? -23) - 7) { if (this.world.abyss !== undefined && c.p[1] < this.world.abyss - 7 && !c.wrecked) { c.falls = (c.falls || 0) + 1; c.events.push({ t: 'afgrond' }); } this.respawn(c); }
         if (!c.finished && c.lap >= this.laps) { c.finished = this.time; this.finishOrder.push(c); c.events.push({ t: 'finish' }); }
       }
     }

@@ -203,7 +203,7 @@ export class Driver {
     // de extra vaart van een slipstream is voor rechte stukken: voor een schans of bocht niet harder dan zonder
     if (c.tow > 0.2 && !this.err && c.speed > c.spec.vmax * c.assist * 0.93 && !inp.boost && (vt < 40 || Math.abs(inp.steer) > 0.35 || race.world.jumps.some((q) => { if (q.R !== c.route) return false; const a = q.R.closed ? (q.i - c.idx + q.R.n) % q.R.n : q.i - c.idx; return a >= 0 && a * q.R.step < 55; }))) inp.gas = 0;
 
-    const leap = race.world.gap && !(turn && turn === race.world.branch) ? race.world.gap.ahead(c.route, c.idx) : 1e9, over = leap > -2 && leap < 95; // grote sprong: volle vaart, niet meer remmen of treuzelen
+    const jumpy = race.world.gap || race.world.flight, leap = jumpy && !(turn && turn === race.world.branch) ? jumpy.ahead(c.route, c.idx) : 1e9, over = !!c.leap || (leap > -2 && leap < 95); // grote sprong: volle vaart, niet meer remmen of treuzelen
     if (over) { inp.gas = 1; inp.brake = 0; inp.hand = false; c.assist = Math.max(c.assist, 1); }
 
     // boosten: op rechte stukken, bij het rammen, en extra lang als er water aankomt om te koelen

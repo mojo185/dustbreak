@@ -1,6 +1,6 @@
 # Dustbreak
 
-Off-road race in de browser: tot twaalf rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), acht banen, drie spelmodi (vrij rijden, multiplayer en toernooi), schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Bijna alles wordt in code gemaakt; alleen rotsen, grond en de planten van Nevelwoud gebruiken foto's.
+Off-road race in de browser: tot twaalf rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), negen banen, drie spelmodi (vrij rijden, multiplayer en toernooi), schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Bijna alles wordt in code gemaakt; alleen rotsen, grond en de planten van Nevelwoud gebruiken foto's.
 
 ## Spelen
 
@@ -20,7 +20,7 @@ Lokaal: `npm start` en open http://localhost:8080.
 
 Het hoofdmenu heeft drie spelmodi. `Vrij rijden` is een losse race in je eentje: je kiest zelf de baan, het aantal ronden (1 tot 5), de bots, hun niveau en het weer. Het niveau (makkelijk, normaal of moeilijk) geldt ook in het toernooi en in je eigen kamer. `Multiplayer` is racen met vrienden in een kamer; daar kiest de host. Wie nooit een aantal ronden koos, krijgt het aantal dat bij de baan hoort (`laps` in `src/tracks.js`). `Toernooi` is nu één kampioenschap; je ziet er alle races met je uitslagen. Het spel onthoudt wat je het laatst koos.
 
-In het kampioenschap rijd je twaalf races van twee ronden: twee keer Rood Ravijn, Zoutgroeve, Lianenkloof en Vorstpas, en een keer Vuureiland, Schuimkust, Nevelwoud en Hemelkam. In tien daarvan rijdt iedereen in dezelfde soort, of in een van twee soorten: supercars, motoren, quads tegen motoren, supercars tegen quads, supercars tegen rallytrucks, supercars tegen zware trucks, rallytrucks tegen buggy's, buggy's, zware trucks tegen rallytrucks en monstertrucks. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
+In het kampioenschap rijd je dertien races van twee ronden: twee keer Rood Ravijn, Zoutgroeve, Lianenkloof en Vorstpas, en een keer Vuureiland, Schuimkust, Nevelwoud, Hemelkam en Hemelvlucht. In tien daarvan rijdt iedereen in dezelfde soort, of in een van twee soorten: supercars, motoren, quads tegen motoren, supercars tegen quads, supercars tegen rallytrucks, supercars tegen zware trucks, rallytrucks tegen buggy's, buggy's, zware trucks tegen rallytrucks en monstertrucks. Punten per plaats: 10, 8, 6, 5, 4, 3, 2, 1. Vanaf de tweede race start de leider achteraan. De stand blijft bewaard in de browser, en je mag per race een ander voertuig kiezen.
 
 Van elke soort zijn er twee extra modellen om vrij te spelen, veertien in totaal. Ze rijden precies hetzelfde als het gewone model en zien er alleen anders uit. Soms staat erbij wat je kunt winnen (dan moet je eerste worden), soms alleen dat er iets te winnen is, en soms staat er niets en krijg je toch iets. Bij die laatste twee is een plek bij de eerste drie genoeg. De kampioen krijgt er nog een bij.
 
@@ -44,6 +44,8 @@ In Nevelwoud rijd je door een brede rivierbedding op een waterval van veertig me
 
 Hemelkam ligt boven de wolken. De buitenkant van de weg is een afgrond: wie eraf rijdt, staat even later weer op de baan. Eén keer per ronde kom je bij een ravijn van 54 meter. Met vol gas spring je eroverheen, of je neemt links het pad eromheen, dat veilig is maar ongeveer vijf seconden kost. Verder liggen er een paar kleine schansen, en het hoogste stuk is extra breed. De lucht en de verte zijn berekend met atmosferische verstrooiing; die en de wolken hebben elk een eigen schakelaar.
 
+Op Hemelvlucht rijd je onder een laag wolkendek recht op een steile schans af. Je vliegt dwars door de wolken en landt op de rug van een berg, met aan twee kanten een afgrond. De wolk blijft nog even om je voertuig hangen en waait er dan af. Aan het eind van de rug brengt een tweede sprong je weer onder de wolken. In de lucht helpt de wind mee, zodat elk voertuig dat met vaart springt de overkant haalt. Wie valt, staat even later aan de overkant weer op de baan.
+
 Op Schuimkust rijd je langs zee over een breed strand. Elke acht seconden spoelt er een golf over de baan. Door de branding rijden remt wat af, maar koelt je boost; aan de landkant is het droog en ligt een schans.
 
 Op Vorstpas zuigt de diepe sneeuw zoals modder, en ook daar blijven je sporen liggen. Op blauw ijs, zoals het bevroren meer, heb je veel minder grip: stuur en rem er vroeg.
@@ -59,6 +61,8 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/cave.js`: grot, watervallen en rivier als gegevens (`cave`, `cascades` en `river` in `src/tracks.js`): hoe ze de hoogtekaart vormen, waar het dak hangt en waar water staat. De kaart kent maar een hoogte per plek, dus de grot is een kloof met een los dak
 - `src/air.js`: atmosferische verstrooiing (Rayleigh, Mie en ozon) voor banen met `look.peak`: de hemel een keer in de shader, de nevelkleuren met dezelfde som in JavaScript. Uit met `q.air`
 - `src/summit.js`: wolkenzee, flarden, verre toppen en vlaggen op Hemelkam. Instellen met `q.cloud`. Het ravijn (`gap`), de afgrond (`abyss`) en `flags` staan in `src/tracks.js`, de vorm in `src/world.js`
+- `src/flight.js`: de twee sprongen van Hemelvlucht als gegevens (`sky` in `src/tracks.js`): de vorm van de bergrug en de kloven, de wind die meehelpt, en wie er gevallen is. Zonder three.js. Daarna `tools/build-pvs.mjs` draaien
+- `src/clouds.js`: het wolkendek van Hemelvlucht van onderen en van boven. De camera zit altijd aan een kant, dus licht, nevel en spiegelingen kennen per kant een stand (`through` in `src/shading.js`), en wat aan de andere kant ligt wordt niet getekend (`src/culling.js`). Het wolkenspoor zit in `shroud` in `src/main.js`
 - `src/cascade.js`: tekent het dak van de grot, het vallende water, de rivier, de nevel en de regenboog. Nevel instellen met `q.mist`
 - `src/shape.js`: bouwdoos voor plantvormen, gedeeld door `src/foliage.js` en `src/flora.js`
 - `src/flora.js`, `textures/planten*`: dezelfde soorten van gefotografeerde bladeren van [Poly Haven](https://polyhaven.com) (CC0), op een baan met `real.plants`. `tools/fetch-plants.py` haalt ze op en legt ze op een plaat. Uit met `q.flora = false`; lukt het laden niet, dan tekent `src/foliage.js` de bladeren zelf

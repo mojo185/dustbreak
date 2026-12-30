@@ -19,6 +19,7 @@ export class Life {
     this.busy = []; // plekken langs de baan die al bezet zijn: [route, index, meters]
     const M = w.main; this.busy.push([M, 0, 75], [M, M.at(-Math.round(70 / M.step)), 75]); /* de aanloop blijft vrij voor de filmische start */ for (const j of w.jumps) this.busy.push([j.R, j.i, 34]); for (const f of w.fords) this.busy.push([f.R, f.i, 24]); for (const b of w.bridges || []) this.busy.push([b.R, b.i, 34]); for (const b of w.branches) if (b.path) this.busy.push([M, b.from + 14, 40], [M, b.to - 8, 34]); /* monding van een pad vrijhouden */ for (const o of [w.arch, w.belt, w.ruin, w.log, w.lift, w.pier]) if (o) this.busy.push([M, this.index(M, o.x, o.z), 26]);
     if (w.gap) this.busy.push([M, M.at(w.gap.i + Math.round(w.gap.len / M.step)), w.gap.len + 75]); // aanloop en landing van de grote sprong blijven vrij
+    if (w.flight) { const F = w.flight, a = F.up.i - Math.round(90 / M.step), n = F.span(a, F.down.land) + Math.round(110 / M.step); this.busy.push([M, M.at(a + (n >> 1)), (n * M.step) / 2]); } // en alles op de bergrug
     if (w.cave) this.busy.push([M, M.at(w.cave.i0 + (w.cave.n >> 1)), w.cave.len / 2 + 30]); /* geen publiek, spullen of vallende rotsen in de grot */ this.planRocks(); this.planCrowd(); this.planThings(); this.heli = [0, 1].map((k) => ({ k, p: [0, 0, 0], v: [0, 0, 0], yaw: 0, pitch: 0, roll: 0, t: 0, new: true })); this.reset(1);
   }
   index(R, x, z) { let b = 0, bd = 1e9; for (let i = 0; i < R.n; i++) { const d = (R.x[i] - x) ** 2 + (R.z[i] - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; }

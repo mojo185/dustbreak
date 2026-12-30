@@ -25,7 +25,7 @@ export const OPTIONS = [
   { key: 'mirror', name: 'Spiegelingen', hint: 'Rotsen, wagens en vuur in water, natte modder en ijs', pick: [['Uit', { mirror: 0 }], ['Water en ijs', { mirror: 1 }], ['Ook in de lak', { mirror: 2 }]] },
   { key: 'surf', name: 'Zee', hint: 'Op de strandbaan. Vol: slierten schuim, spiegelend nat zand en meeuwen', pick: [['Eenvoudig', { surf: false }], ['Vol', { surf: true }]] },
   { key: 'mist', name: 'Nevel van watervallen', keep: true, hint: 'In het Nevelwoud: waaiende druppels, spetters en een regenboog', pick: [['Uit', { mist: 0 }], ['Weinig', { mist: 0.4 }], ['Veel', { mist: 1 }]] },
-  { key: 'cloud', name: 'Wolken', keep: true, hint: 'Op de bergbaan. Vol: ook flarden die uit het ravijn komen en over de weg drijven', pick: [['Uit', { cloud: 0 }], ['Eenvoudig', { cloud: 1 }], ['Gewoon', { cloud: 2 }], ['Vol', { cloud: 3 }]] },
+  { key: 'cloud', name: 'Wolken', keep: true, hint: 'Op Hemelkam en Hemelvlucht. Vol: ook flarden die uit het ravijn komen en over de weg drijven', pick: [['Uit', { cloud: 0 }], ['Eenvoudig', { cloud: 1 }], ['Gewoon', { cloud: 2 }], ['Vol', { cloud: 3 }]] },
   { key: 'air', name: 'Luchtverstrooiing', hint: 'Op de bergbaan: hemel en verte berekend zoals zonlicht echt door de lucht valt. Wisselt in het hoofdmenu', pick: [['Uit', { air: false }], ['Aan', { air: true }]] },
   { key: 'glow', name: 'Gloed en zonnestralen', pick: [['Uit', { glow: false }], ['Aan', { glow: true }]] },
   { key: 'blur', name: 'Bewegingsonscherpte', pick: [['Uit', { blur: 0 }], ['Eenvoudig', { blur: 1 }], ['Per wagen', { blur: 2 }]] },

@@ -1,6 +1,6 @@
 // Klanken voor motoren, ondergrond en klappen. Alles wordt hier uitgerekend, er zijn geen geluidsbestanden.
 // Geen Web Audio, zodat dit in een worker en in Node-tests draait.
-import { rng, clamp } from './noise.js';
+import { rng, clamp, smooth } from './noise.js';
 
 export const SR = 32000;
 const TAU = Math.PI * 2;
@@ -137,6 +137,7 @@ export const SHOTS = {
   steen0: () => boulder(1), steen1: () => boulder(2), hout0: () => timber(1), hout1: () => timber(2),
   donder0: () => thunder(1), donder1: () => thunder(2),
   land0: () => landing(1), land1: () => landing(2),
+  wolk: () => { const o = noise(buf(1.9).length, 611); sweep(o, (t) => 260 + 1900 * Math.exp(-(((t - 0.42) / 0.36) ** 2)), 0.7); env(o, (t) => smooth(0, 0.34, t) * Math.exp(-Math.max(0, t - 0.42) / 0.42) * smooth(1.9, 1.5, t)); return toPeak(o, 0.8); }, // door een wolk: een zachte, brede zucht
   plons: () => { const o = noise(buf(1.2).length, 501); sweep(o, (t) => 700 + 4200 * Math.exp(-Math.abs(t - 0.07) / 0.16), 0.9); env(o, (t) => Math.min(1, t / 0.025) * Math.exp(-t / 0.26)); toPeak(o, 0.9); grains(o.subarray(0, (0.9 * SR) | 0), 502, 90, { lo: 500, hi: 2200, dMin: 0.004, dMax: 0.016, pow: 2, chirp: 1 }); mix(o, boomSine(0.4, 130, 50, 0.05, 0.09), 0.7); return fadeOut(toPeak(o, 0.9), 0.3); },
   plof0: () => backfire(1), plof1: () => backfire(2), plof2: () => backfire(3),
   schakel: () => { const o = modal(0.16, 601, { n: 9, lo: 240, hi: 2600, dec: 0.022, tilt: 0.5 }); scale(o, 0.3); mix(o, boomSine(0.12, 120, 60, 0.02, 0.025), 0.8); mix(o, hitNoise(0.08, 602, 1800, 0.6, 0.008), 0.5); return fadeOut(toPeak(o, 0.8)); },

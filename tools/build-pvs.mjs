@@ -16,7 +16,7 @@ const clear = (x, y, z, X, Y, Z) => { const dx = X - x, dz = Z - z, d = Math.hyp
 const cells = []; for (const R of w.routes) for (let i = 0; i < R.n; i += STEP) cells.push([R, i]);
 const raw = cells.map(([R, i0]) => {
   const vis = new Uint8Array(C * C), eyes = [];
-  for (const k of [0, STEP / 2]) for (const s of [0, -0.75, 0.75]) for (const h of [1.6, 5]) { const i = R.at(i0 + k), x = R.x[i] - R.tz[i] * s * R.w[i], z = R.z[i] + R.tx[i] * s * R.w[i]; eyes.push([x, w.height(x, z) + h, z]); }
+  for (const k of [0, STEP / 2]) for (const s of [0, -0.75, 0.75]) for (const h of [1.6, 5]) { const i = R.at(i0 + k), x = R.x[i] - R.tz[i] * s * R.w[i], z = R.z[i] + R.tx[i] * s * R.w[i]; eyes.push([x, w.height(x, z) + h, z]); if (R === w.main && w.flight?.part(i) === 1) for (const y of [24, 40, 56, 72, 86]) eyes.push([x, y, z]); }
   for (let cj = 0; cj < C; cj++) for (let ci = 0; ci < C; ci++) {
     const cx = (ci + 0.5) * Q * CELL - HALF, cz = (cj + 0.5) * Q * CELL - HALF; if (Math.hypot(cx - eyes[0][0], cz - eyes[0][2]) < 75) { vis[cj * C + ci] = 1; continue; }
     test: for (const [x, y, z] of eyes) for (let b = 0; b < Q / S; b++) for (let a = 0; a < Q / S; a++) { const o = (cj * Q / S + b) * B + ci * Q / S + a; if (clear(x, y, z, tx[o], top[o] + over, tz[o])) { vis[cj * C + ci] = 1; break test; } }
