@@ -19,6 +19,7 @@ pads = []; i.begin(true); check('controller weg: gas gaat vanzelf', gas() === 1)
 // Reset op driehoek, en de richtingen voor de menu's
 { const p = new Input(), q = { steer: 0 }, set = (...on) => { const g = pad(); for (const k of on) g.buttons[k] = { value: 1 }; pads = [g]; p.poll(); };
   set(3); set(3); check('driehoek telt een keer', p.hit('Driehoek') && !p.hit('Driehoek')); set(13); check('pijltje omlaag is een richting', p.nav.dir === 'down'); pads = [{ ...pad(), axes: [0.2, -0.9] }]; p.poll(); check('stick omhoog is een richting', p.nav.dir === 'up' && p.nav.active);
+  set(2); set(2); check('vierkant wisselt een keer van camera', p.hit('Vierkant') && !p.hit('Vierkant') && Object.fromEntries(padHelp('DualSense')).camera === 'vierkant');
   set(0); p.rest(); p.read(q, 1 / 60); check('kruisje uit het menu is geen boost', !q.boost); set(); set(0); p.read(q, 1 / 60); check('opnieuw kruisje is wel boost', q.boost); pads = []; }
 { const { stats } = await import('../src/garage.js'), { SPECS } = await import('../src/vehicle.js'), all = Object.keys(SPECS).map(stats), col = (i) => all.map((l) => l[i][1]);
   check('balkjes bij het voertuig lopen uiteen en passen', all.every((l) => l.length === 4 && l.every(([, v]) => v > 0 && v <= 1)) && [0, 1, 2, 3].every((i) => Math.max(...col(i)) - Math.min(...col(i)) > 0.4 && col(i).filter((v) => v === 1).length < 2)); }
