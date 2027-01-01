@@ -14,7 +14,7 @@ import { bakeBounce } from './bounce.js';
 import { makeTextures, bakeTextures, bakeMix, makeSky, lightNow, setLook, setReal, sunDir, flushSoil, U } from './shading.js';
 import { buildLandscape } from './landscape.js';
 import { Fleet } from './carmodels.js';
-import { Particles, Tracks, DUST, MUD, FIRE, SPARK, SMOKE, WATER, SHEET, SILT, MIST, CLOUD, BLUE } from './effects.js';
+import { Particles, Tracks, DUST, MUD, FIRE, SPARK, SMOKE, WATER, SHEET, SILT, MIST, CLOUD, BLUE, SOFT } from './effects.js';
 import { Spectacle } from './spectacle.js';
 import { Intro, INTRO, COUNT } from './intro.js';
 import { Recorder, Replay, highlights } from './replay.js';
@@ -279,7 +279,7 @@ function resize() { const w = innerWidth, h = innerHeight, pr = Math.min(deviceP
 // ---------- beeldinstellingen, meteen toegepast ----------
 const PARTS = 2200; let panel = null;
 function setShadow() { const s = sun.shadow, S = s.camera, on = q.shadow > 0; if (sun.castShadow !== on) sun.castShadow = on; if (on && s.mapSize.x !== q.shadow) { s.mapSize.set(q.shadow, q.shadow); s.map?.dispose(); s.map = null; } S.left = S.bottom = -q.box; S.right = S.top = q.box; S.updateProjectionMatrix(); }
-function linkPost() { post.look(world.track.look); post.softMat = parts.other.mat; post.sand = sand; }
+function linkPost() { post.look(world.track.look); post.softMat = parts.other.mat; post.sand = sand; post.softScene.add(SOFT.group); }
 function qualLabel() { const t = `Beeld: ${QUAL[preset].label}${changes(own) ? ', aangepast' : ''}`; for (const b of document.querySelectorAll('.beeld')) b.textContent = t; }
 function choose() {
   store.set('beeld', JSON.stringify(own)); const was = { ...q }, to = withOwn(complete(QUAL[preset]), own); for (const k of FIELDS) q[k] = to[k]; const diff = (...k) => k.some((x) => q[x] !== was[x]);

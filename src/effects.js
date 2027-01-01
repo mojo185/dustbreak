@@ -13,11 +13,13 @@ function smokeTex() {
 }
 export const DUST = 0, MUD = 1, FIRE = 2, SPARK = 3, SMOKE = 4, WATER = 5, PLUME = 6, SHEET = 1.2, SILT = 1.4, MIST = 5.2, CLOUD = 4.2, BLUE = 3.2; // BLUE = blauwe vonk, CLOUD = wolk die om een wagen hangt en er langzaam af waait, MIST = dunne nevel boven water, SHEET = vellen en druppels helder water, SILT = hetzelfde met modder erin; ze vliegen als modder
 export const HARD = new Set([MUD, SPARK, BLUE, SHEET, SILT]); // PLUME = zware zwarte rook van een brand, stijgt hoog op
+// De laag op halve resolutie, gedeeld met andere zachte dingen (de waterhoos): diepte van het hoofdbeeld, maat in beeldpunten en een groep die meeverhuist als post.js opnieuw begint
+export const SOFT = { tDepth: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, group: new THREE.Group() };
 export class Particles {
   constructor(scene, max, soft) { // soft = stof, rook en vuur op halve resolutie; anders modderspetters en vonken in het gewone beeld
     this.soft = soft; this.max = max; this.i = 0; this.fresh = 0; const g = (this.geo = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.a = ['iP', 'iV', 'iS'].map((k) => { const b = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); return b; }); for (let i = 0; i < max; i++) this.a[0].array[i * 4 + 3] = -99; g.instanceCount = max;
-    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: !soft, defines: soft ? { SOFT: 1 } : {}, uniforms: { ...U, tS: { value: soft ? smokeTex() : null }, tDepth: { value: null }, uRes: { value: new THREE.Vector2(1, 1) } },
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: !soft, defines: soft ? { SOFT: 1 } : {}, uniforms: { ...U, tS: { value: soft ? smokeTex() : null }, tDepth: SOFT.tDepth, uRes: SOFT.uRes },
       vertexShader: /* glsl */ `attribute vec4 iP,iV,iS; uniform float uTime,uNight; uniform sampler2D tBake,tGround; varying vec2 vU,vA; varying float vT,vK,vSun,vAo; varying vec3 vW,vR,vUp; varying float vSeed; varying vec4 vH; varying vec3 vFl; ${BAKE_UV} ${HAZE} ${FIRELIGHT}
       void main(){ float age=uTime-iP.w, life=iV.w, t=age/life; float k=iS.z; vK=k; vT=t; vSeed=iS.w; vA=vec2(0.0); if(t<0.0||t>1.0){ gl_Position=vec4(2.0,2.0,2.0,1.0); return; }
         vec3 p; float sz, drag = k<0.5?1.9:k>4.1&&k<4.4?0.30:k>3.5?0.9:k<2.5&&k>1.5?2.2:0.25; float e=(1.0-exp(-drag*age))/drag; p=iP.xyz+iV.xyz*e;
