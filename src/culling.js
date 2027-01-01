@@ -34,11 +34,11 @@ export class Culler {
 
 // Veel gelijke voorwerpen: een tekenopdracht per detailniveau, met elk frame alleen de zichtbare exemplaren erin.
 export class Field {
-  constructor(scene, items, { geo, mat, lod = null, lodAt = 0, max, cast = false, sort = false }) { // sort: dichtbij eerst tekenen, zodat voorste bladeren de achterste afdekken
+  constructor(scene, items, { geo, mat, lod = null, lodMat = mat, lodAt = 0, max, cast = false, sort = false }) { // sort: dichtbij eerst tekenen, zodat voorste bladeren de achterste afdekken
     this.sort = sort; this.max = max; this.lodAt = lodAt; this.cells = new Map();
     for (const { m, r } of items) { const e = m.elements, c = chunkOf(e[12], e[14]); (this.cells.get(c) || this.cells.set(c, []).get(c)).push({ e: Float32Array.from(e), r, x: e[12], y: e[13], z: e[14], max: max(r) }); }
-    const mk = (g, n, sh) => { const im = new THREE.InstancedMesh(g, mat, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = sh; im.receiveShadow = sh || !lod; im.count = 0; scene.add(im); return im; };
-    this.near = mk(geo, items.length, cast); this.far = lod ? mk(lod, items.length, false) : null; this.biggest = Math.max(...items.map((i) => max(i.r)));
+    const mk = (g, n, sh, mt = mat) => { const im = new THREE.InstancedMesh(g, mt, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = sh; im.receiveShadow = sh || !lod; im.count = 0; scene.add(im); return im; };
+    this.near = mk(geo, items.length, cast); this.far = lod ? mk(lod, items.length, false, lodMat) : null; this.biggest = Math.max(...items.map((i) => max(i.r)));
     // vaste lijst met het midden van elk blok, zodat er per beeld niets wordt aangemaakt
     this.order = [...this.cells].map(([c, l]) => ({ c, l, x: ((c % C) + 0.5) * Q * CELL - HALF, z: (((c / C) | 0) + 0.5) * Q * CELL - HALF, d: 0 })); this.live = []; this.drawn = [this.near, this.far].filter(Boolean);
   }

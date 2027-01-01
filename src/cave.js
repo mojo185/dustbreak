@@ -34,7 +34,7 @@ export class Cave {
   // De kloof waar het dak op rust. h = hoogte zonder grot, edge = afstand tot de weg
   carve(h, x, z, n) {
     const q = this.local(x, z); if (!q) return h; const y = this.R.y[q.i], w = this.R.w[q.i], e = Math.abs(q.s) - w, past = Math.max(0, -q.a, q.a - this.len), a = clamp(q.a, 0, this.len); if (e < 0.3 || past > 34) return h;
-    const top = y + this.top(a), rough = (n - 0.5) * 4, end = smooth(34, 3, past), rise = smooth(0.4, 6.5, e + (n - 0.5) * 2.2), g = lerp(h, y + 0.4, smooth(6, 1, e));
+    const top = y + this.top(a), rough = (n - 0.5) * 4, end = smooth(34, 3, past), rise = smooth(0.4, 6.5, e + (n - 0.5) * (past > 0 ? 2.2 : 0.7)), g = lerp(h, y + 0.4, smooth(6, 1, e));
     if (q.s < 0) return lerp(h, lerp(g, top + rough * smooth(6, 14, e), rise), end * smooth(80, 42, e)); // de berg achter de grot
     const k = this.window(q.a) * (past > 0 ? 0 : 1), wall = lerp(g, top + rough * smooth(6, 14, e), rise) , outer = lerp(wall, h, smooth(13, 25, e + rough)); // de gangen: een rotsrug tussen weg en rivier
     const ledge = y + 1.5 * smooth(0.3, 1.7, e) * (0.75 + 0.5 * n) , open = e < 4.2 ? ledge : lerp(ledge, Math.min(h, y - 3), smooth(4.2, 8, e)); // het raam: een lage rand, dan de diepte in

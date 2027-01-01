@@ -5,7 +5,7 @@ const FILES = ['./', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 
   ...['air', 'app', 'audio', 'audioworker', 'axles', 'blast', 'bots', 'bounce', 'calm', 'carmodels', 'cascade', 'cave', 'clouds', 'coast', 'craters', 'crew', 'culling', 'cup', 'dents', 'draft', 'driver', 'drops', 'effects', 'eruption', 'film', 'flight', 'flora', 'foliage', 'gale', 'garage', 'heatbar', 'hurricane', 'input', 'intro', 'jets', 'jungle', 'lamps', 'landscape', 'lens', 'life', 'light', 'link', 'lobby', 'look', 'main', 'models', 'music', 'net', 'noise', 'pace', 'padmenu', 'photo', 'post', 'pvs', 'race', 'rain', 'replay', 'scan', 'sea', 'settings', 'shading', 'shape', 'slip', 'soil', 'spectacle', 'summit', 'synth', 'textures', 'tracks', 'vehicle', 'volcano', 'warm', 'weather', 'winter', 'world'].map((n) => `src/${n}.js`),
   ...['wand', 'rots', 'zand', 'aarde', 'grind', 'modder', 'zoutwand', 'zout', 'zoutweg', 'mosrots', 'bladeren', 'bosgrond', 'bergwand', 'sneeuw', 'strand', 'lavawand'].flatMap((n) => [`textures/${n}.webp`, `textures/${n}_n.webp`]),
   'textures/keien.bin', ...[0, 1, 2, 3, 4].flatMap((n) => [`textures/keien_${n}.webp`, `textures/keien_${n}_n.webp`]),
-  'textures/planten.webp', 'textures/planten_a.webp',
+  ...['planten', 'bomen'].flatMap((n) => [`textures/${n}.webp`, `textures/${n}_a.webp`, `textures/${n}_n.webp`]), 'textures/planten.bin',
   'vendor/BufferGeometryUtils.js', 'vendor/anton.woff2', 'vendor/three.core.js', 'vendor/three.module.js', 'vendor/trystero.js'];
 let offline = false; // wordt per keer laden bepaald, zodat oude en nieuwe bestanden niet door elkaar lopen
 

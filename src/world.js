@@ -1,6 +1,6 @@
 // De wereld: routes, hoogtekaart, gebakken zonlicht en stenen. Geen three.js, zodat Node dit ook kan testen.
 import { LIGHTS, sunOf } from './light.js';
-import { fbm, vnoise, clamp, lerp, smooth, rng } from './noise.js';
+import { fbm, vnoise, clamp, lerp, smooth, rng, gullies } from './noise.js';
 import { TRACKS } from './tracks.js';
 import { Soil } from './soil.js';
 import { plantTrees, canopyShade, findFalls } from './jungle.js';
@@ -281,6 +281,15 @@ export function buildWorld(id = 'ravijn') {
     if (hot && hot[o] < 12) { const d = hot[o], bed = lerp(y0, b + cone, wall); h = lerp(h, bed + 0.5 * smooth(0, 3, d) * wall, smooth(10, 1.5, d) * wall); h -= 1.35 * smooth(1.4, -1.6, d); }
     const rim = T.isle === undefined ? smooth(HALF - 60, HALF - 12, Math.max(Math.abs(x), Math.abs(z))) : smooth(HALF - 66, HALF - 14, shore);
     H[o] = lerp(h, T.isle === undefined ? (coast ? lerp(4, coast.ground(x, z), coast.part(x, z)) : 4) : T.isle - 9, rim);
+  }
+  // Erosie: regen slijt geulen in de hellingen en schuift steile wanden plaatselijk naar achteren. Naast de weg, bij water, bij de grot en rond de watervallen blijft alles zoals het is.
+  if (land.erode) {
+    const old = H.slice(), take = (u, v) => { u = clamp(u, 0, N - 0.001); v = clamp(v, 0, N - 0.001); const i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * W + i; return lerp(lerp(old[o], old[o + 1], a), lerp(old[o + W], old[o + W + 1], a), b); };
+    for (let j = 3; j < N - 3; j++) for (let i = 3; i < N - 3; i++) {
+      const o = j * W + i, e = edge[o]; if (e < 5) continue; const x = i * CELL - HALF, z = j * CELL - HALF, sx = (old[o + 3] - old[o - 3]) / (6 * CELL), sz = (old[o + 3 * W] - old[o - 3 * W]) / (6 * CELL), steep = Math.hypot(sx, sz); if (steep < 0.12) continue;
+      let k = smooth(5, 11, e) * smooth(0.12, 0.7, steep) * land.erode; if (river) k *= smooth(4, 12, river.at(x, z).d); for (const f of cascades) k *= smooth(f.half + 3, f.half + 12, Math.hypot(x - f.x, z - f.z)); if (cave && k > 0) { const q = cave.local(x, z, 20); if (q) k *= Math.max(smooth(12, 26, Math.abs(q.s) - main.w[q.i]), smooth(4, 20, Math.max(-q.a, q.a - cave.len))); } if (k < 0.01) continue;
+      const g = gullies(x, z, sx, sz, 0.055), back = (g - 0.25) * 3.4 * k * smooth(0.5, 1.6, steep) / CELL; H[o] = take(i + (sx / steep) * back, j + (sz / steep) * back) + (g - 0.3) * 1.7 * k;
+    }
   }
   // De geul onder een brug: diep onder het dek, en verderop weer gelijk met de rest van de stroom
   const seen = under ? { H: H.slice(), kind: null } : null;

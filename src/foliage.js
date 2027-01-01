@@ -61,9 +61,18 @@ const plant = {
 };
 
 // low: laag groen dat wuift, en plat gaat waar een wagen rijdt
-// photo: gefotografeerde bladeren; lit: staat hoger dan de grond eronder, dus altijd in het licht
-function leafMaterial(map, low, { photo = false, lit = false } = {}) {
-  return propMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }, { key: 'blad' + low + photo + lit, normal: true, vary: 'varying float vH;', vpars: low ? 'uniform vec4 uPush[4];' : '', vert: /* glsl */ `
+// set: gescande planten (flora.js); lit: staat hoger dan de grond eronder, dus altijd in het licht
+// Helling per blad uit de plaat, om het vlak van het plaatje heen, gemengd met de bolle vorm van de hele plant (vWN). Blauw = hoe beschut het blad zit.
+const LEAF = /* glsl */ `uniform sampler2D tNor; vec3 leafN(vec3 t, vec2 uv, float flat1, float k){
+  vec3 a = dFdx(vWP), b = dFdy(vWP); vec2 u = dFdx(uv), v = dFdy(uv); float d = u.x*v.y-u.y*v.x < 0.0 ? -1.0 : 1.0; vec3 T = normalize((a*v.y-b*u.y)*d+1e-7), B = normalize((b*u.x-a*v.x)*d+1e-7), F = normalize(cross(a,b)); if (dot(F,cameraPosition-vWP) < 0.0) F = -F;
+  vec2 q = (t.xy*2.0-1.0)*k; return normalize(normalize(vWN)*flat1+(T*q.x+B*q.y+F*sqrt(max(0.05,1.0-dot(q,q))))*(1.0-flat1)); }`;
+// Licht op blad: zon die erdoorheen schijnt (geelgroen), en de hemel en de zon die in het gladde oppervlak spiegelen
+const GLOSS = /* glsl */ `vec3 vd = normalize(vWP-cameraPosition), lr = reflect(vd,newN); float thru = max(dot(vd,uSun),0.0), back = max(-dot(newN,uSun),0.0), rim = pow(1.0-abs(dot(vd,newN)),4.0);
+    extra = diffuseColor.rgb*vec3(0.88,0.95,0.26)*uSunC*(thru*thru*1.4+back*0.34)*bake.r*shut + uSunC*pow(max(dot(lr,uSun),0.0),18.0)*0.16*bake.r*shut + uAmb*vec3(0.75,0.95,1.1)*(0.018+0.10*rim)*smoothstep(-0.1,0.9,lr.y)*bake.g*shut;`;
+const own = (m, ...t) => { m.userData.own = t.filter(Boolean); return m; }; // deze texturen gaan weg met de baan, zie landscape.js
+function leafMaterial(set, low, { lit = false } = {}) {
+  const photo = set.photo, nor = set.nor;
+  return own(propMaterial({ map: set.map, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }, { key: 'blad' + low + photo + lit + !!nor, normal: true, uniforms: nor ? { tNor: { value: nor } } : {}, pars: nor ? LEAF : '', vary: 'varying float vH;', vpars: low ? 'uniform vec4 uPush[4];' : '', vert: /* glsl */ `
     #ifdef USE_INSTANCING
       vec3 ip = instanceMatrix[3].xyz;
     #else
@@ -76,10 +85,29 @@ function leafMaterial(map, low, { photo = false, lit = false } = {}) {
     #endif` : `float sw = smoothstep(4.0,14.0,position.y); transformed.x += (sin(uTime*0.8+ip.x)*0.16+sin(uTime*2.3+position.z*1.7+ip.z)*0.05)*sw; transformed.z += cos(uTime*0.7+ip.z)*0.12*sw;`}`,
   color: /* glsl */ `
     ${photo ? `vec2 px = vMapUv*vec2(textureSize(map,0)); float ml = max(0.0, 0.5*log2(max(dot(dFdx(px),dFdx(px)),dot(dFdy(px),dFdy(px))))); diffuseColor.a *= 1.0+min(ml,4.0)*0.17; // in de verte vervaagt de rand, zonder dit worden kruinen daar kaal
-    diffuseColor.rgb *= mix(vec3(0.72,0.86,0.86), vec3(1.10,1.10,1.02), vH)*1.05; diffuseColor.r *= 0.90;` : 'diffuseColor.rgb *= mix(vec3(0.70,0.72,0.72), vec3(1.25,1.02,0.90), vH)*1.12; diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb,vec3(0.3,0.6,0.1))), diffuseColor.rgb, 0.80);'}
+    diffuseColor.rgb *= TINT;` : 'diffuseColor.rgb *= mix(vec3(0.70,0.72,0.72), vec3(1.25,1.02,0.90), vH)*1.12; diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb,vec3(0.3,0.6,0.1))), diffuseColor.rgb, 0.80);'}
     ${lit ? 'bake.r = 0.92; bake.g = 0.95;' : low ? '' : 'float up = smoothstep(2.5,9.0,vLP.y); bake.r = mix(bake.r, 0.95, up); bake.g = mix(bake.g, 1.0, up);'}
-    bake.g *= vColor.r; bake.r *= 0.55+0.45*vColor.r; vec3 vd = normalize(vWP-cameraPosition); // zon door het blad heen
-    extra = diffuseColor.rgb*vec3(${photo ? '0.80,0.95,0.30' : '1.25,1.15,0.35'})*uSunC*pow(max(dot(vd,uSun),0.0),2.0)*2.1*bake.r*vColor.r;` });
+    float shut = vColor.r; ${nor ? `vec3 nt = texture2D(tNor, vMapUv).rgb; shut *= 0.35+0.65*nt.b; newN = leafN(nt, vMapUv, ${low ? '0.35' : '0.45'}, 0.9);` : ''}
+    bake.g *= shut; bake.r *= 0.45+0.55*shut;
+    ${photo ? GLOSS : 'vec3 vd = normalize(vWP-cameraPosition); extra = diffuseColor.rgb*vec3(1.25,1.15,0.35)*uSunC*pow(max(dot(vd,uSun),0.0),2.0)*2.1*bake.r*shut; // zon door het blad heen'}`.replace('TINT', TINT) }), set.nor);
+}
+// Kleurverschil tussen planten van dezelfde soort: van koel donkergroen naar geliger, met een enkele verkleurde
+const TINT = 'mix(vec3(0.70,0.80,0.80), vec3(1.00,0.98,0.84), vH)*0.96*mix(vec3(1.0), vec3(1.20,0.96,0.70), step(0.94,vH))';
+// Hele boom als plaatje voor in de verte: draait om zijn stam naar de camera en mengt de twee dichtstbijzijnde van acht aanzichten
+function farTree(set) {
+  return own(propMaterial({ color: 0xffffff, alphaTest: 0.40, side: THREE.DoubleSide, vertexColors: true }, { key: 'verteboom' + !!set.farNor, normal: true, uniforms: { tTree: { value: set.farMap }, ...(set.farNor ? { tNor: { value: set.farNor } } : {}) }, pars: `uniform sampler2D tTree;\n${set.farNor ? LEAF : ''}`, vary: 'varying float vH; varying vec2 vT; varying vec3 vView;', vert: /* glsl */ `
+    #ifdef USE_INSTANCING
+      vec3 ip = instanceMatrix[3].xyz, sz = vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),1.0); float turn = atan(-instanceMatrix[0].z,instanceMatrix[0].x);
+      vec2 to = normalize(cameraPosition.xz-ip.xz); float vw = (atan(to.x,to.y)-turn)/6.2831853*8.0; vw = mod(vw,8.0); vView = vec3(floor(vw), mod(floor(vw)+1.0,8.0), smoothstep(0.25,0.75,fract(vw)));
+      vec3 off = vec3(to.y*position.x*sz.x, position.y*sz.y, -to.x*position.x*sz.x); off.x += sin(uTime*0.8+ip.x)*0.012*position.y; transformed = inverse(mat3(instanceMatrix))*off; objectNormal = inverse(mat3(instanceMatrix))*normalize(vec3(off.x*0.12+to.x*0.5,0.55,off.z*0.12+to.y*0.5)); vH = fract(ip.x*0.371+ip.z*0.193);
+    #else
+      vView = vec3(0.0); vH = 0.5;
+    #endif
+    vT = uv; vLP = position;`, color: /* glsl */ `
+    vec2 ta = vec2((vView.x+clamp(vT.x,0.015,0.985))*0.125,vT.y), tb = vec2((vView.y+clamp(vT.x,0.015,0.985))*0.125,vT.y), tx = dFdx(vT)*vec2(0.125,1.0), ty = dFdy(vT)*vec2(0.125,1.0); vec4 ca = textureGrad(tTree,ta,tx,ty), cb = textureGrad(tTree,tb,tx,ty), c = mix(ca,cb,vView.z);
+    vec2 px = tx*vec2(textureSize(tTree,0)), py = ty*vec2(textureSize(tTree,0)); float ml = max(0.0,0.5*log2(max(dot(px,px),dot(py,py)))); diffuseColor.rgb = (ca.rgb*ca.a*(1.0-vView.z)+cb.rgb*cb.a*vView.z)/max(c.a,0.01)*TINT; diffuseColor.a = c.a*(1.0+min(ml,4.0)*0.22)*1.08;
+    float up = smoothstep(2.5,9.0,vLP.y); bake.r = mix(bake.r,0.95,up); bake.g = mix(bake.g,1.0,up); float shut = vColor.r;
+    ${set.farNor ? 'vec3 nt = mix(textureGrad(tNor,ta,tx,ty).rgb,textureGrad(tNor,tb,tx,ty).rgb,vView.z); shut *= 0.35+0.65*nt.b; newN = leafN(nt,vT,0.45,0.9);' : ''} bake.g *= shut; bake.r *= 0.45+0.55*shut; ${GLOSS}`.replace('TINT', TINT) }), set.farMap, set.farNor);
 }
 
 function fallsMaterial() {
@@ -93,33 +121,42 @@ function fallsMaterial() {
 // De getekende bladeren; flora.js levert dezelfde lijst met gefotografeerde bladeren
 const drawn = (size) => ({ map: atlas(size), variants: 1, tree: (k, far, high) => treeGeo(k, far, high), plant, cells: CELL });
 export function buildJungle(world, scene, q, culler, photos) {
-  const fields = [], r = rng(8181), d = new THREE.Object3D(), set = photos ? photoSet(photos) : drawn(q.high ? 1024 : 512), look = (low, o = {}) => leafMaterial(set.map, low, { photo: set.photo, ...o }), tall = look(false), low = look(true), single = look(true), nn = [0, 1, 0], V = q.view, C = world.cave;
+  const fields = [], r = rng(8181), d = new THREE.Object3D(), set = photos ? photoSet(photos) : drawn(q.high ? 1024 : 512), look = (low, o = {}) => leafMaterial(set, low, o), tall = look(false), distant = set.photo ? farTree(set) : tall, low = look(true), single = look(true), nn = [0, 1, 0], V = q.view, C = world.cave;
   const put = (l, x, y, z, rx, ry, rz, sx, sy, sz, rad) => { d.position.set(x, y, z); d.rotation.set(rx, ry, rz); d.scale.set(sx, sy, sz); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: rad }); };
   const roof = []; if (C) { const g = rng(66); for (let a = 5; a < C.len - 3; a += 5.5) { const f = C.frame(a, 0), s = (g() - 0.62) * (f.w + 3), p = C.frame(a, s); roof.push({ x: p.x, z: p.z, y: f.y + C.top(a) - 0.3, k: g() < 0.7 ? 1 : 2, s: 0.75 + g() * 0.4, rot: g() * TAU, tilt: 0.08 }); } } // bomen boven op de grot: alleen om te zien
   // --- bomen --- (plaatsen komen uit world.trees, zodat botsen en zien altijd kloppen)
-  for (let k = 0; k < 3; k++) for (let v = 0; v < (k < 2 ? set.variants : 1); v++) { const l = []; for (const t of [...world.trees, ...roof]) if (t.k === k && (k > 1 || Math.floor(t.rot * 50) % set.variants === v)) put(l, t.x, t.y, t.z, t.tilt, t.rot, 0, t.s, t.s, t.s, (TREES[k].top + TREES[k].crown) * t.s); if (l.length) fields.push(new Field(scene, l, { geo: set.tree(k, false, q.high, v), lod: set.tree(k, true, q.high, v), lodAt: q.high ? 85 : 34, mat: tall, max: (R) => (120 + R * 9) * V, sort: true })); }
+  for (let k = 0; k < 3; k++) for (let v = 0; v < (k < 2 ? set.variants : 1); v++) { const l = []; for (const t of [...world.trees, ...roof]) if (t.k === k && (k > 1 || Math.floor(t.rot * 50) % set.variants === v)) put(l, t.x, t.y, t.z, t.tilt, t.rot, 0, t.s, t.s, t.s, (TREES[k].top + TREES[k].crown) * t.s); if (l.length) fields.push(new Field(scene, l, { geo: set.tree(k, false, q.high, v), lod: set.tree(k, true, q.high, v), lodMat: k < 2 ? distant : tall, lodAt: set.photo ? (q.high ? 70 : q.fine ? 42 : 30) : q.high ? 85 : 34, mat: tall, max: (R) => (120 + R * 9) * V, sort: true })); }
+  // vorm per soort; gescande planten zijn verderop twee plaatjes
+  const shapes = (kind) => { const g = set.plant[kind]; return typeof g === 'function' ? { geo: g() } : { geo: g.near(), lod: g.far?.(), lodAt: q.high ? 26 : q.fine ? 15 : 10 }; };
   // --- laag groen --- dicht langs de baan, dunner verderop
   const grow = (kind, n, { from, reach, pow, patch, seed, size, max, steep = 0.7 }) => {
-    if (!set.plant[kind]) return; const l = []; for (let t = 0; t < n * 9 && l.length < n; t++) {
+    if (!set.plant[kind] && kind !== 'jong') return; const l = []; for (let t = 0; t < n * 9 && l.length < n; t++) {
       const R = world.routes[r() < 0.85 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + from + Math.pow(r(), pow) * reach), x = R.x[i] - R.tz[i] * side + (r() - 0.5) * 2, z = R.z[i] + R.tx[i] * side + (r() - 0.5) * 2;
       if (world.edgeAt(x, z) < from || world.mudAt(x, z) > 0.45 || vnoise(x * 0.09 + seed, z * 0.09) < patch || world.waterAt(x, z) > 0.05 || inFalls(world.falls, x, z, 5.5) || world.normal(x, z, nn)[1] < steep || (C && C.glow(x, z) < 0.55) || (world.cascades.length && world.sprayAt(x, z) > 2)) continue; const s = size * (0.65 + r() * 0.75); put(l, x, world.height(x, z) - 0.05, z, nn[2] * 0.5, r() * TAU, -nn[0] * 0.5, s, s * (0.8 + r() * 0.35), s, s * 1.6);
-    } if (l.length) fields.push(new Field(scene, l, { geo: set.plant[kind](), mat: low, max: () => max * V, sort: true }));
+    } if (l.length) fields.push(new Field(scene, l, { ...(kind === 'jong' ? { geo: set.tree(1, false, false, 1), lod: set.tree(1, true, false, 1), lodMat: distant, lodAt: q.high ? 45 : 24 } : shapes(kind)), mat: kind === 'jong' ? tall : low, max: () => max * V, sort: true }));
   }, m = q.high ? 1 : q.lod > 0.6 ? 0.55 : 0.35;
-  grow('varen', 9000 * m, { from: 0.2, reach: 26, pow: 1.7, patch: 0.30, seed: 3, size: 0.95, max: 78, steep: 0.5 }); grow('gras', 9000 * m, { from: -0.8, reach: 14, pow: 1.5, patch: 0.36, seed: 40, size: 0.8, max: 62 });
-  grow('banaan', 3600 * m, { from: 1.0, reach: 22, pow: 1.5, patch: 0.42, seed: 77, size: 1.0, max: 120, steep: 0.62 }); grow('struik', 6500 * m, { from: 0.9, reach: 34, pow: 1.5, patch: 0.32, seed: 120, size: 1.35, max: 130, steep: 0.42 });
-  grow('olifant', 2600 * m, { from: 0.8, reach: 16, pow: 1.4, patch: 0.50, seed: 160, size: 1.05, max: 100, steep: 0.6 }); grow('groot', 3600 * m, { from: 0.4, reach: 12, pow: 1.5, patch: 0.48, seed: 205, size: 1.0, max: 60, steep: 0.6 }); grow('varenbos', 2600 * m, { from: 1.4, reach: 34, pow: 1.3, patch: 0.36, seed: 260, size: 1.1, max: 125, steep: 0.45 }); grow('bloem', 1500 * m, { from: 0.3, reach: 9, pow: 1.3, patch: 0.55, seed: 310, size: 1.0, max: 60, steep: 0.6 });
+  if (!set.photo) {
+    grow('varen', 9000 * m, { from: 0.2, reach: 26, pow: 1.7, patch: 0.30, seed: 3, size: 0.95, max: 78, steep: 0.5 }); grow('gras', 9000 * m, { from: -0.8, reach: 14, pow: 1.5, patch: 0.36, seed: 40, size: 0.8, max: 62 });
+    grow('banaan', 3600 * m, { from: 1.0, reach: 22, pow: 1.5, patch: 0.42, seed: 77, size: 1.0, max: 120, steep: 0.62 }); grow('struik', 6500 * m, { from: 0.9, reach: 34, pow: 1.5, patch: 0.32, seed: 120, size: 1.35, max: 130, steep: 0.42 });
+  } else { // van de weg af steeds hoger: kruid en gras in de berm, dan varens en grootbladige planten, dan struiken en jonge bomen
+    grow('gras', 12000 * m, { from: -0.7, reach: 9, pow: 1.7, patch: 0.33, seed: 40, size: 0.8, max: 58 }); grow('kruid', 6500 * m, { from: -0.5, reach: 9, pow: 1.4, patch: 0.44, seed: 14, size: 0.9, max: 42, steep: 0.6 }); grow('klaver', 2600 * m, { from: -0.3, reach: 7, pow: 1.3, patch: 0.56, seed: 310, size: 0.9, max: 34 });
+    grow('varen', 8500 * m, { from: 0.3, reach: 26, pow: 1.6, patch: 0.34, seed: 3, size: 0.95, max: 95, steep: 0.5 }); grow('varen2', 7500 * m, { from: 0.1, reach: 20, pow: 1.6, patch: 0.40, seed: 61, size: 0.9, max: 70, steep: 0.45 }); grow('varenbos', 3200 * m, { from: 1.4, reach: 34, pow: 1.3, patch: 0.38, seed: 260, size: 1.1, max: 125, steep: 0.45 });
+    grow('lepel', 4400 * m, { from: 0.9, reach: 20, pow: 1.4, patch: 0.44, seed: 77, size: 1.05, max: 115, steep: 0.6 }); grow('lepel2', 2400 * m, { from: 0.5, reach: 14, pow: 1.4, patch: 0.48, seed: 205, size: 0.95, max: 75, steep: 0.6 }); grow('streep', 2600 * m, { from: 0.7, reach: 14, pow: 1.4, patch: 0.52, seed: 160, size: 1.0, max: 85, steep: 0.6 });
+    grow('netel', 3000 * m, { from: 0.6, reach: 22, pow: 1.3, patch: 0.46, seed: 333, size: 0.9, max: 70, steep: 0.55 }); grow('bloem', 1000 * m, { from: 0.5, reach: 10, pow: 1.3, patch: 0.58, seed: 410, size: 0.8, max: 60, steep: 0.6 }); grow('struik', 6500 * m, { from: 1.6, reach: 36, pow: 1.3, patch: 0.34, seed: 120, size: 1.0, max: 140, steep: 0.42 });
+    grow('jong', 1700 * m, { from: 4.5, reach: 40, pow: 1.1, patch: 0.36, seed: 520, size: 0.5, max: 190, steep: 0.5 });
+  }
   // --- lianen langs steile wanden ---
-  { const n = 1300 * m, l = []; for (let t = 0; t < n * 20 && l.length < n; t++) { const R = world.routes[r() < 0.8 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + 5 + r() * 26), x = R.x[i] - R.tz[i] * side, z = R.z[i] + R.tx[i] * side; if (world.normal(x, z, nn)[1] > 0.52 || world.edgeAt(x, z) < 4 || (set.photo && vnoise(x * 0.12 + 50, z * 0.12) < 0.5) || (C && C.cover(x, z) > 0) || (world.cascades.length && world.sprayAt(x, z) > 1.5)) continue; const f = Math.hypot(nn[0], nn[2]), a = nn[0] / f, b = nn[2] / f, s = set.photo ? 1.6 + r() * r() * 6 : 3 + r() * 4; put(l, x + a * 0.25, world.height(x, z) + 0.4, z + b * 0.25, 0, Math.atan2(a, b), 0, s * 0.8, s, 1, s); d.rotation.set(-Math.acos(clamp(f)) * 0.9, Math.atan2(a, b), 0, 'YXZ'); d.updateMatrix(); l[l.length - 1].m.copy(d.matrix); d.rotation.order = 'XYZ'; } if (l.length) fields.push(new Field(scene, l, { geo: set.plant.liaan(), mat: low, max: () => 170 * V, sort: true })); }
-  if (C) overgrown(C, set, m, look(true, { lit: true }), fields, scene, put, V);
+  { const n = (set.photo ? 2600 : 1300) * m, l = [], flat = []; for (let t = 0; t < n * 20 && l.length + flat.length < n; t++) { const R = world.routes[r() < 0.8 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + 5 + r() * 26), x = R.x[i] - R.tz[i] * side, z = R.z[i] + R.tx[i] * side; if (world.normal(x, z, nn)[1] > 0.52 || world.edgeAt(x, z) < 4 || (set.photo && vnoise(x * 0.10 + 50, z * 0.10) < 0.42) || (C && C.cover(x, z) > 0) || (world.cascades.length && world.sprayAt(x, z) > 1.5)) continue; const f = Math.hypot(nn[0], nn[2]), a = nn[0] / f, b = nn[2] / f, climb = set.photo && l.length + flat.length > 40 && r() < 0.55, s = climb ? 1.5 + r() * 2.6 : set.photo ? 2.0 + r() * r() * 6 : 3 + r() * 4, L = climb ? flat : l; if (climb) { put(L, x + a * 0.1, world.height(x, z), z + b * 0.1, 0, 0, 0, s, s, s, s * 1.6); d.rotation.set(-Math.atan2(nn[1], f), Math.atan2(a, b), (r() - 0.5) * 3, 'YXZ'); d.updateMatrix(); L[L.length - 1].m.copy(d.matrix); d.rotation.order = 'XYZ'; continue; } put(l, x + a * 0.25, world.height(x, z) + 0.4, z + b * 0.25, 0, Math.atan2(a, b), 0, s * 0.8, s, 1, s); d.rotation.set(-Math.acos(clamp(f)) * 0.9, Math.atan2(a, b), 0, 'YXZ'); d.updateMatrix(); l[l.length - 1].m.copy(d.matrix); d.rotation.order = 'XYZ'; } for (const [k, L] of [['liaan', l], ['klimop', flat]]) if (L.length) fields.push(new Field(scene, L, { ...shapes(k), mat: low, max: () => 170 * V, sort: true })); }
+  if (C) overgrown(C, set, m, look(true, { lit: true }), fields, scene, put, V, shapes);
   const add = (g, mat, max, shadow = false) => { const o = new THREE.Mesh(g, mat); o.castShadow = shadow; o.receiveShadow = true; scene.add(o); culler.prop(o, max); return o; };
   if (world.log) fallenGiant(world, r, add, single, set.cells); if (world.ruin) temple(world, r, add, single, set.cells); if (world.falls) world.spout = waterfall(world, scene, culler);
   return fields;
 }
 
 // Begroeiing op het dak van de grot en lianen die over de ingangen en het open raam hangen
-function overgrown(C, set, m, mat, fields, scene, put, V) {
-  const r = rng(4411), field = (kind, l, max) => { if (l.length && set.plant[kind]) fields.push(new Field(scene, l, { geo: set.plant[kind](), mat, max: () => max * V, sort: true })); };
-  for (const [kind, n, size, max] of [['varen', 260, 1.2, 120], ['struik', 330, 1.7, 220], ['varenbos', 130, 1.4, 200], ['banaan', 90, 1.1, 180]]) { const l = []; for (let i = 0; i < n * Math.max(m, 0.5); i++) { const a = 1 + r() * (C.len - 2), f = C.frame(a, 0), k = C.window(a), out = lerp(f.w + 8, f.w + 5, k), edge = r() < 0.4 ? out - r() * 1.4 : lerp(-f.w - 9, out, r()), p = C.frame(a, edge), s = size * (0.7 + r() * 0.7); put(l, p.x, f.y + C.top(a) - 0.25, p.z, 0, r() * TAU, 0, s, s, s, s * 1.8); } field(kind, l, max); }
+function overgrown(C, set, m, mat, fields, scene, put, V, shapes) {
+  const r = rng(4411), field = (kind, l, max) => { if (l.length && set.plant[kind]) fields.push(new Field(scene, l, { ...shapes(kind), mat, max: () => max * V, sort: true })); };
+  for (const [kind, n, size, max] of [['varen', 260, 1.2, 120], ['struik', 330, 1.7, 220], ['varenbos', 130, 1.4, 200], ['banaan', 90, 1.1, 180], ['lepel', 120, 1.2, 180]]) { const l = []; for (let i = 0; i < n * Math.max(m, 0.5); i++) { const a = 1 + r() * (C.len - 2), f = C.frame(a, 0), k = C.window(a), out = lerp(f.w + 8, f.w + 5, k), edge = r() < 0.4 ? out - r() * 1.4 : lerp(-f.w - 9, out, r()), p = C.frame(a, edge), s = size * (0.7 + r() * 0.7); put(l, p.x, f.y + C.top(a) - 0.25, p.z, 0, r() * TAU, 0, s, s, s, s * 1.8); } field(kind, l, max); }
   const l = []; for (let i = 0; i < 84 * Math.max(m, 0.6); i++) { // over de ingangen (kijkt langs de weg) en de lip van het raam (kijkt naar buiten)
     const at = i % 3, s = 2.2 + r() * 3.2; let a, side, y, yaw; if (at < 2) { a = at ? C.len + 0.9 : -0.9; const f = C.frame(a, 0); side = (Math.round(r() * 5) / 2.5 - 1 + (r() - 0.5) * 0.22) * (f.w + 3); y = r() < 0.35 ? C.ceil(clamp(a, 0, C.len), side, f.w) + 1.6 + r() : lerp(C.ceil(clamp(a, 0, C.len), side, f.w) + 2, C.top(a), r()); yaw = Math.atan2(f.tx, f.tz) + (at ? 0 : Math.PI); } else { a = C.mid + (r() * 2 - 1) * (C.open + 4); const f = C.frame(a, 0); side = f.w + 5.9; y = 10.5 + r() * (C.top(a) - 11); yaw = Math.atan2(-f.tz * C.side, f.tx * C.side); if (Math.abs(a - C.mid) < C.open - 6) continue; }
     const f = C.frame(a, 0), p = C.frame(a, side); put(l, p.x, f.y + y, p.z, 0, yaw, 0, s * 0.8, s, 1, s); } field('liaan', l, 260);

@@ -1,51 +1,31 @@
 #!/usr/bin/env python3
-"""Haalt gefotografeerde bladeren van Poly Haven (CC0) en legt ze op een plaat voor het oerwoud. Nodig: pip install pillow numpy.
+"""Maakt de planten en bomen van het oerwoud uit 3D-scans van Poly Haven (CC0). Nodig: pip install pillow numpy, en voor het tekenen van de scans node met playwright, three en meshoptimizer.
 
   textures/planten.webp    kleur; buiten het blad loopt de bladkleur door, anders krijgt het blad verderop een rand
-  textures/planten_a.webp  rood = waar het blad is
+  textures/planten_a.webp  waar het blad is
+  textures/planten_n.webp  rood/groen = helling naar rechts en omlaag, blauw = hoeveel licht er tussen de bladeren komt (halve maat)
+  textures/bomen*.webp     hele bomen voor in de verte: een rij per soort, acht aanzichten rondom
+  textures/planten.bin     u32 lengte, json (vakken, bomen, planten), daarna de vormen: per punt plaats 3 x i16, normaal 3 x i8 + 1, uv 2 x u16; dan de indices u16
 
-De plaat is 16 x 16 vakjes. Waar elke plant ligt staat in CELLS, src/flora.js (CELL) gebruikt dezelfde vakken.
-Losse bladeren liggen met de steel links. Kruinen, struiken en lianen zijn van losse bladeren gelegd: onderop donker, bovenop licht."""
-import io, json, math, os, random, urllib.request
+Gebruik: SCANS=/tmp/scans MODS=/tmp/node_modules NODE_PATH=... python3 tools/fetch-plants.py
+Takken, struiken en hele bomen tekent tools/bake-plants.cjs; losse varenveren, lianen, klimop en graspollen worden hier van gefotografeerde bladeren gelegd."""
+import io, json, math, os, random, subprocess, urllib.request
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-U = 128; N = 16 * U
-CELLS = {'tros': (0, 0, 6, 6), 'veer': (6, 0, 12, 6), 'tak': (12, 0, 16, 3), 'blad': (12, 3, 16, 6), 'varen': (0, 6, 8, 8), 'varen2': (8, 6, 16, 8), 'boomvaren': (0, 8, 6, 11), 'banaan': (0, 11, 6, 13),
-         'hart': (6, 8, 8, 10), 'lans': (6, 10, 8, 12), 'struik': (8, 8, 12, 12), 'struik2': (12, 8, 16, 12), 'schors': (0, 13, 3, 16), 'mos': (3, 13, 6, 16), 'bloem': (6, 12, 8, 14), 'liaan': (8, 12, 12, 16), 'gras': (12, 12, 16, 16)}
-here = os.path.dirname(os.path.abspath(__file__)); out = os.path.join(here, '..', 'textures')
-R = random.Random(515)
+N = 2048; here = os.path.dirname(os.path.abspath(__file__)); out = os.path.join(here, '..', 'textures'); R = random.Random(515)
+SCANS = os.environ.get('SCANS', '/tmp/scans'); MODS = os.environ.get('MODS', '/tmp/node_modules'); BAKED = os.environ.get('GEBAKKEN', '/tmp/gebakken')
+NEED = {'jacaranda_tree': 'leaves_alpha', 'tree_small_02': 'leaves_alpha', 'island_tree_01': 'leaves_alpha', 'pachira_aquatica_01': 'leaves_alpha', 'periwinkle_plant': 'opacity', 'anthurium_botany_01': 'Alpha', 'calathea_orbifolia_01': 'Alpha', 'fern_02': 'Alpha', 'nettle_plant': 'Alpha', 'weed_plant_02': 'Alpha', 'shrub_sorrel_01': 'Alpha', 'grass_medium_02': 'Alpha', 'shrub_03': 'Alpha'}
 
-CACHE = os.environ.get('BEWAAR')  # map om foto's in te bewaren tijdens het proberen
-def get(url):
-    p = CACHE and os.path.join(CACHE, url.replace('/', '_'))
-    if p and os.path.exists(p): return open(p, 'rb').read()
-    b = fetch(url)
-    if p: open(p, 'wb').write(b)
-    return b
-def fetch(url): return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'texture-fetch/1.0'}), timeout=300).read()
-def files(name): return json.loads(get('https://api.polyhaven.com/files/' + name))
-def image(f, kind, mode): e = f[kind]['2k']; return Image.open(io.BytesIO(get((e.get('png') or e.get('jpg'))['url']))).convert(mode).resize((2048, 2048), Image.LANCZOS)
-def sheet(name, diff='Diffuse', alpha='Alpha'):
-    f = files(name); im = image(f, diff, 'RGB'); im.putalpha(image(f, alpha, 'L')); return im
-def cut(im, box, turn=0):
-    """Knipt een blad uit (vak in delen van de foto), draait het met de steel naar links en snijdt de lege rand weg."""
-    x, y, a, b = [round(v * 2048) for v in box]; c = im.crop((x, y, a, b)); A = np.asarray(c)[..., 3] > 100
-    # alleen het grootste stuk houden: buren op de foto steken soms het vak in
-    lab = np.zeros(A.shape, int); n = 0; best = (0, 0); H, W = A.shape; small = Image.fromarray((A * 255).astype('u1')).resize((W // 4, H // 4), Image.BOX); S = np.asarray(small) > 90; seen = np.zeros(S.shape, bool)
-    for j, i in zip(*np.nonzero(S)):
-        if seen[j, i]: continue
-        n += 1; st = [(j, i)]; seen[j, i] = True; k = []
-        while st:
-            q = st.pop(); k.append(q)
-            for dj in (-1, 0, 1):
-                for di in (-1, 0, 1):
-                    v, u = q[0] + dj, q[1] + di
-                    if 0 <= v < S.shape[0] and 0 <= u < S.shape[1] and S[v, u] and not seen[v, u]: seen[v, u] = True; st.append((v, u))
-        if len(k) > best[0]: best = (len(k), k)
-    M = np.zeros(S.shape, 'u1')
-    for v, u in best[1]: M[v, u] = 255
-    M = Image.fromarray(M).filter(ImageFilter.MaxFilter(5)).resize((W, H), Image.BILINEAR); arr = np.asarray(c).copy(); arr[..., 3] = arr[..., 3] * (np.asarray(M) > 60)
-    c = bleed(Image.fromarray(arr)).rotate(turn, expand=True, resample=Image.BICUBIC); return c.crop(Image.fromarray(((np.asarray(c)[..., 3] > 60) * 255).astype('u1')).getbbox())
+def fetch(url, p):
+    if not os.path.exists(p): os.makedirs(os.path.dirname(p), exist_ok=True); open(p, 'wb').write(urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'texture-fetch/1.0'}), timeout=300).read())
+    return p
+def scan(name, al):
+    d = os.path.join(SCANS, name); f = json.load(open(fetch('https://api.polyhaven.com/files/' + name, d + '/files.json'))); g = f['gltf']['1k']['gltf']; fetch(g['url'], d + '/m.gltf')
+    for k, v in g['include'].items(): fetch(v['url'], os.path.join(d, k))
+    a = f[al]['1k']; fetch((a.get('jpg') or a.get('png'))['url'], d + '/alpha.img')
+for n, a in NEED.items(): scan(n, a)
+if not os.path.isdir(BAKED): subprocess.run(['node', os.path.join(here, 'bake-plants.cjs'), SCANS, MODS, BAKED], check=True)
+
 def bleed(im):
     """Laat de kleur van het blad doorlopen in het lege deel."""
     a = np.asarray(im, np.float64); h, w = a.shape[:2]; n = 1 << (max(h, w) - 1).bit_length(); q = np.zeros((n, n, 4)); q[:h, :w] = a; k = (q[..., 3] / 255) ** 2; lv = [(q[..., :3] * k[..., None], k)]
@@ -55,86 +35,124 @@ def bleed(im):
     o = a.copy(); o[..., :3] = np.where(a[..., 3:] > 250, a[..., :3], up[:h, :w]); return Image.fromarray(np.clip(o, 0, 255).astype('u1'), 'RGBA')
 def tone(im, light=1.0, sat=1.0, tint=(1, 1, 1)):
     a = np.asarray(im, np.float32).copy(); c = a[..., :3]; g = c @ np.array([0.3, 0.59, 0.11], 'f4'); a[..., :3] = np.clip((g[..., None] + (c - g[..., None]) * sat) * light * np.array(tint, 'f4'), 0, 255); return Image.fromarray(a.astype('u1'), 'RGBA')
+def blur(x, r):  # drie keer een vlak gemiddelde lijkt genoeg op een klok
+    r = max(1, round(r)); x = x.astype('f8')
+    for ax in (0, 1, 0, 1, 0, 1): c = np.cumsum(np.pad(x, [(r + 1, r) if a == ax else (0, 0) for a in (0, 1)], 'edge'), ax); m = 2 * r + 1; x = (np.take(c, range(m, c.shape[ax]), ax) - np.take(c, range(0, c.shape[ax] - m), ax)) / m
+    return x
+def photo(name, part=''):  # kleur met doorzichtigheid, en de normaal ernaast (groen omlaag, blauw = open of beschut)
+    d = os.path.join(SCANS, name, 'textures'); f = lambda k: next(os.path.join(d, x) for x in sorted(os.listdir(d)) if k in x and part in x)
+    c = Image.open(f('_diff_')).convert('RGB'); a = Image.open(os.path.join(SCANS, name, 'alpha.img')).convert('L').resize(c.size) if part in ('', 'leaves') else Image.new('L', c.size, 255); c.putalpha(a)
+    n = np.asarray(Image.open(f('_nor_gl_')).convert('RGB')).copy(); n[..., 1] = 255 - n[..., 1]; n[..., 2] = np.asarray(Image.open(f('_arm_')).convert('RGB').resize(c.size))[..., 0]; return c, Image.fromarray(n)
+def baked(name):
+    c = Image.open(os.path.join(BAKED, name + '.png')).convert('RGBA'); n = np.asarray(Image.open(os.path.join(BAKED, name + '_n.png')).convert('RGBA'), np.float32); a = n[..., 3] / 255; d = n[..., 2] / 255
+    # wat dieper tussen de bladeren ligt dan zijn omgeving krijgt minder licht
+    s = c.width * 0.05; G = lambda x: blur(x, s); mean = G(d * a) / np.maximum(G(a), 1e-3); o = np.clip(1 - 3.2 * np.maximum(0, d - mean + 0.02), 0.30, 1) * 255
+    m = np.dstack([n[..., 0], n[..., 1], o]).clip(0, 255).astype('u1'); return c, Image.fromarray(m)
+TILES = {}
+def tile(name, two, w, h=None, **t): c, n = two; TILES[name] = (tone(c, **t), n, w, h or round(w * c.height / c.width))
+flat = lambda c: (c, Image.fromarray(np.dstack([np.full((c.height, c.width), 128, 'u1')] * 2 + [np.full((c.height, c.width), 255, 'u1')])))
 
-plate = Image.new('RGBA', (N, N), (0, 0, 0, 0))
-def lay(cell, im, bg=None):
-    x, y, a, b = [v * U for v in CELLS[cell]]; im = bleed(im); plate.paste(im, (x, y))
-def leafin(cell, im, pad=0.03):  # blad vult het vak, steel tegen de linkerrand
-    x, y, a, b = [v * U for v in CELLS[cell]]; w, h = a - x, b - y; c = Image.new('RGBA', (w, h)); p = round(h * pad); c.paste(im.resize((w - p, h - 2 * p), Image.LANCZOS), (0, p)); lay(cell, c)
+# --- bomen en planten uit de scans ---
+GREEN = {'jacaranda': dict(light=1.20, sat=1.05, tint=(0.84, 1.07, 0.78)), 'slank': dict(light=0.95, sat=1.0, tint=(1.0, 1.0, 0.72)), 'eiland': dict(light=1.10, sat=0.95, tint=(0.82, 1.06, 0.85)), 'pachira': dict(light=1.35, sat=1.0, tint=(0.95, 1.0, 0.85))}
+info = {f[:-5]: json.load(open(os.path.join(BAKED, f))) for f in sorted(os.listdir(BAKED)) if f.endswith('.json')}
+for n, g in GREEN.items():
+    for i in range(4): tile(f'{n}_tros{i}', baked(f'{n}_tros{i}'), 256, **g)
+    tile(f'{n}_stam', photo(info[n]['scan'], {'jacaranda': 'trunk', 'slank': 'tree_small_02_', 'eiland': 'island_tree_01_', 'pachira': 'bark'}[n]), 224 if n != 'pachira' else 128, light=0.9, sat=0.8)
+PT = {'lepel': dict(light=1.5, tint=(0.95, 1.05, 0.8)), 'streep': dict(light=1.35), 'varen': dict(light=1.12, sat=0.95), 'netel': dict(light=1.3, tint=(0.95, 1, 0.9)), 'kruid': dict(light=1.25, sat=0.9), 'klaver': dict(light=0.95, sat=0.9), 'bloem': dict(light=0.95, sat=0.85), 'struik': dict(light=1.35, tint=(0.95, 1, 0.85))}
+PT['lepel2'] = PT['lepel']; PT['varen2'] = PT['varen']; PW = {'lepel': 384, 'streep': 320, 'varen': 384, 'netel': 224, 'kruid': 224, 'klaver': 224, 'bloem': 256, 'struik': 320}
+SAME = {'lepel2': 'lepel', 'varen2': 'varen'}; plants = [n for n in PT]
+for n in plants:
+    if n in PW: tile(n, photo(info[n]['scan'], 'leaves' if n == 'struik' else ''), PW[n], **PT[n])
+    for i in range(2): c, m = baked(f'{n}_zij{i}'); k = 208 / max(c.size); tile(f'{n}_zij{i}', (c, m), round(c.width * k), round(c.height * k), **PT[n])
+
+# --- losse bladeren, gelegd tot veren, lianen en klimop ---
+def cut(im, box, turn=0):
+    w, h = im.size; c = im.crop(tuple(round(v * s) for v, s in zip(box, (w, h, w, h)))); a = np.asarray(c)[..., 3] > 100; small = np.asarray(Image.fromarray((a * 255).astype('u1')).resize((max(1, c.width // 4), max(1, c.height // 4)), Image.BOX)) > 90; seen = np.zeros(small.shape, bool); best = []
+    for j, i in zip(*np.nonzero(small)):  # alleen het grootste stuk houden: buren op de foto steken soms het vak in
+        if seen[j, i]: continue
+        st = [(j, i)]; seen[j, i] = True; k = []
+        while st:
+            q = st.pop(); k.append(q)
+            for v in range(max(0, q[0] - 1), min(small.shape[0], q[0] + 2)):
+                for u in range(max(0, q[1] - 1), min(small.shape[1], q[1] + 2)):
+                    if small[v, u] and not seen[v, u]: seen[v, u] = True; st.append((v, u))
+        if len(k) > len(best): best = k
+    M = np.zeros(small.shape, 'u1')
+    for v, u in best: M[v, u] = 255
+    M = Image.fromarray(M).filter(ImageFilter.MaxFilter(5)).resize(c.size, Image.BILINEAR); arr = np.asarray(c).copy(); arr[..., 3] = arr[..., 3] * (np.asarray(M) > 60)
+    c = bleed(Image.fromarray(arr)).rotate(turn, expand=True, resample=Image.BICUBIC); return c.crop(Image.fromarray(((np.asarray(c)[..., 3] > 60) * 255).astype('u1')).getbbox())
 def put(c, leaf, x, y, size, ang):
     """Legt een blad met de steel op (x, y), lengte size, hoek ang (graden, 0 = naar rechts, 90 = omhoog)."""
-    s = size / leaf.width; l = leaf.resize((max(2, round(leaf.width * s)), max(2, round(leaf.height * s))), Image.LANCZOS); W = l.width * 2 + 8; k = Image.new('RGBA', (W, W)); k.paste(l, (W // 2, W // 2 - l.height // 2)); k = k.rotate(ang, resample=Image.BICUBIC); paste(c, k, round(x - W / 2), round(y - W / 2))
-def paste(c, k, x, y):
-    x0, y0 = max(0, x), max(0, y); x1, y1 = min(c.width, x + k.width), min(c.height, y + k.height)
+    s = size / leaf.width; l = leaf.resize((max(2, round(leaf.width * s)), max(2, round(leaf.height * s))), Image.LANCZOS); W = l.width * 2 + 8; k = Image.new('RGBA', (W, W)); k.paste(l, (W // 2, W // 2 - l.height // 2)); k = k.rotate(ang, resample=Image.BICUBIC); x, y = round(x - W / 2), round(y - W / 2)
+    x0, y0 = max(0, x), max(0, y); x1, y1 = min(c.width, x + W), min(c.height, y + W)
     if x1 > x0 and y1 > y0: c.alpha_composite(k.crop((x0 - x, y0 - y, x1 - x, y1 - y)), (x0, y0))
-def pile(cell, leaves, n, size, rx, ry, dark=0.30, spray=1.0):
-    """Bladertros: van donker binnenin naar lichte bladeren bovenop, met een grillige rand."""
-    x, y, a, b = [v * U for v in CELLS[cell]]; w, h = a - x, b - y; c = Image.new('RGBA', (w, h))
-    leaves = [l.resize((max(8, round(size * w * 1.5)), max(8, round(l.height / l.width * size * w * 1.5))), Image.LANCZOS) for l in leaves]
-    for i in range(n):
-        f = i / n; t = R.random() * math.tau; q = math.sqrt(R.random()) * (1 - 0.30 * f) * (0.80 + 0.20 * math.sin(t * 5 + 1)); px, py = w / 2 + math.cos(t) * q * rx * w, h / 2 + math.sin(t) * q * ry * h; s = size * w * (0.7 + 0.6 * R.random()) * (1.15 - 0.3 * f); an = -math.degrees(t) + (R.random() - 0.5) * 110 * spray
-        k = dark + (1.12 - dark) * f ** 1.1 + (R.random() - 0.5) * 0.18; put(c, tone(R.choice(leaves), k, 0.95 + 0.2 * f, (1 + 0.06 * f, 1, 1 - 0.12 * f)), px - math.cos(t) * s * 0.35, py - math.sin(t) * s * 0.35, s, an)
-    lay(cell, edge(c))
-def edge(c):  # niets mag tegen de rand van het vak komen
-    a = np.asarray(c).copy(); a[:3] = a[-3:] = 0; a[:, :3] = a[:, -3:] = 0; return Image.fromarray(a, 'RGBA')
-
-fern = sheet('fern_02'); jac = sheet('jacaranda_tree', 'leaves_diff', 'leaves_alpha'); pach = sheet('pachira_aquatica_01', 'leaves_diff', 'leaves_alpha'); anth = sheet('anthurium_botany_01'); cal = sheet('calathea_orbifolia_01'); heart = sheet('shrub_03'); lance = sheet('shrub_02'); per = sheet('periwinkle_plant', 'Diffuse', 'opacity')
-if os.environ.get('KIJK'): [im.save(f'/tmp/ph/v_{k}.png') for k, im in dict(fern=fern, jac=jac, pach=pach, anth=anth, cal=cal, heart=heart, lance=lance, per=per).items()]
-f1 = tone(cut(fern, (0.08, 0.08, 0.24, 0.93), -90), 1.25, 1.1); f2 = tone(cut(fern, (0.32, 0.02, 0.45, 0.80), -90), 1.25, 1.1)
-j1 = cut(jac, (0.15, 0.0, 1, 0.48)); j2 = cut(jac, (0.24, 0.55, 1, 1), 180); j3 = cut(jac, (0, 0.30, 0.45, 0.62)); J = [tone(j, 0.80, 1.0, (0.84, 1.0, 0.92)) for j in (j1, j2, j3)]
-p1 = tone(cut(pach, (0.03, 0.03, 0.50, 0.53), 45), 1.35, 1.0); p2 = tone(cut(pach, (0.50, 0.02, 0.93, 0.46), 0), 1.35, 1.0); P = [p1, p2]
-a1 = cut(anth, (0.0, 0.735, 0.80, 1.0), 0); a2 = cut(anth, (0.03, 0.42, 0.68, 0.68), 180); A = [tone(a, 1.5, 1.05) for a in (a1, a2)]
-c1 = tone(cut(cal, (0.0, 0.0, 0.45, 0.47), -90), 1.35, 1.1); h1 = tone(cut(heart, (0.02, 0.30, 0.33, 0.68), -90), 0.72, 0.85, (0.72, 0.98, 0.75)); l1 = tone(cut(lance, (0.465, 0.30, 0.625, 0.845), -90), 0.9, 1.5, (0.85, 1.05, 0.7))
-e1 = cut(per, (0.30, 0.80, 0.64, 1.0), 0); e2 = cut(per, (0.62, 0.80, 0.93, 1.0), 0); E = [tone(e, 0.80, 0.9, (0.9, 1, 0.9)) for e in (e1, e2)]; fl = cut(per, (0.27, 0.22, 0.52, 0.50))
-if os.environ.get('KIJK'):
-    S = Image.new('RGB', (1500, 1500), (120, 60, 120))
-    for i, im in enumerate([f1, f2, *J, *P, *A, c1, h1, l1, *E, fl]): im = im.copy(); im.thumbnail((360, 290)); S.paste(im, (i % 4 * 370, i // 4 * 300), im)
-    S.save('/tmp/ph/leaves.png')
-leafin('varen', f1); leafin('varen2', f2); leafin('tak', J[0]); leafin('blad', c1); leafin('banaan', A[0]); leafin('hart', h1); leafin('lans', l1); leafin('bloem', fl)
-def frond(cell):  # boomvaren: een nerf met varenblaadjes aan weerszijden
-    x, y, a, b = [v * U for v in CELLS[cell]]; w, h = a - x, b - y; c = Image.new('RGBA', (w, h)); n = 26
+def relief(c, k=2.2):  # helling en diepte uit de helderheid, voor gelegde bladeren
+    a = np.asarray(c, np.float32); l = blur(a[..., :3].mean(2) * a[..., 3] / 255, 1) / 255; gy, gx = np.gradient(l); return c, Image.fromarray(np.dstack([128 - gx * k * 255, 128 - gy * k * 255, np.clip(120 + l * 420, 90, 255)]).clip(0, 255).astype('u1'))
+fern = photo('fern_02')[0]; f1 = cut(fern, (0.08, 0.08, 0.24, 0.93), -90); f2 = cut(fern, (0.32, 0.02, 0.45, 0.80), -90); h1 = tone(cut(photo('shrub_03')[0], (0.02, 0.30, 0.33, 0.68), -90), 0.72, 0.8, (0.78, 0.98, 0.72)); per = photo('periwinkle_plant')[0]; E = [tone(cut(per, b), 0.72, 0.85, (0.92, 1, 0.85)) for b in ((0.30, 0.80, 0.64, 1.0), (0.62, 0.80, 0.93, 1.0))]
+tile('veer', relief(tone(f1, 1.1, 0.9)), 384, 120)
+def frond(w=1152, h=576, n=30):  # boomvaren: een nerf met varenblaadjes aan weerszijden
+    c = Image.new('RGBA', (w, h)); d = ImageDraw.Draw(c)
     for i in range(n):
         t = 0.05 + 0.93 * i / n; k = math.sin(math.pi * min(1, t * 0.86 + 0.14)) ** 0.8
-        for s in (-1, 1): put(c, tone(f1 if i % 2 else f2, 0.86 + 0.25 * R.random(), 1.05), w * t * 0.97, h / 2, h * 0.52 * k * (0.92 + 0.14 * R.random()), s * (72 - 34 * t) + (R.random() - 0.5) * 7)
-    px = np.asarray(c).copy(); m = h // 2; px[m - 3:m + 3, : int(w * 0.93)] = (74, 62, 30, 255); lay(cell, edge(Image.fromarray(px, 'RGBA')))
-frond('boomvaren')
-def twigs(cell, leaves, arms, size, step, reach, wide):
-    """Bebladerde takken vanuit het midden, met gaten ertussen: in een kruin lees je dan takken en geen ronde schijven."""
-    x, y, a, b = [v * U for v in CELLS[cell]]; w = a - x; c = Image.new('RGBA', (w, w)); d = ImageDraw.Draw(c); L = []
-    leaves = [l.resize((max(8, round(size * w * 1.4)), max(8, round(l.height / l.width * size * w * 1.4))), Image.LANCZOS) for l in leaves]
-    def twig(px, py, t, l, main):
-        n = max(3, round(l / step)); q = [(px, py)]
-        for i in range(n):
-            t += (R.random() - 0.5) * 0.28; px += math.cos(t) * l / n * w; py += math.sin(t) * l / n * w; q.append((px, py)); f = (i + 1) / n
-            for s in (-1, 1): L.append((px, py, t + s * (0.95 - 0.35 * f) + (R.random() - 0.5) * 0.5, R.random()))
-            if main and i in (n // 4, n // 2, n * 3 // 4): twig(px, py, t + (1 if i % 2 else -1) * (0.7 + 0.4 * R.random()), l * wide * (1 - 0.5 * f), False)
-        L.append((px, py, t, R.random())); d.line(q, fill=(66, 54, 34, 255), width=5 if main else 3)
-    for i in range(arms): twig(w / 2, w / 2, (i + (R.random() - 0.5) * 0.6) / arms * math.tau, reach * (0.72 + 0.28 * R.random()), True)
-    L += [(w / 2, w / 2, R.random() * math.tau, R.random()) for _ in range(arms)]; R.shuffle(L)
-    for i, (px, py, t, k) in enumerate(L): f = i / len(L); put(c, tone(R.choice(leaves), 0.66 + 0.36 * f + 0.16 * (k - 0.5), 0.95 + 0.15 * f), px, py, size * w * (0.75 + 0.5 * k), -math.degrees(t))
-    lay(cell, edge(c))
-twigs('tros', [*E, *E, p1, p2, l1], 8, 0.088, 0.042, 0.41, 0.55); twigs('veer', J, 7, 0.20, 0.13, 0.30, 0.5); pile('struik2', P, 90, 0.36, 0.26, 0.26, 0.6)
-def bush(cell):  # rechtop: bladeren waaieren uit de grond
-    x, y, a, b = [v * U for v in CELLS[cell]]; w, h = a - x, b - y; c = Image.new('RGBA', (w, h))
-    for i in range(150):
-        f = i / 150; px = w * (0.5 + (R.random() - 0.5) * 0.56); py = h * (0.93 - 0.68 * R.random() * (1 - abs(px / w - 0.5) * 1.1)); an = 90 - (px / w - 0.5) * 130 + (R.random() - 0.5) * 80; put(c, tone(R.choice([h1, h1, l1, *E]), 0.85 + 0.6 * f + 0.1 * R.random(), 1), px, py, w * (0.15 + 0.08 * R.random()), an)
-    lay(cell, edge(c))
-bush('struik')
-def vine(cell):
-    x, y, a, b = [v * U for v in CELLS[cell]]; w, h = a - x, b - y; c = Image.new('RGBA', (w, h)); d = ImageDraw.Draw(c)
-    for i in range(13):
-        px = w * (0.08 + 0.84 * (i + R.random()) / 13); l = h * (0.45 + 0.53 * R.random()); pts = [(px + math.sin(q * 5 + i) * 9 * q, l * q) for q in [k / 14 for k in range(15)]]; d.line(pts, fill=(52, 42, 24, 255), width=R.choice([4, 5, 7]))
-        for k in range(int(l / h * 34)): q = R.random(); put(c, tone(R.choice([h1, h1, *E, l1]), 0.42 + 0.6 * R.random(), 1), px + math.sin(q * 5 + i) * 9 * q, l * q, w * (0.055 + 0.05 * R.random()), -90 + (R.random() - 0.5) * 130)
-    lay(cell, edge(c))
-vine('liaan')
-def grass(cell):
-    x, y, a, b = [v * U for v in CELLS[cell]]; w, h = a - x, b - y; c = Image.new('RGBA', (w, h)); g = tone(l1, 1, 1.2, (0.9, 1.05, 0.8)).resize((l1.width, max(6, l1.height // 4)), Image.LANCZOS)
-    for i in range(130): f = i / 130; px = w * (0.5 + (R.random() - 0.5) * 0.7); put(c, tone(g, 0.4 + 0.75 * f, 1), px, h * 0.995, h * (0.35 + 0.6 * R.random()), 90 - (px / w - 0.5) * 60 + (R.random() - 0.5) * 34)
-    lay(cell, edge(c))
-grass('gras')
-def full(cell, name, box=None):
-    x, y, a, b = [v * U for v in CELLS[cell]]; f = files(name); im = image(f, 'Diffuse' if 'Diffuse' in f else 'diffuse', 'RGB'); im = im.crop(box) if box else im; plate.paste(tone(im.resize((a - x, b - y), Image.LANCZOS).convert('RGBA'), 0.9, 0.9), (x, y))
-full('schors', 'bark_brown_02'); full('mos', 'mossy_rock')
-a = np.asarray(plate); rgb = Image.fromarray(a[..., :3]); rgb.save(os.path.join(out, 'planten.webp'), quality=82, method=6); al = Image.fromarray(a[..., 3]); Image.merge('RGB', (al, al, al)).save(os.path.join(out, 'planten_a.webp'), quality=60, method=6)
-if os.environ.get('KIJK'): S = Image.new('RGBA', (N, N), (150, 90, 150, 255)); S.alpha_composite(plate); S.convert('RGB').resize((1400, 1400)).save('/tmp/ph/plaat.png')
-print(*(f'{n} {os.path.getsize(os.path.join(out, n)) // 1024} kB' for n in ('planten.webp', 'planten_a.webp')))
+        for s in (-1, 1):
+            if R.random() < 0.05: continue
+            put(c, tone(f1 if i % 2 else f2, 0.80 + 0.28 * R.random() + 0.12 * t, 0.9, (0.9 + 0.1 * R.random(), 1, 0.85)), w * t * 0.97, h / 2, h * 0.50 * k * (0.84 + 0.2 * R.random()), s * (70 - 34 * t) + (R.random() - 0.5) * 12)
+    d.line([(0, h // 2), (int(w * 0.95), h // 2)], fill=(70, 58, 34, 255), width=7); return c
+tile('boomvaren', relief(frond()), 512)
+def vine(w, h, n, lo, hi, size):  # slierten beginnen en eindigen op eigen hoogte; achter donker, voor licht
+    c = Image.new('RGBA', (w, h)); d = ImageDraw.Draw(c)
+    for i in range(n):
+        f = i / n; px = w * (0.06 + 0.88 * R.random()); mid = 1 - abs(px / w - 0.5) * 1.3; y0 = h * 0.16 * R.random() ** 2; l = h * (lo + (hi - lo) * R.random() * mid); ph = R.random() * 6; am = 5 + 9 * R.random(); X = lambda q: px + math.sin(q * 6 + ph) * am * q; d.line([(X(k / 20), y0 + l * k / 20) for k in range(21)], fill=(46, 38, 24, 255), width=R.choice([2, 3, 4]))
+        for k in range(int(l / h * (20 + 34 * R.random()))): q = 1 - R.random() ** 1.25; put(c, tone(R.choice([h1, *E, *E]), (0.34 + 0.72 * f) * (0.8 + 0.4 * R.random()), 0.95), X(q), y0 + l * q, size * (0.55 + 0.75 * R.random()) * (1.1 - 0.5 * q), -90 + (R.random() - 0.5) * 150)
+    return c
+tile('liaan', relief(vine(640, 896, 26, 0.25, 0.80, 44)), 288); tile('liaan2', relief(vine(448, 896, 7, 0.40, 0.84, 34)), 176)
+def climb(w=768, n=900):  # klimop plat op de rots: dicht in het midden, uitlopers naar buiten
+    c = Image.new('RGBA', (w, w)); d = ImageDraw.Draw(c); L = []
+    for a in range(15):
+        t = a / 15 * math.tau + R.random() * 0.4; x = y = w / 2
+        for k in range(int(14 + 15 * R.random())): t += (R.random() - 0.5) * 0.55; q = (x + math.cos(t) * 13, y + math.sin(t) * 13 + 2); d.line([(x, y), q], fill=(52, 44, 28, 255), width=3); x, y = q; L += [(x + R.gauss(0, 15), y + R.gauss(0, 15), R.random()) for _ in range(3)]
+    R.shuffle(L)
+    for i, (x, y, k) in enumerate(L): f = i / len(L); put(c, tone(R.choice([h1, h1, *E]), 0.45 + 0.60 * f + 0.15 * k, 0.9), x, y, 26 + 26 * k, -90 + (R.random() - 0.5) * 170)
+    return c
+tile('klimop', relief(climb()), 288)
+def tuft():  # graspol: een paar gescande halmen door elkaar
+    c = Image.new('RGBA', (900, 620)); L = [Image.open(os.path.join(BAKED, f'{n}_zij{i}.png')).convert('RGBA') for n in ('halm', 'halm2') for i in (0, 1)]
+    for i in range(22): k = tone(L[i % 4], 0.75 + 0.5 * i / 22, 1.5, (0.80, 1.08, 0.72)); s = (0.42 + 0.30 * R.random()) * 620 / k.height * (1.25 if i % 4 < 2 else 1); k = k.resize((round(k.width * s), round(k.height * s)), Image.LANCZOS); k = k.transpose(Image.FLIP_LEFT_RIGHT) if R.random() < 0.5 else k; c.alpha_composite(k, (round(max(0, min(900 - k.width, 450 + R.gauss(0, 130) - k.width / 2))), 620 - k.height))
+    return c
+tile('gras', relief(tuft()), 288)
+
+# --- alles op een plaat ---
+def pack(k):
+    at = {}; x = y = row = 0
+    for n in sorted(TILES, key=lambda n: -TILES[n][3]):
+        w, h = [math.ceil(v * k / 4) * 4 + 8 for v in TILES[n][2:]]
+        if x + w > N: x = 0; y += row; row = 0
+        if y + h > N: return None
+        at[n] = (x + 4, y + 4, w - 8, h - 8); x += w; row = max(row, h)
+    return at, y + row
+k = 1.6
+while not pack(k): k -= 0.01
+at, high = pack(k); print(f'maat x{k:.2f}, {high} van {N} hoog'); col = np.zeros((N, N, 4), 'u1'); nor = np.full((N, N, 3), 128, 'u1'); nor[..., 2] = 255
+for n, (x, y, w, h) in at.items():
+    c, m, *_ = TILES[n]; c = bleed(c); p = np.asarray(c, np.float32) / 255; q = np.dstack([p[..., :3], p[..., 3]]); s = Image.fromarray((np.clip(q, 0, 1) * 255).astype('u1'), 'RGBA'); rgb = s.convert('RGB').resize((w, h), Image.BOX if w < c.width else Image.LANCZOS); al = np.asarray(s.getchannel('A').resize((w, h), Image.BOX), np.float32) * 1.3; M = np.asarray(m.convert('RGB')).copy(); M[np.asarray(c.resize(m.size))[..., 3] < 90] = (128, 128, 190)
+    tl = np.dstack([np.asarray(rgb), al.clip(0, 255).astype('u1')]); tn = np.asarray(Image.fromarray(M).resize((w, h), Image.BOX)); col[y - 4:y + h + 4, x - 4:x + w + 4] = np.pad(tl, ((4, 4), (4, 4), (0, 0)), 'edge'); nor[y - 4:y + h + 4, x - 4:x + w + 4] = np.pad(tn, ((4, 4), (4, 4), (0, 0)), 'edge')
+    if '_stam' not in n: z = col[..., 3]; z[y - 4:y + 1, x - 4:x + w + 4] = z[y + h - 1:y + h + 4, x - 4:x + w + 4] = 0; z[y - 4:y + h + 4, x - 4:x + 1] = z[y - 4:y + h + 4, x + w - 1:x + w + 4] = 0
+    elif True: col[y - 4:y + h + 4, x - 4:x + w + 4, 3] = 255
+Image.fromarray(col[..., :3]).save(out + '/planten.webp', quality=82, method=6); a = Image.fromarray(col[..., 3]); Image.merge('RGB', (a, a, a)).save(out + '/planten_a.webp', quality=60, method=6); Image.fromarray(nor).resize((N // 2, N // 2), Image.BOX).save(out + '/planten_n.webp', quality=80, method=6)
+
+# hele bomen voor in de verte: een rij per soort, acht aanzichten naast elkaar
+F = Image.new('RGBA', (2048, 1024)); G = Image.new('RGB', (2048, 1024), (128, 128, 255))
+for j, (n, g) in enumerate(GREEN.items()):
+    for i in range(8): c, m = baked(f'{n}_rond{i}'); c = bleed(tone(c, **g)); al = np.asarray(c.getchannel('A').resize((256, 256), Image.BOX), np.float32) * 1.35; rgb = np.asarray(c.convert('RGB').resize((256, 256), Image.BOX)); al[:2] = al[:, :3] = al[:, -3:] = 0; M = np.asarray(m).copy(); M[np.asarray(c)[..., 3] < 90] = (128, 128, 190); F.paste(Image.fromarray(np.dstack([rgb, al.clip(0, 255).astype('u1')])), (i * 256, j * 256)); G.paste(Image.fromarray(M).resize((256, 256), Image.BOX), (i * 256, j * 256))
+F.convert('RGB').save(out + '/bomen.webp', quality=80, method=6); b = F.getchannel('A'); Image.merge('RGB', (b, b, b)).save(out + '/bomen_a.webp', quality=60, method=6); G.resize((1024, 512), Image.BOX).save(out + '/bomen_n.webp', quality=80, method=6)
+
+# --- vormen ---
+blob = bytearray(); cells = {n: [round(v / N, 5) for v in (x, y, x + w, y + h)] for n, (x, y, w, h) in at.items()}
+def mesh(m, cell):
+    x0, y0, x1, y1 = cells[cell]; p = np.array(m['p']).reshape(-1, 3); n = np.array(m['n']).reshape(-1, 3); u = np.array(m['u']).reshape(-1, 2).clip(0.002, 0.998); s = float(np.abs(p).max()); v = np.zeros(len(p), np.dtype([('p', '<i2', 3), ('n', 'i1', 4), ('u', '<u2', 2), ('x', 'u1', 2)])); n /= np.maximum(np.linalg.norm(n, axis=1), 1e-6)[:, None]
+    v['p'] = np.round(p / s * 32767); v['n'][:, :3] = np.round(n * 127); v['u'] = np.round(np.stack([x0 + u[:, 0] * (x1 - x0), y0 + u[:, 1] * (y1 - y0)], 1) * 65535); o = len(blob); blob.extend(v.tobytes()); i = np.array(m['i'], '<u2'); blob.extend(i.tobytes() + b'\0' * (len(i) % 2 * 2)); return {'o': o, 'v': len(p), 'i': len(i), 's': round(s, 5)}
+head = {'cells': cells, 'trees': {n: {'trunk': mesh(info[n]['trunk'], n + '_stam'), 'cards': info[n]['cards'], 'view': [round(v, 3) for v in info[n]['view']], 'top': round(info[n]['top'], 3), 'mid': [round(v, 3) for v in info[n]['mid']]} for n in GREEN},
+        'plants': {n: {'mesh': [mesh(m, SAME.get(n, n) if m['kind'] == 'blad' else 'pachira_stam') for m in info[n]['mesh']], 'half': [round(v, 4) for v in info[n]['half']]} for n in plants}}
+j = json.dumps(head, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4); open(out + '/planten.bin', 'wb').write(len(j).to_bytes(4, 'little') + j + bytes(blob))
+if os.environ.get('KIJK'): S = Image.new('RGB', (N, N), (150, 160, 190)); S.paste(Image.fromarray(col[..., :3]), (0, 0), a); S.resize((1500, 1500)).save(os.environ['KIJK'])
+print(*(f'{n} {os.path.getsize(os.path.join(out, n)) // 1024} kB' for n in ('planten.webp', 'planten_a.webp', 'planten_n.webp', 'planten.bin', 'bomen.webp', 'bomen_a.webp', 'bomen_n.webp')))

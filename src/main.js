@@ -96,7 +96,7 @@ async function buildTrack() {
   world.real = realId(world.id); let pair = null; // foto's en weerkaatst licht, op banen die daarvoor gemaakt zijn
   if (world.track.real) { if (q.bounce) for (const p of bakeBounce(world, world.track.look)) { prog(0.6 + p * 0.02); await tick(); } if (q.photo) { prog(0.62, 'Foto\'s van rots en grond laden'); pair = await loadPhotos(world.track.real.photos, q.tex * 2, q.high); } }
   let scan = null; if (q.scan && world.track.real?.rocks) { prog(0.62, 'Rotsen uitladen'); await tick(); scan = await loadScan(world.track.real.rocks, q.high ? 1024 : 512, q.high); }
-  const plants = q.flora && world.track.real?.plants ? await loadPlants(world.track.real.plants, q.high ? 2048 : 1024, q.high) : null;
+  const plants = q.flora && world.track.real?.plants ? await loadPlants(world.track.real.plants, q.high || q.fine ? 2048 : 1024, q.high, q.label !== 'laag') : null;
   setReal(pair, world); prog(0.62, 'Zand en rots mengen'); await tick(); bakeTextures(world); bakeMix(renderer); prog(0.75, 'Lucht schilderen'); await tick();
   sky?.dispose(); sky = makeSky(renderer, q.sky, light); lidUp = null; scene.environment = sky.env; scene.environmentIntensity = L.env; scene.add(sky.dome);
   prog(0.82, 'Stenen neerleggen'); await tick(); land = buildLandscape(world, scene, q, scan, plants); post?.look(world.track.look); show = new Spectacle(world, scene, q, land.culler); drawMap(); old?.dispose(); was?.dispose();

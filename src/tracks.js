@@ -76,10 +76,10 @@ export const TRACKS = {
     paths: [{ mud: 0, side: 1, pre: 42, post: 42, off: 23, ease: 66 }, { mud: 1, side: 1, pre: 65, post: 45, off: 18, ease: 90 }, { mud: 4, side: -1, pre: 48, post: 62, ease: 72 }, { mud: 5, side: -1, off: 23, ease: 66 }],
     fords: [[[15, 187], 17], [[245, -312], 16], [[-262, -285], 16], [[-262, 330], 17]],
     arch: null, log: [-78, 30], ruin: [302, 82], falls: true, // omgevallen woudreus en tempelpoort over de baan, waterval bij de plas met de hoogste oever
-    // plants: aantal bomen; kinds: hoe sterk de ondergrond wisselt; dust: hoeveel er stuift; lush: 1 = begroeid, met groene grond en bemoste rots
+    // plants: aantal bomen; erode: hoe diep regen de hellingen uitslijt; kinds: hoe sterk de ondergrond wisselt; dust: hoeveel er stuift; lush: 1 = begroeid, met groene grond en bemoste rots
     land: { mesa: 0.02, tall: 0.6, dune: 1.25, step: 17, rocks: 520, bush: 0, plants: 2100, kinds: 0.4, dust: 0.3 },
     look: { tone: [1, 1, 1, 0], haze: [0.66, 1.06, 1.12], dust: [0.72, 0.80, 0.82], expo: 0.92, lush: 1 },
-    real: { photos: ['mosrots', 'rots', 'bladeren', 'bosgrond', 'grind', 'modder'], rocks: 'keien', rock: [0.17, 0.18, 0.10], ground: [0.12, 0.14, 0.05], mud: [0.12, 0.070, 0.040] },
+    real: { photos: ['mosrots', 'rots', 'bladeren', 'bosgrond', 'grind', 'modder'], rocks: 'keien', plants: 'planten', rock: [0.17, 0.18, 0.10], ground: [0.12, 0.14, 0.05], mud: [0.12, 0.070, 0.040] },
   },
   strand: {
     name: 'Schuimkust', desc: 'Breed strand waar de golven over de baan spoelen, daarna duinen, slik en kliffen. Rijden door de branding koelt je boost.', best: 'best.strand', laps: 2,
@@ -197,9 +197,9 @@ export const TRACKS = {
     // watervallen. raam = voor het open raam van de grot, uitgang = over de weg heen, waar je de grot verlaat; anders naast de weg: plek langs de baan, kant, halve breedte en hoogte
     cascades: [{ raam: true, half: 21 }, { uitgang: true, half: 10 }, { at: [100, -232], side: 1, half: 6, high: 27 }, { at: [-399, -18], side: -1, half: 4, high: 30 }, { at: [-62, -118], side: 1, half: 3, high: 22, off: 9 }],
     river: { stream: [[-134, 2, 3.2, 12], [-112, -2, 3.2, 9], [-92, -6, 3.2, 8], [-60, 4, 3.15, 7], [-20, 6, 3.1, 6], [20, 14, 2.95, 7], [62, -14, 2.75, 7], [105, 6, 2.55, 6], [150, 26, 2.42, 7], [200, 30, 2.36, 7], [242, 48, 2.28, 9], [262, 72, 2.2, 11]], pools: [[-132, 0, 3.2, 21, 30], [266, 78, 2.2, 20, 17]] },
-    land: { mesa: 0.05, tall: 0.72, dune: 1.25, step: 17, rocks: 640, bush: 0, plants: 2600, kinds: 0.4, dust: 0.22 },
+    land: { mesa: 0.05, tall: 0.72, dune: 1.25, step: 17, rocks: 640, bush: 0, plants: 2600, erode: 1, kinds: 0.4, dust: 0.22 },
     look: { tone: [1, 1, 1, 0], haze: [0.72, 1.05, 1.06], dust: [0.72, 0.80, 0.82], expo: 0.95, lush: 1 },
-    real: { photos: ['mosrots', 'rots', 'bladeren', 'bosgrond', 'grind', 'modder'], rocks: 'keien', plants: 'planten', rock: [0.17, 0.18, 0.10], ground: [0.12, 0.14, 0.05], mud: [0.12, 0.070, 0.040] },
+    real: { photos: ['zoutwand', 'rots', 'bladeren', 'bosgrond', 'grind', 'modder'], rocks: 'keien', plants: 'planten', rock: [0.17, 0.18, 0.10], ground: [0.12, 0.14, 0.05], mud: [0.12, 0.070, 0.040] },
   },
   hemel: {
     name: 'Hemelkam', desc: 'Smalle bergkam hoog boven de wolken. Spring over het ravijn, of rijd eromheen over de richel.', best: 'best.hemel', laps: 2,
