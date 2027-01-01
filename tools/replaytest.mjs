@@ -12,7 +12,7 @@ for (const id of Object.keys(TRACKS)) {
   }
   let worst = 0, turn = 0, sum = 0, n = 0; for (const [t, cars] of truth) if (t < rec.end) cars.forEach(([p, q], i) => { const s = rec.at(i, t), d = dist(s.p, p); if (rec.events.some((x) => x.id === i && Math.abs(x.T - t) < 0.15)) return; worst = Math.max(worst, d); sum += d; n++; turn = Math.max(turn, 1 - Math.abs(s.q.reduce((a, v, k) => a + v * q[k], 0))); });
   check(`${id}: opname klopt`, sum / n < 0.01 && worst < 0.3 && turn < 0.004, `gemiddeld ${(sum / n * 1000).toFixed(1)} mm, hooguit ${(worst * 100).toFixed(1)} cm`);
-  console.log(`  opnemen kost ${(cost / frames * 1000).toFixed(1)} microseconden per beeld, ${(rec.blocks.length * 512 * 12 * (12 + 28 + 16) / 1e6).toFixed(1)} MB`);
+  console.log(`  opnemen kost ${(cost / frames * 1000).toFixed(1)} microseconden per beeld, ${(rec.blocks.length * 512 * 12 * (12 + 28 + 17) / 1e6).toFixed(1)} MB`);
   const clips = highlights(rec), kinds = new Set(clips.map((c) => c.kind)); check(`${id}: momenten gekozen`, clips.length >= 3 && kinds.size === 2 && clips.every((c, i) => !i || c.from >= clips[i - 1].to), clips.map((c) => `${c.title} (${c.sub})`).join('; '));
   const old = w.life.boulders, R = new Replay(rec, clips); let seen = 0, all = 0, low = 0, near = 0, fast = 0, wrecks = 0, gone = 0, slowest = 0;
   clips.forEach((c, i) => {
