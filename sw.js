@@ -6,6 +6,7 @@ const FILES = ['./', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 
   ...['wand', 'rots', 'zand', 'aarde', 'grind', 'modder', 'zoutwand', 'zout', 'zoutweg', 'mosrots', 'bladeren', 'bosgrond', 'bergwand', 'sneeuw', 'strand', 'lavawand'].flatMap((n) => [`textures/${n}.webp`, `textures/${n}_n.webp`]),
   'textures/keien.bin', ...[0, 1, 2, 3, 4].flatMap((n) => [`textures/keien_${n}.webp`, `textures/keien_${n}_n.webp`]),
   'textures/planten.webp', 'textures/planten_a.webp',
+  'src/relay.js',
   'vendor/BufferGeometryUtils.js', 'vendor/anton.woff2', 'vendor/three.core.js', 'vendor/three.module.js', 'vendor/trystero.js'];
 let offline = false; // wordt per keer laden bepaald, zodat oude en nieuwe bestanden niet door elkaar lopen
 
