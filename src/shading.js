@@ -592,7 +592,7 @@ export function scanMaterial(scan, k) {
 }
 export function propMaterial(opts, extra = {}) { const { roughness, metalness, ...o } = opts; return patchFast(new THREE.MeshLambertMaterial(o), { normal: false, ...extra, key: 'prop' + (extra.key || '') }); }
 
-// Autolak met livrei, stof en modder. aMat per hoekpunt: ruwheid, metaal, licht (1 lamp, 2 remlicht), lak (1 = krijgt livrei).
+// Autolak met livrei, stof en modder. aMat per hoekpunt: ruwheid, metaal, licht (1 lamp, 2 remlicht, onder nul = kleding, zie gear.js), lak (1 = krijgt livrei).
 // aRig: bot (zie crew.js) en hoe ingesloten het hoekpunt ligt (omgevingsschaduw). pose = stand van de losse onderdelen (hangend, klapperend of weg), aDent = deuken (zie dents.js).
 // uDirt = modder, remlicht, verbrand, stof. uWet = hoe nat de modder nog is. uWh = plaats van de wielen, waar de modder vandaan komt.
 const RIG = { pars: 'attribute vec2 aRig; attribute float aPart; attribute vec4 aDent; uniform mat4 uPart[8]; uniform mat4 uBone[12];', vert: 'transformed += aDent.xyz; if (aRig.x > 0.5) transformed = (uBone[int(aRig.x+0.5)]*vec4(transformed,1.0)).xyz; if (aPart > 0.5) transformed = (uPart[int(aPart+0.5)]*vec4(transformed,1.0)).xyz;' };
@@ -618,7 +618,7 @@ export function carMaterial(opts, { dirt, wet, rinse, wh, liv, seam, pose, bones
     vpars: (vertexMat ? 'attribute vec4 aMat; varying vec4 vMat; varying float vOcc,vHurt;' + RIG.pars : dent ? 'attribute vec4 aDent;' : '') + (instanced ? 'attribute vec4 aDirt; varying vec4 vDirt;' : ''), vert: (vertexMat ? 'vMat = aMat; vOcc = aRig.y; vHurt = aDent.w;' + RIG.vert : dent ? 'transformed += aDent.xyz;' : '') + (instanced ? 'vDirt = aDirt;' : ''),
     pars: (vertexMat ? 'varying vec4 vMat; varying float vOcc,vHurt;' : '') + (liv ? 'uniform vec4 uLiv,uSeam[2];' : '') + (instanced ? 'varying vec4 vDirt;\n#define uDirt vDirt\n#define uWet vDirt.y' : 'uniform vec4 uDirt,uRinse; uniform float uWet; uniform vec4 uWh;') + /* glsl */ `
     float splash(float z, float y){ return exp(-1.5*abs(z+0.55))*(1.0-smoothstep(0.15,1.15,y)); }`, color: /* glsl */ `
-    vec3 lp = vLP; float scuff = 0.0, lampOn = 1.0; newR = roughness; float newM = metalness, lampK = 0.0;
+    vec3 lp = vLP; float scuff = 0.0, lampOn = 1.0; newR = roughness; float newM = metalness, lampK = 0.0, gearH = 0.0;
     ${vertexMat ? 'newR = vMat.x; newM = vMat.y; lampK = step(0.5,vMat.z); occ = vOcc*(1.0-0.35*vHurt);' : ''}
     ${liv ? /* glsl */ `if (vMat.w > 0.5) { // livrei: scherpe banen in plaats van losse vlakken
       float y0 = lp.y-uWh.z, st = uLiv.a, a = 0.0, q = lp.z+y0*0.85, e = fwidth(q)*0.8+1e-4;
@@ -641,13 +641,26 @@ export function carMaterial(opts, { dirt, wet, rinse, wh, liv, seam, pose, bones
       diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb*0.42, vec3(0.16,0.145,0.135), 0.45), prim*0.85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44,0.42,0.40)*(0.6+0.8*h1), bare); newR = mix(mix(newR,0.72,prim), 0.42, bare); newM = mix(newM*(1.0-prim*0.6), 0.75, bare); diffuseColor.rgb *= 1.0-0.6*fo; scuff = max(prim,fo);
       float dead = smoothstep(0.30,0.42,vHurt)*lampK; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03), dead*0.8); lampOn = 1.0-dead;
     }` : ''} // steenslag en schade
+    ${vertexMat ? /* glsl */ `if (vMat.z < -0.5) { // kleding van de bestuurder (zie gear.js): -1 stof, -2 hard kunststof, -3 leer en rubber
+      vec2 gq = vec2(lp.x+lp.z*0.83, lp.y-lp.z*0.47+lp.x*0.21); vec4 g1 = texture2D(tRock, gq*1.9), g2 = texture2D(tRock, gq.yx*6.7+0.31); float nearK = 1.0-smoothstep(3.0,9.0,length(vWP-cameraPosition)), lum = dot(diffuseColor.rgb,vec3(0.3,0.6,0.1));
+      float soil = smoothstep(0.50,0.80,g1.b*0.62+g2.b*0.38+(1.0-occ)*0.22);
+      if (vMat.z > -1.5) { // stof: verschoten plekken, een fijn weefsel en ingewreven stof
+        vec2 w = gq*820.0; diffuseColor.rgb *= 0.86+0.28*g1.b+nearK*0.13*sin(w.x)*sin(w.y)*(1.0-smoothstep(0.6,2.2,length(fwidth(w)))); gearH = g1.b*0.0050+g2.b*0.0013;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.150,0.095,0.060)*(0.7+0.6*g2.b), soil*0.16);
+      } else if (vMat.z > -2.5) { // kunststof: fijne krassen en doffe, afgesleten plekken
+        float cr = smoothstep(0.70,0.80,texture2D(tRock, vec2(gq.x*2.1+gq.y*9.0, gq.y*1.3-gq.x*0.8)).b); diffuseColor.rgb = mix(diffuseColor.rgb*(0.86+0.28*g2.b), diffuseColor.rgb*1.5+0.02, cr*0.4); newR = clamp(newR+0.30*(g1.b-0.45)+0.25*soil, 0.2, 0.95);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.145,0.092,0.060), soil*0.14); gearH = g2.b*0.0005;
+      } else { // leer en rubber: korrel en aangekoekt zand
+        diffuseColor.rgb *= 0.75+0.5*g2.b; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.150,0.092,0.056)*(0.7+0.6*g1.b), soil*0.34); newR = clamp(newR+0.25*(g1.b-0.5), 0.3, 0.95); gearH = g2.b*0.0018;
+      } gearH *= nearK;
+    }` : ''}
     float thick = uDirt.x*(0.08+1.15*base) + (a1.b-0.55)*0.75*min(1.0,uDirt.x*3.0) + (a2.b-0.5)*0.55*min(1.0,uDirt.x*3.0) + (1.0-occ)*0.45*min(1.0,uDirt.x*3.0) - 0.55; // modder kruipt in de hoeken
     float run = 0.0, rill = 0.0; ${instanced ? '' : /* glsl */ `if (uRinse.x > 0.004) { // afspoelen: onder de waterlijn schoon, erboven banen waar het water langs loopt, met modder die in de luwte blijft zitten
       float ac = lp.z+lp.x*0.83, r1 = texture2D(tRock, vec2(ac*0.95+0.13, lp.y*0.07+uRinse.z*0.035)).b, r2 = texture2D(tRock, vec2(ac*2.9, lp.y*0.16+uRinse.z*0.11)).b, side = 1.0-smoothstep(0.55,0.95,abs(vWN.y)), hgt = lp.y-uWh.w-uRinse.y*1.15+(a1.b-0.5)*0.9+(r2-0.5)*0.5;
       rill = smoothstep(0.50,0.68,r1*0.62+r2*0.38)*side; run = uRinse.x*max((1.0-smoothstep(-0.16,0.16,hgt))*min(1.0,uRinse.x+0.35), rill*0.75); run *= 1.0-0.55*(1.0-occ);
       thick -= run*0.95; }`}
     float dm = smoothstep(0.0,0.09,thick)*(1.0-lampK*0.75), wetK = max(uWet*(0.55+0.45*a1.b), ${instanced ? '0.0' : 'min(1.0,uRinse.x*1.4)'});
-    float film = clamp(uDirt.w*(0.22+0.42*max(vWN.y,0.0)+0.55*base+0.9*(1.0-occ))*(0.45+0.9*a1.b),0.0,0.85)*(1.0-lampK*0.8)*(1.0-0.9*run);
+    float film = clamp(uDirt.w*(0.22+0.42*max(vWN.y,0.0)+0.55*base+0.9*(1.0-occ))*(0.45+0.9*a1.b),0.0,0.85)*(1.0-lampK*0.8)*(1.0-0.9*run)${vertexMat ? '*(vMat.z < -0.5 ? 0.30 : 1.0)' : ''};
     ${vertexMat ? 'totalEmissiveRadiance += (vMat.z > 1.5 ? vec3(1.0,0.028,0.008)*uDirt.y : vMat.z > 0.5 ? vec3(1.0,0.78,0.50)*vColor.rgb*vColor.rgb*(2.6+7.0*uNight)*(1.0-uDirt.z) : vec3(0.0))*(1.0-dm*0.7)*lampOn;' : ''}
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45,0.295,0.19)*uDust, film);
     vec3 mudC = mix(vec3(0.30,0.18,0.11), vec3(0.125,0.068,0.040), wetK)*mix(vec3(1.0),uDust,0.7)*(0.62+0.75*a2.b); mudC = mix(mudC, vec3(0.74,0.80,0.88)*(0.72+0.45*a2.b), uSnow); // in de sneeuw blijft er sneeuw plakken
@@ -655,8 +668,8 @@ export function carMaterial(opts, { dirt, wet, rinse, wh, liv, seam, pose, bones
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), uDirt.z*0.85);
     float dcl = max(max(film,dm),uDirt.z); newR = mix(mix(newR, 0.85, max(film,uDirt.z)), mix(0.92,0.46,wetK), dm); newM *= 1.0-dcl; wetness = 1.0; newR *= 1.0-0.45*uRain*(1.0-uSnow); // nat van de regen
     ${instanced ? '' : 'if (uRinse.x > 0.004) { float sil = uRinse.x*(1.0-dm)*min(1.0,uDirt.x*2.5)*(1.0-lampK); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20,0.115,0.066)*mix(vec3(1.0),uDust,0.7), sil*(1.0-uSnow)*(0.22+0.55*rill*(0.5+a2.b))); newR *= 1.0-0.4*uRinse.x*(1.0-dm); }'} // dun bruin water over de lak`,
-    normal: bump ? /* glsl */ `if (thick > -0.05 && uDirt.x > 0.02) { // modder ligt zichtbaar dik op de lak
-      float hM = smoothstep(-0.05,0.40,thick)*0.030 + a2.b*dm*0.022; vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition), R1 = cross(sY,normal), R2 = cross(normal,sX); float dt0 = dot(sX,R1);
+    normal: bump ? /* glsl */ `if ((thick > -0.05 && uDirt.x > 0.02) || vMat.z < -0.5) { // modder ligt zichtbaar dik op de lak, en stof en leer hebben reliëf
+      float hM = uDirt.x > 0.02 ? smoothstep(-0.05,0.40,thick)*0.030 + a2.b*dm*0.022 : 0.0; hM += gearH; vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition), R1 = cross(sY,normal), R2 = cross(normal,sX); float dt0 = dot(sX,R1);
       vec3 gr = sign(dt0)*(clamp(dFdx(hM),-0.009,0.009)*R1+clamp(dFdy(hM),-0.009,0.009)*R2); normal = normalize(abs(dt0)*normal-gr); }` : '',
     metal: 'float metalnessFactor = newM;', shine: vertexMat ? `if (uMirror.w > 0.5 && newR < 0.5) { // rotsen, wagens en vuur in de lak
       vec3 rV = normalize(vWP-cameraPosition), rR = reflect(rV, inverseTransformDirection(normal, viewMatrix)); if (distance(vWP,cameraPosition) < 45.0) { vec4 mi = mirror(vWP+rR*0.35, rR); mi.a *= 1.0-smoothstep(0.2,0.5,newR);
