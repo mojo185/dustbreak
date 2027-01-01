@@ -3,7 +3,7 @@ import { LIGHTS, sunOf } from './light.js';
 import { fbm, vnoise, clamp, lerp, smooth, rng } from './noise.js';
 import { TRACKS } from './tracks.js';
 import { Soil } from './soil.js';
-import { plantTrees, canopyShade, findFalls } from './jungle.js';
+import { plantTrees, plantPalms, canopyShade, findFalls } from './jungle.js';
 import { Life } from './life.js';
 import { Coast } from './coast.js';
 import { Eruption, rise } from './eruption.js';
@@ -363,6 +363,7 @@ export function buildWorld(id = 'ravijn') {
   // Publiek, breekbare spullen en losse rotsen. Tenten en busjes komen ook als onzichtbare steen in de lijst.
   const life = new Life({ routes, main, branches, jumps, fords, bridges, waterAt: coast ? (x, z) => (coast.d(x, z) < 17 ? 1 : waterAt(x, z)) : waterAt, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, trees, arch, belt, ruin, log, lift, pier, falls, cave, gap, flight, bare, hotAt: hot ? sampler(hot) : null, isle: T.isle });
   if (T.cone) life.fury = new Eruption({ main, jumps, height, mudAt: sampler(mud), hotAt: sampler(hot), cone: T.cone }, life, bumps);
+  const palms = land.palms ? plantPalms({ routes, edgeAt: sampler(edge), height, normal, rocks, coast, life, mudAt: sampler(mud), jumps }, land.palms) : []; for (const t of palms) if (sampler(edge)(t.x, t.z) < 14) rocks.push({ x: t.x, z: t.z, y: t.y + 0.9, r: 0.72, hidden: true });
   const grid = new Map(), key = (x, z) => (Math.floor(x / 8) + 200) * 1000 + Math.floor(z / 8) + 200;
   for (const k of rocks) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = key(k.x + a * 8, k.z + b * 8); (grid.get(q) || grid.set(q, []).get(q)).push(k); }
   const rocksNear = (x, z) => grid.get(key(x, z)) || [];
@@ -378,7 +379,7 @@ export function buildWorld(id = 'ravijn') {
   if (seen) { const own = new Set(under.cells.map((c) => c.o)); for (let o = 0; o < M; o++) if (!own.has(o)) seen.H[o] = H[o]; seen.kind = kind.slice(); for (const { o } of under.cells) if (under.hot[o] < 3) seen.kind[o] = Math.max(Math.min(kind[o], 1), smooth(3, 1.5, under.hot[o])) + smooth(0.9, -0.9, under.hot[o]); }
   const heat = hot ? hot.map((d) => smooth(34, 9, d)) : null, kindAt = sampler(kind);
 
-  Object.assign(world, { id, track: T, routes, main, branch, paths, branches, jumps, fords, waterAt, H, dist, side, edge, mud, kind, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), kindAt, heatAt: heat ? sampler(heat) : null, lavaAt: hot ? (x, z) => clamp((kindAt(x, z) - 1) * 1.6) : null, flows, bridges, seen, hotAt: hot ? sampler(hot) : null, isle: T.isle, stumps, rocks, rocksNear, arch, belt, ruin, log, falls, lake, lift, huts, trees, life, slick: land.slick || 0, grip: land.grip ?? 1, suck: land.suck ?? 1, coast, pier, wreck, tower, cave, cascades, river, bare, gap, flight, abyss: T.abyss });
+  Object.assign(world, { id, track: T, routes, main, branch, paths, branches, jumps, fords, waterAt, H, dist, side, edge, mud, kind, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), kindAt, heatAt: heat ? sampler(heat) : null, lavaAt: hot ? (x, z) => clamp((kindAt(x, z) - 1) * 1.6) : null, flows, bridges, seen, hotAt: hot ? sampler(hot) : null, isle: T.isle, stumps, rocks, rocksNear, arch, belt, ruin, log, falls, lake, lift, huts, trees, palms, life, slick: land.slick || 0, grip: land.grip ?? 1, suck: land.suck ?? 1, coast, pier, wreck, tower, cave, cascades, river, bare, gap, flight, abyss: T.abyss });
   // Nevel en water van een waterval koelen de motor, zie vehicle.js: 1 = net zo goed als regen, 3 = recht onder het vallende water
   world.sprayAt = cascades.length ? (x, z) => { let m = 0; for (const f of cascades) { const px = x - f.x, pz = z - f.z, a = px * f.dx + pz * f.dz, s = Math.abs(px * f.dz - pz * f.dx) - f.half; if (f.uitgang) { if (s < 6) m = Math.max(m, 3 * smooth(2.5, 1, Math.abs(a - 2.6)), smooth(16, 6, Math.abs(a - 2.6))); continue; } m = Math.max(m, smooth(16, 4, s) * smooth(-18, -8, a) * smooth(f.raam ? 52 : 24, 10, a)); } return m; } : null;
   world.soil = new Soil(world, SIZE); // modderlaag waar de wielen sporen in drukken
@@ -414,7 +415,7 @@ export function* bakeLight(world, light = 'dag') {
   };
   const b1 = blur(H, 3), b2 = blur(H, 14); yield 0.95;
   for (let o = 0; o < W * W; o++) ao[o] = clamp(1 - Math.max(0, b1[o] - H[o]) * 0.2 - Math.max(0, b2[o] - H[o]) * 0.028, 0.18, 1);
-  if (world.trees.length) canopyShade(world, sun, ao, W, CELL, HALF, SUN); // gevlekte schaduw onder het bladerdak
+  if (world.trees.length || world.palms.length) canopyShade(world.trees.length ? world : { trees: world.palms }, sun, ao, W, CELL, HALF, SUN); // gevlekte schaduw onder het bladerdak
   // In de grot komt geen zon. Bij de uiteinden en achter het open raam valt nog hemellicht naar binnen.
   if (world.cave) { const c = world.cave; for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const x = i * CELL - HALF, z = j * CELL - HALF; if (c.far(x, z, 30)) continue; const k = c.cover(x, z); if (k <= 0) continue; const o = j * W + i; sun[o] = lerp(sun[o], 0.42 * smooth(0.62, 1, c.glow(x, z)), k); ao[o] = lerp(ao[o], c.glow(x, z), k); } }
   // Onder het wolkendek vallen geen scherpe schaduwen, en in de lucht boven de kloven staat een wagen in de volle zon

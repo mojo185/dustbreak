@@ -8,6 +8,7 @@ import { SURF, GAP, UP, shore, beach } from './coast.js';
 import { HALF } from './world.js';
 import { Field } from './culling.js';
 import { Hurricane } from './hurricane.js';
+import { Palms } from './palms.js';
 
 const TAU = Math.PI * 2;
 const tint = (g, c) => { if (g.index) g = g.toNonIndexed(); const k = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); g.deleteAttribute('uv'); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
@@ -122,5 +123,5 @@ export function buildCoast(world, scene, q, culler) {
   if (world.pier) buildPier(world, scene, r, culler, wood); if (world.wreck) buildWreck(world, scene, culler); if (world.tower) buildTower(world, scene, culler, wood);
   { const l = []; for (let x = -455; x < 470; x += 84) { if (Math.abs(x - (world.pier?.x ?? 1e4)) < 34 || Math.abs(x - (world.wreck?.x ?? 1e4)) < 46) continue; for (let s = 13, k = 0; s < 60; s += 1.5, k++) { const X = x + (r() - 0.5) * 0.35 + (k & 1) * 0.5, z = shore(x) + s, top = lerp(0.75, 0.15, clamp((s - 13) / 47)) + (r() - 0.5) * 0.25; d.position.set(X, top - 2.2, z); d.rotation.set((r() - 0.5) * 0.09, r() * 6, (r() - 0.5) * 0.09); d.scale.set(1, 1, 1); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: 3 }); } }
     fields.push(new Field(scene, l, { geo: tint(new THREE.CylinderGeometry(0.17, 0.2, 4.4, 7), 0x4a3c2e), mat: wood, max: () => 260 * q.view })); } // paalhoofden
-  const gulls = buildGulls(scene, world); fields.push({ update() { gulls.visible = q.surf && U.uSea.value.z < 0.5; } }); if (world.track.gale) fields.push(new Hurricane(world, scene, q)); return fields; // in de orkaan schuilen de meeuwen
+  const gulls = buildGulls(scene, world); fields.push({ update() { gulls.visible = q.surf && U.uSea.value.z < 0.5; } }); const palms = world.palms.length ? new Palms(world, scene, q) : null, storm = world.track.gale ? new Hurricane(world, scene, q) : null; if (storm) { if (palms) storm.map = palms.map; fields.push(storm); } if (palms) fields.push(palms); return fields; // in de orkaan schuilen de meeuwen
 }
