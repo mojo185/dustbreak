@@ -485,7 +485,7 @@ function frame(dt) {
   const f = state === 'menu' ? 0 : 18, ea = Math.cos(eyes.a), eb = Math.sin(eyes.a), tx = film ? film.t[0] : p.p[0] + (p.f[0] * ea - p.f[2] * eb) * f, tz = film ? film.t[2] : p.p[2] + (p.f[2] * ea + p.f[0] * eb) * f; /* scherpe schaduwen waar je kijkt */ aimSun(tx, film ? film.t[1] - 0.6 : p.p[1], tz);
   renderer.info.reset(); const s = Math.abs(p.speed); flushSoil(renderer, world.soil, camera.position.x, camera.position.z, q.high ? 24 : 10);
   // het oog went aan licht en donker: in de schaduw van de wanden gaat de belichting langzaam omhoog
-  expose(dt); post.film?.track(camera, race.cars, dt, !!film?.cut); lens.draw(renderer); post.render(scene, camera, sunDir, { time: (U.uTime.value * 7) % 10, blur: (q.blur === 1 || (q.blur === 2 && !post.film)) && post.fx === 1 && (state === 'race' || state === 'done') ? (smooth(16, 60, s) * 0.10 + (p.boosting ? 0.07 : 0)) * Math.abs(ea) : 0, lens: lens.on, tL: lens.rt.texture, lpx: lens.px, flash, sat, expo, boost: p.boosting ? 1 : 0, storm: weather.gale ? 0 : weather.here });
+  expose(dt); post.film?.track(camera, race.cars, dt, !!film?.cut); if (q.light) post.film?.air(sun, race.cars, soaked() || state === 'menu' ? 0 : world.track.land.dust ?? 1, dt); lens.draw(renderer); post.render(scene, camera, sunDir, { time: (U.uTime.value * 7) % 10, blur: (q.blur === 1 || (q.blur === 2 && !post.film)) && post.fx === 1 && (state === 'race' || state === 'done') ? (smooth(16, 60, s) * 0.10 + (p.boosting ? 0.07 : 0)) * Math.abs(ea) : 0, lens: lens.on, tL: lens.rt.texture, lpx: lens.px, flash, sat, expo, boost: p.boosting ? 1 : 0, storm: weather.gale ? 0 : weather.here });
 }
 let last = 0, fpsT = 0, fpsN = 0, smooth_ = 1 / 60, pace = new Pace(), rhythm = new Rhythm();
 function loop(t) {

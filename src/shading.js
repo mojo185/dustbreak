@@ -9,8 +9,9 @@ import { SURF, RUN, UP } from './coast.js';
 import { AIR, airHaze, lowSun } from './air.js';
 
 export const LAMPS = 8; // zoveel koplampen verlichten hooguit tegelijk de weg
+export const SHAFT = 4; // zoveel stofwolken achter wagens tellen mee in het zonlicht in de lucht
 export const sunDir = new THREE.Vector3(...SUN);
-export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tStorm: { value: null }, /* zie sand.js */ tSand: { value: null }, tTrack: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, tPhoto: { value: null }, tPhotoN: { value: null }, tBounce: { value: null }, uSun: { value: sunDir }, uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uSnow: { value: 0 }, uLava: { value: 0 }, uFury: { value: 0 }, /* kracht van de uitbarsting, zie eruption.js */ uSea: { value: new THREE.Vector4(0, 1, 0, 0) }, /* klok van de golven, details aan, orkaan, hoe hoog de golven oplopen (0 = geen kust) */ uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) }, fogNear: { value: 0 }, fogFar: { value: 0 },
+export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tStorm: { value: null }, /* zie sand.js */ tSand: { value: null }, tTrack: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, tPhoto: { value: null }, tPhotoN: { value: null }, tBounce: { value: null }, uSun: { value: sunDir }, uLean: { value: new THREE.Vector2() }, /* zoveel meter schuift de gebakken schaduw op per meter hoogte */ uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uSnow: { value: 0 }, uLava: { value: 0 }, uFury: { value: 0 }, /* kracht van de uitbarsting, zie eruption.js */ uSea: { value: new THREE.Vector4(0, 1, 0, 0) }, /* klok van de golven, details aan, orkaan, hoe hoog de golven oplopen (0 = geen kust) */ uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) }, fogNear: { value: 0 }, fogFar: { value: 0 },
   // spiegelbeeld: het vorige beeld met de afstand in alfa, de camera waarmee het gemaakt is, en (aan, stappen, groei per stap, lak). uFire: vuur dat licht geeft, plaats en sterkte, sterkste eerst (zie blast.js)
   tMir: { value: null }, uMirVP: { value: new THREE.Matrix4() }, uMirror: { value: new THREE.Vector4(0, 16, 1.6, 0) },
   // licht en weer, zie light.js: zon en hemel als verhouding tot de dag, nevel, nacht, regen, bliksem (richting en felheid) en koplampen (per lamp: plek en kracht, richting en bundel, dwarsrichting en halve afstand tussen de twee lampen)
@@ -19,7 +20,7 @@ let peak = 0, air = null; // baan boven de wolken: hoogte van het wolkendek onde
 let dusty = [1, 1, 1], lid = null, above = false, white = [0, 0, 0, 0]; // baan door de wolken (zie clouds.js): onder- en bovenkant van het dek, zit de camera erboven, en het wit als hij er midden in zit
 let lit = false; // branden de koplampen in deze race?
 // Sfeer van een baan: kleurtoon van de grond, kleur van de nevel en van het stof. De nevelkleur loopt via scene.fog, dan krijgt elk materiaal hem vanzelf.
-export function setLook(look, scene, light = 'dag', scatter = true, deck = null) { lid = deck; dusty = look.dust; above = false; white = [0, 0, 0, 0]; sunDir.set(...sunOf(light)); U.uNight.value = LIGHTS[light].night; U.uRain.value = LIGHTS[light].rain; lit = LIGHTS[light].lamps > 0; peak = look.peak || 0; air = (peak || lid) && scatter ? lowSun(sunDir.toArray(), light) && airHaze(sunDir.toArray(), light) : null; dark = 0; grey = false; shine(light); U.uTone.value.set(...look.tone); U.uLush.value = look.lush || 0; U.uSnow.value = look.snow || 0; U.uLava.value = look.lava || 0; U.uSea.value.w = look.sea || 0; U.uDust.value.set(...look.dust); U.fogColor.value.setRGB(...look.haze); scene.fog.color.copy(U.fogColor.value); }
+export function setLook(look, scene, light = 'dag', scatter = true, deck = null) { lid = deck; dusty = look.dust; above = false; white = [0, 0, 0, 0]; sunDir.set(...sunOf(light)); U.uLean.value.set(sunDir.x, sunDir.z).divideScalar(sunDir.y * LIGHTS[light].lift); U.uNight.value = LIGHTS[light].night; U.uRain.value = LIGHTS[light].rain; lit = LIGHTS[light].lamps > 0; peak = look.peak || 0; air = (peak || lid) && scatter ? lowSun(sunDir.toArray(), light) && airHaze(sunDir.toArray(), light) : null; dark = 0; grey = false; shine(light); U.uTone.value.set(...look.tone); U.uLush.value = look.lush || 0; U.uSnow.value = look.snow || 0; U.uLava.value = look.lava || 0; U.uSea.value.w = look.sea || 0; U.uDust.value.set(...look.dust); U.fogColor.value.setRGB(...look.haze); scene.fog.color.copy(U.fogColor.value); }
 
 // Foto's als ondergrond (zie textures.js) en weerkaatst licht (zie bounce.js). Net als sneeuw zijn dit eigen versies van de shaders, dus wie ze uitzet betaalt er niets voor. Aanroepen voordat de materialen van een baan ontstaan.
 let photos = false, bounced = false;
@@ -228,26 +229,43 @@ export function bakeMix(renderer) {
 }
 export const BAKE_UV = `vec2 bakeUv(vec2 p){ return ((p+${HALF.toFixed(1)})/${CELL.toFixed(6)}+0.5)/${W.toFixed(1)}; }`;
 
+// Wagens in de schaduw: minder weerspiegeling van de lucht, want daar staan wanden voor. Gebeurt voordat de echte spiegelingen (mirror) erbij komen.
+// Het strooilicht wordt verdeeld als op de grond (patchFast): minder open lucht, en weerkaatst licht ook van boven. Anders zijn vooral de zijkanten te licht
+const SHADED = /* glsl */ `{ float skyR = smoothstep(-0.15,0.75,reflect(normalize(vWP-cameraPosition), inverseTransformDirection(normal, viewMatrix)).y);
+  #ifdef USE_ENVMAP
+  iblIrradiance *= mix(0.80,1.0,bake.r); radiance *= mix(mix(0.16,0.50,skyR),1.0,bake.r);
+  #ifdef USE_CLEARCOAT
+  clearcoatRadiance *= mix(mix(0.16,0.50,skyR),1.0,bake.r);
+  #endif
+  #endif
+}`;
 // Voegt gebakken zon en schaduw toe aan een standaardmateriaal, plus eigen kleur/ruwheid/normaal-code.
+// term = hoort bij een wagen. De schaduw van een rotswand trekt dan schuin over de carrosserie (onder eerder donker dan het dak), en in de schaduw
+// spiegelt laag bij de horizon donkere rots in plaats van heldere lucht.
 export function patch(mat, { pars = '', color = '', rough = '', normal = '', vpars = '', vert = '', vnorm = '', term = false, baked = true, key = '', uniforms = {}, metal = '', coat = '', shine = '' } = {}) {
   const no = noLamps(), real = realDefs(), rk = realKey();
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${vpars}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${term ? 'uniform vec2 uLean; varying vec2 vSunP;' : ''}\n${vpars}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${vnorm}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvLP = position;\n${vert}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 wq = vec4(transformed,1.0); vec3 wn = objectNormal;
         #ifdef USE_INSTANCING
           wq = instanceMatrix*wq; wn = mat3(instanceMatrix)*wn;
         #endif
-        vWP = (modelMatrix*wq).xyz; vWN = mat3(modelMatrix)*wn;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tGround; uniform vec3 uSun,uDust,uAmb; uniform float uSnow,uRain,uNight; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${real}${no}${FIRELIGHT}\n${shine ? MIRROR : ''}\n${pars}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); float newR = roughness; float wetness = 0.0, occ = 1.0;\n${color}`)
+        vWP = (modelMatrix*wq).xyz; vWN = mat3(modelMatrix)*wn;
+        ${term ? `vec4 wo = vec4(0.0,0.0,0.0,1.0);
+        #ifdef USE_INSTANCING
+          wo = instanceMatrix*wo;
+        #endif
+        vSunP = vWP.xz-uLean*clamp(vWP.y-(modelMatrix*wo).y+0.5,0.0,4.0);` : ''}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${term ? 'varying vec2 vSunP;' : ''}\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tGround; uniform vec3 uSun,uDust,uAmb; uniform float uSnow,uRain,uNight; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${real}${no}${FIRELIGHT}\n${shine ? MIRROR : ''}\n${pars}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); ${term ? 'bake.r = texture2D(tBake, bakeUv(vSunP)).r;' : ''} vec3 newN = normalize(vWN); float newR = roughness; float wetness = 0.0, occ = 1.0;\n${color}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = newR;\n${rough}`)
       .replace('#include <normal_fragment_maps>', normal ? `#include <normal_fragment_maps>\n${normal}` : '#include <normal_fragment_maps>')
-      .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${baked ? 'reflectedLight.directDiffuse*=bake.r; reflectedLight.directSpecular*=bake.r;' : ''}${term ? 'float tm = smoothstep(0.0,0.20,dot(normalize(vWN),uSun)); reflectedLight.directDiffuse*=tm; reflectedLight.directSpecular*=tm;' : ''}`)
-      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${baked ? 'float aoB=bake.g*occ; reflectedLight.indirectDiffuse*=aoB; reflectedLight.indirectSpecular*=mix(aoB,1.0,0.25)*(0.35+0.65*max(bake.r,wetness));\nreflectedLight.indirectDiffuse += diffuseColor.rgb*' + (bounced ? 'bounceAt(vWP.xz)*(1.0-0.55*newN.y)' : 'vec3(0.17,0.075,0.03)*uAmb*(1.0-bake.r)') + '*aoB;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect*=aoB;\n#endif' : ''}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\ntotalEmissiveRadiance += fireLight(vWP,normalize(vWN))*(diffuseColor.rgb*0.8+0.05*(1.0-newR));').replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${shine}`);
+      .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\n${baked ? 'reflectedLight.directDiffuse*=bake.r; reflectedLight.directSpecular*=bake.r;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularDirect*=bake.r; /* ook de laklaag glimt alleen waar de zon komt */\n#endif\n' : ''}${term ? 'float tm = smoothstep(0.0,0.20,dot(normalize(vWN),uSun)); reflectedLight.directDiffuse*=tm; reflectedLight.directSpecular*=tm;' : ''}`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${baked ? 'float aoB=bake.g*occ; reflectedLight.indirectDiffuse*=aoB; reflectedLight.indirectSpecular*=mix(aoB,1.0,0.25)*(0.35+0.65*max(bake.r,wetness));\nreflectedLight.indirectDiffuse += diffuseColor.rgb*' + (bounced ? `bounceAt(vWP.xz)*(1.0-0.55*newN.y${term ? '*bake.r' : ''})` : 'vec3(0.17,0.075,0.03)*uAmb*(1.0-bake.r)') + '*aoB;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect*=aoB;\n#endif' : ''}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\ntotalEmissiveRadiance += fireLight(vWP,normalize(vWN))*(diffuseColor.rgb*0.8+0.05*(1.0-newR));').replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${term ? SHADED : ''}\n${shine}`);
     if (metal) s.fragmentShader = s.fragmentShader.replace('#include <metalnessmap_fragment>', metal);
     if (coat) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${coat}`);
   };
@@ -603,14 +621,12 @@ export function carDepth(pose, bones) {
 // Ruiten: barsten rond de klap, en waar het echt misgaat valt het glas eruit.
 export function glassMaterial() {
   const m = new THREE.MeshStandardMaterial({ color: 0x0a0c0d, roughness: 0.06, transparent: true, opacity: 0.42, envMapIntensity: 1.8 });
-  m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aDent; varying vec4 vCr;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCr = vec4(position,aDent.w); transformed += aDent.xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vCr; vec2 h2(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }
-      vec3 cr(vec2 p){ vec2 i=floor(p), f=p-i; float a=9.0,b=9.0,k=0.0; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y), o=g+h2(i+g)-f; float d=dot(o,o); if(d<a){ b=a; a=d; k=h2(i+g+3.7).x; } else if(d<b) b=d; } return vec3(sqrt(b)-sqrt(a),k,0.0); }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nif (vCr.w > 0.10) { vec3 c = cr(vec2(vCr.x+vCr.z*0.7,vCr.y*1.2-vCr.z*0.35)*mix(5.0,11.0,clamp(vCr.w,0.0,1.0))); if (vCr.w > 0.62+0.36*c.y) discard; float ln = (1.0-smoothstep(0.02,0.09,c.x))*smoothstep(0.10,0.28,vCr.w), fr = smoothstep(0.3,0.8,vCr.w)*0.35; diffuseColor = mix(diffuseColor, vec4(0.72,0.76,0.76,0.85), max(ln,fr*(0.5+0.5*c.y))); }`);
-  };
-  m.customProgramCacheKey = () => 'ruit'; return m;
+  return patch(m, { key: 'ruit', term: true, vpars: 'attribute vec4 aDent; varying vec4 vCr;', vert: 'vCr = vec4(position,aDent.w); transformed += aDent.xyz;', pars: /* glsl */ `varying vec4 vCr; vec2 h2(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }
+      vec3 cr(vec2 p){ vec2 i=floor(p), f=p-i; float a=9.0,b=9.0,k=0.0; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y), o=g+h2(i+g)-f; float d=dot(o,o); if(d<a){ b=a; a=d; k=h2(i+g+3.7).x; } else if(d<b) b=d; } return vec3(sqrt(b)-sqrt(a),k,0.0); }`,
+    color: /* glsl */ `if (vCr.w > 0.10) { vec3 c = cr(vec2(vCr.x+vCr.z*0.7,vCr.y*1.2-vCr.z*0.35)*mix(5.0,11.0,clamp(vCr.w,0.0,1.0))); if (vCr.w > 0.62+0.36*c.y) discard; float ln = (1.0-smoothstep(0.02,0.09,c.x))*smoothstep(0.10,0.28,vCr.w), fr = smoothstep(0.3,0.8,vCr.w)*0.35; diffuseColor = mix(diffuseColor, vec4(0.72,0.76,0.76,0.85), max(ln,fr*(0.5+0.5*c.y))); }` });
 }
+// Los metaal aan een wagen: draagarmen, veren en brokstukken. Zonder patch zou de zon er ook in de schaduw van een rotswand vol op schijnen.
+export const metalMaterial = (opts) => patch(new THREE.MeshStandardMaterial(opts), { key: 'metaal', term: true });
 export function carMaterial(opts, { dirt, wet, rinse, wh, liv, seam, pose, bones, key, vertexMat = false, instanced = false, coat = false, bump = false, dent = false }) {
   const m = new THREE[coat ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial'](opts);
   return patch(m, {

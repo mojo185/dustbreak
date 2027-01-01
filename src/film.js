@@ -2,9 +2,10 @@
 // Elk effect kan los aan of uit terwijl het spel loopt: film.on = { blur, ao, light }. Wat uit staat wordt ook niet getekend.
 //  1. per beeldpunt hoe snel het langs de camera schuift (elke wagen met zijn eigen beweging) en hoe ingesloten het ligt
 //  2. die insluiting gladstrijken
-//  3. zonlicht en schaduw in de stoffige lucht, met de vooraf berekende zon op de grond
+//  3. zonlicht en schaduw in de stoffige lucht (volumetrisch licht), met de vooraf berekende zon op de grond en de schaduwkaart van de wagens. Achter wagens hangt dikker stof, daar zie je de bundels het best
 import * as THREE from 'three';
-import { U, BAKE_UV } from './shading.js';
+import { smooth } from './noise.js';
+import { U, BAKE_UV, SHAFT } from './shading.js';
 const CARS = 12, FAR = 9; // verder dan FAR meter in een beeld: camera of wagen is verplaatst, geen beweging
 const VIEW = /* glsl */ `uniform highp sampler2D tZ; uniform mat4 iVP; uniform vec3 eye; uniform vec2 res;
   vec3 wp(vec2 p){ p=(floor(p*res+0.25)+0.5)/res; /* midden van een beeldpunt, anders horen diepte en plek niet bij elkaar en komen er donkere strepen */ vec4 q=iVP*vec4(vec3(p,texture2D(tZ,p).r)*2.0-1.0,1.0); return q.xyz/q.w; }
@@ -34,11 +35,13 @@ export class Film {
         gl_FragColor=vec4(vel,ao,min(dist,6e4)); }`);
     this.mSoft = mk(`uniform sampler2D t; uniform vec2 px; void main(){ vec4 A=texture2D(t,v); float o=0.0,w=0.0; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec4 b=texture2D(t,v+vec2(x,y)*px*1.3); float k=step(abs(b.w-A.w),0.05*A.w+0.15)+0.001; o+=b.z*k; w+=k; } gl_FragColor=vec4(A.xy,o/w,A.w); }`, { t: { value: this.raw.texture }, px: { value: new THREE.Vector2() } });
     // Zon op een punt in de lucht: langs de zonnestraal naar beneden tot de grond, en daar de gebakken zon aflezen.
-    this.mVol = mk(`${VIEW} uniform sampler2D tBake,tGround,tRock; uniform float uTime; uniform vec3 uDust,uSun,uSunC,uAmb; uniform float fogNear,fogFar; ${BAKE_UV}
+    this.mVol = mk(`${VIEW} uniform sampler2D tBake,tGround,tRock; uniform float uTime; uniform vec3 uDust,uSun,uSunC,uAmb; uniform float fogNear,fogFar; uniform highp sampler2DShadow tSh; uniform mat4 mSh; uniform float shOn; uniform vec4 puff[${SHAFT}]; ${BAKE_UV}
       void main(){ vec3 p=wp(v), d=p-eye; float D=min(length(d),170.0); d=normalize(d); vec3 S=uSun; vec2 sl=S.xz/S.y; float mu=max(dot(d,S),0.0), ph=0.10+0.95*mu*mu*mu+0.8*pow(mu,16.0), j=ign(gl_FragCoord.xy), T=1.0, here=fogNear*(1.0-smoothstep(0.0,250.0,fogFar)); vec3 c=vec3(0.0);
         for(int i=0;i<${ST};i++){ float a=(float(i)+j)/${ST}.0, t=D*a*a, dt=D*2.0*a/${ST}.0; vec3 q=eye+d*t; float h=textureLod(tGround,bakeUv(q.xz),0.0).r, up=max(q.y-h,0.0); h=textureLod(tGround,bakeUv(q.xz-sl*up),0.0).r; float s=textureLod(tBake,bakeUv(q.xz-sl*max(q.y-h,0.0)),0.0).r;
-          float n=textureLod(tRock,q.xz*0.011+vec2(uTime*0.021,-uTime*0.009)+q.y*0.004,2.0).b*0.65+textureLod(tRock,q.zx*0.034+vec2(-uTime*0.05,uTime*0.03)+q.y*0.013,2.0).b*0.35, e=1.0-exp(-(0.0005+0.0044*smoothstep(0.40,0.72,n))*exp(-up*0.055)*dt*(1.0+1.6*here)); c+=T*e*(vec3(4.6,2.9,1.55)*uSunC*(1.0-0.72*here)*s*ph+mix(vec3(0.20,0.18,0.18),vec3(0.46,0.28,0.15),here)*uAmb); T*=1.0-e; }
-        gl_FragColor=vec4(c*mix(vec3(1.0),uDust,0.5),1.0-T); }`, U);
+          if(shOn>0.5&&s>0.01&&t<60.0){ vec3 k=(mSh*vec4(q,1.0)).xyz; if(all(greaterThan(k,vec3(0.02)))&&all(lessThan(k,vec3(0.98)))) s*=textureLod(tSh,vec3(k.xy,k.z-0.002),0.0); }
+          float near=0.0; for(int w=0;w<${SHAFT};w++){ if(puff[w].w<=0.0) break; vec3 o=q-puff[w].xyz; near+=puff[w].w*exp(-dot(o,o)*0.07); }
+          float n=textureLod(tRock,q.xz*0.011+vec2(uTime*0.021,-uTime*0.009)+q.y*0.004,2.0).b*0.65+textureLod(tRock,q.zx*0.034+vec2(-uTime*0.05,uTime*0.03)+q.y*0.013,2.0).b*0.35, e=1.0-exp(-(0.0005+0.0044*smoothstep(0.40,0.72,n))*exp(-up*0.055)*dt*(1.0+1.6*here)-near*smoothstep(0.34,0.68,n)*1.6*dt); c+=T*e*(vec3(4.6,2.9,1.55)*uSunC*(1.0-0.72*here)*s*ph+mix(vec3(0.20,0.18,0.18),vec3(0.46,0.28,0.15),here)*uAmb); T*=1.0-e; }
+        gl_FragColor=vec4(c*mix(vec3(1.0),uDust,0.5),1.0-T); }`, { ...U, tSh: { value: null }, mSh: { value: new THREE.Matrix4() }, shOn: { value: 0 }, puff: { value: Array.from({ length: SHAFT }, () => new THREE.Vector4()) } });
     this.mBlur = mk('uniform sampler2D t; uniform vec2 px; void main(){ vec4 c=vec4(0.0); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) c+=texture2D(t,v+vec2(x,y)*px); gl_FragColor=c/9.0; }', { t: { value: this.fog.texture }, px: { value: new THREE.Vector2() } });
   }
   // x = een stap kleiner rekenen, voor heel grote beelden
@@ -59,6 +62,12 @@ export class Film {
       const a = O.elements, b = N.elements; if (cut || this.who[i] !== c || Math.hypot(a[12] - b[12], a[13] - b[13], a[14] - b[14]) > FAR) O.copy(N); this.who[i] = c; u.inv.value[i].copy(N).invert(); u.prv.value[i].copy(O);
       let low = 9; for (const w of c.wheels) low = Math.min(low, (w.px - p[0]) * y[0] + (w.py - p[1]) * y[1] + (w.pz - p[2]) * y[2]); E.set(Math.max(1, s.hw + 0.45), 2.6, Math.max(s.hf, s.hr) + 1.35, -low - 0.1);
     }
+  }
+  // Zon en opgeworpen stof voor de derde pas. dry = hoe makkelijk de grond stuift, 0 in de regen
+  air(sun, cars, dry, dt) {
+    const u = this.mVol.uniforms, e = this.eye, map = sun.castShadow ? sun.shadow.map?.depthTexture : null; u.tSh.value = map?.compareFunction ? map : null; u.shOn.value = u.tSh.value ? 1 : 0; u.mSh.value = sun.shadow.matrix;
+    const l = []; for (const c of cars) { const d = Math.hypot(c.p[0] - e.x, c.p[1] - e.y, c.p[2] - e.z); if (d > 70) continue; let m = 0; for (const w of c.wheels) m = Math.max(m, w.mud); const k = dry * 0.014 * smooth(7, 16, d) * (c.ground ? 1 : 0) * smooth(6, 28, Math.abs(c.speed)) * (1 - Math.min(1, m)) * (1 - Math.min(1, c.inWater || 0)) * smooth(70, 45, d); l.push([d, c, k]); }
+    l.sort((a, b) => a[0] - b[0]); let n = 0; for (const [, c, k] of l) { if (n >= SHAFT) break; const o = (this.haze ??= new WeakMap()).get(c) ?? 0, v = o + (k - o) * (1 - Math.exp(-dt * 5)); this.haze.set(c, v); if (v < 5e-4) continue; u.puff.value[n++].set(c.p[0] - c.f[0] * 4.5, c.p[1] + 0.3, c.p[2] - c.f[2] * 4.5, v); } for (; n < SHAFT; n++) u.puff.value[n].w = 0;
   }
   // tekent wat aan staat en geeft terug wat de eindpas mag gebruiken
   render(pass, out) {
