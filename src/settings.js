@@ -1,5 +1,6 @@
 // Beeldinstellingen: wat de speler kan kiezen, wat dat in de kwaliteitsgegevens (q) verandert, en het scherm ervoor.
 // Een nieuw effect krijgt hier een regel in OPTIONS: `name`, uitleg in `hint` en per keuze welke velden van q veranderen. `later` = werkt pas vanaf de volgende race, `when` = alleen te zien als dit waar is, `keep` = blijft staan als de speler een andere beeldstand kiest.
+export const live = { sound: '' }; // wat het geluid nu doet, ingevuld door main.js
 export const OPTIONS = [
   { group: 'Snelheid' },
   { key: 'fps', name: 'Beelden per seconde', hint: 'Gelijkmatig zoekt het hoogste tempo zonder schokken. Een grens houdt je telefoon koeler', pick: [['Gelijkmatig', { fps: 0, even: true }], ['Vrij', { fps: 0, even: false }], ['30', { fps: 30, even: false }], ['60', { fps: 60, even: false }], ['120', { fps: 120, even: false }]] },
@@ -43,6 +44,8 @@ export const OPTIONS = [
   { key: 'flora', name: 'Echte bladeren', hint: 'Planten en bomen van gefotografeerde bladeren, in het Nevelwoud. Wisselt in het hoofdmenu', pick: [['Uit', { flora: false }], ['Aan', { flora: true }]] },
   { key: 'view', name: 'Zicht op stenen en planten', pick: [['Dichtbij', { view: 0.6 }], ['Gewoon', { view: 0.8 }], ['Ver', { view: 1.4 }]] },
   { key: 'folk', name: 'Publiek', pick: [['Uit', { folk: false }], ['Aan', { folk: true }]] },
+  { group: 'Geluid' },
+  { key: 'speakers', name: 'Luidsprekers', keep: true, hint: () => `Automatisch kiest 5.1 surround als je apparaat zes kanalen aanbiedt, anders stereo. ${live.sound}`, pick: [['Automatisch', { stereo: false }], ['Stereo', { stereo: true }]] },
 ];
 // Heeft dit scherm genoeg beeldpunten voor 4K? De schaal van het systeem geeft soms 3839,5, vandaar de marge.
 export const is4K = (w, h, dpr) => Math.max(w, h) * dpr >= 3800 && Math.min(w, h) * dpr >= 1500;
@@ -52,7 +55,7 @@ const REAL = OPTIONS.filter((o) => o.key), byKey = Object.fromEntries(REAL.map((
 export const FIELDS = [...new Set(REAL.flatMap((o) => o.pick.flatMap(([, set]) => Object.keys(set))))];
 const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches; // wie minder beweging wil, krijgt geen felle flitsen
 // Vult een kwaliteitsstand aan met de velden die hij niet zelf noemt
-export const complete = (b) => ({ air: true, cloud: b.high ? 3 : b.label === 'laag' ? 1 : 2, fps: 0, even: true, auto: true, up: 1, uhd: false, edge: !b.msaa, taa: false, glow: true, folk: true, storm: true, gale: true, erupt: true, ash: b.high ? 1200 : b.label === 'laag' ? 200 : 450, fume: b.label === 'laag' ? 0.45 : 1, rain: b.high ? 3500 : b.label === 'laag' ? 700 : 1600, bolt: calm ? 1 : 2, lamps: b.high ? 8 : b.label === 'laag' ? 3 : 5, beams: b.label !== 'laag', blur: b.film ? 2 : 1, slip: !calm, lens: b.label === 'laag' ? 0.45 : 1, ao: !!b.film, light: !!b.film, coat: b.high, photo: b.label !== 'laag', scan: b.label !== 'laag', bounce: true, mirror: b.film ? 2 : b.label === 'laag' ? 0 : 1, blast: b.label !== 'laag', surf: b.label !== 'laag', mist: b.label === 'laag' ? 0.4 : 1, flora: b.label !== 'laag', heat: b.label !== 'laag' && !calm, ...b, fine: b.fine ?? !b.lite });
+export const complete = (b) => ({ stereo: false, air: true, cloud: b.high ? 3 : b.label === 'laag' ? 1 : 2, fps: 0, even: true, auto: true, up: 1, uhd: false, edge: !b.msaa, taa: false, glow: true, folk: true, storm: true, gale: true, erupt: true, ash: b.high ? 1200 : b.label === 'laag' ? 200 : 450, fume: b.label === 'laag' ? 0.45 : 1, rain: b.high ? 3500 : b.label === 'laag' ? 700 : 1600, bolt: calm ? 1 : 2, lamps: b.high ? 8 : b.label === 'laag' ? 3 : 5, beams: b.label !== 'laag', blur: b.film ? 2 : 1, slip: !calm, lens: b.label === 'laag' ? 0.45 : 1, ao: !!b.film, light: !!b.film, coat: b.high, photo: b.label !== 'laag', scan: b.label !== 'laag', bounce: true, mirror: b.film ? 2 : b.label === 'laag' ? 0 : 1, blast: b.label !== 'laag', surf: b.label !== 'laag', mist: b.label === 'laag' ? 0.4 : 1, flora: b.label !== 'laag', heat: b.label !== 'laag' && !calm, ...b, fine: b.fine ?? !b.lite });
 export const chosen = (o, q) => o.pick.findIndex(([, set]) => Object.entries(set).every(([k, v]) => q[k] === v));
 // own = eigen keuzes, bewaard als { sleutel: naam van de keuze }. Onbekende of verouderde keuzes tellen niet mee.
 export function withOwn(base, own) { const q = { ...base }; for (const [k, n] of Object.entries(own)) { const p = byKey[k]?.pick.find((x) => x[0] === n); if (p) Object.assign(q, p[1]); } return q; }
@@ -81,8 +84,8 @@ export class SettingsPanel {
   }
   draw() {
     const { q, own, preset } = this.get(), top = this.root.scrollTop, names = Object.values(this.presets), changed = changes(own);
-    this.list.replaceChildren(this.row('Beeldkwaliteit', changed ? 'Met eigen aanpassingen hieronder. Kies een stand om ze te wissen' : 'Zet alles hieronder in een keer, behalve het weer', names.map((n) => [n, !changed && n === this.presets[preset]]), (n) => this.onPreset(Object.keys(this.presets).find((k) => this.presets[k] === n))),
-      ...OPTIONS.filter((o) => !o.when || o.when() || chosen(o, q) > 0).map((o) => { if (o.group) return el('h3', '', o.group); const c = chosen(o, q); return this.row(o.name, o.later ? 'Werkt vanaf de volgende race' : o.hint, o.pick.map(([n], i) => [n, i === c]), (n) => this.onPick(o.key, n)); }));
+    this.list.replaceChildren(this.row('Beeldkwaliteit', changed ? 'Met eigen aanpassingen hieronder. Kies een stand om ze te wissen' : 'Zet alles hieronder in een keer, behalve weer en geluid', names.map((n) => [n, !changed && n === this.presets[preset]]), (n) => this.onPreset(Object.keys(this.presets).find((k) => this.presets[k] === n))),
+      ...OPTIONS.filter((o) => !o.when || o.when() || chosen(o, q) > 0).map((o) => { if (o.group) return el('h3', '', o.group); const c = chosen(o, q); return this.row(o.name, o.later ? 'Werkt vanaf de volgende race' : typeof o.hint === 'function' ? o.hint() : o.hint, o.pick.map(([n], i) => [n, i === c]), (n) => this.onPick(o.key, n)); }));
     this.root.scrollTop = top;
   }
 }

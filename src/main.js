@@ -33,7 +33,7 @@ import { Input, padHelp } from './input.js';
 import { Look, room } from './look.js';
 import { PadMenu } from './padmenu.js';
 import { Pace, Rhythm } from './pace.js';
-import { FIELDS, MP4K, SettingsPanel, changes, complete, kept, readOwn, withOwn } from './settings.js';
+import { FIELDS, MP4K, SettingsPanel, changes, complete, kept, live as heard, readOwn, withOwn } from './settings.js';
 import { BotPanel, readBots, botTypes } from './bots.js';
 import { Lobby } from './lobby.js';
 import { cleanName } from './net.js';
@@ -246,7 +246,7 @@ function ui() {
   let p = ''; try { p = sessionStorage.getItem('dustbreak.deel'); sessionStorage.removeItem('dustbreak.deel'); } catch { /* privémodus */ } if (p === (mode === 'cup' ? 'cup' : 'vrij')) part = p;
   store.set('cup', cup.save()); menuUi(); makeLobby(); // opslaan, zodat de prijzen niet wisselen bij herladen
   panel = new SettingsPanel($('opts'), { presets: Object.fromEntries(Object.entries(QUAL).map(([k, v]) => [k, v.label[0].toUpperCase() + v.label.slice(1)])), get: () => ({ q, own, preset }), onPreset: (k) => { preset = k; own = kept(own); store.set('q', k); stale = k !== qName; choose(); }, onPick: (k, n) => { own = { ...own, [k]: n }; choose(); }, onClose: () => { input.pressed.clear(); if (stale && state === 'menu' && !online) reload(); else if (state === 'menu' && !online && world.real !== realId(world.id)) toTrack(); } });
-  for (const b of document.querySelectorAll('.beeld')) b.onclick = () => panel.show(); qualLabel();
+  for (const b of document.querySelectorAll('.beeld')) b.onclick = () => { speakers(); panel.show(); }; sound.stereo = q.stereo; navigator.mediaDevices?.addEventListener?.('devicechange', () => speakers()); qualLabel();
   installButton($('inst'), (t) => { $('hnote').textContent = t; });
   $('botmin').onclick = () => setBots(bots - 1); $('botplus').onclick = () => setBots(bots + 1);
   $('light').onchange = (e) => { if (building) return; ownLight = cleanLight(e.target.value); store.set('licht', ownLight); e.target.blur(); sound.click(); toTrack(); };
@@ -284,8 +284,10 @@ function choose() {
   store.set('beeld', JSON.stringify(own)); const was = { ...q }, to = withOwn(complete(QUAL[preset]), own); for (const k of FIELDS) q[k] = to[k]; const diff = (...k) => k.some((x) => q[x] !== was[x]);
   if (diff('shadow', 'box')) setShadow(); if (diff('parts')) parts.limit(q.parts * 0.6 | 0, q.parts); if (diff('lod', 'fine', 'view', 'flakes', 'ash', 'fume', 'cloud', 'mist')) land.detail(q);
   if (Post.kind(q) !== post.made) { const old = post; post = new Post(renderer, q); post.softScene.add(...old.softScene.children); linkPost(); old.dispose(); }
-  pace.reset(); rhythm.reset(); resize(); qualLabel();
+  speakers(); pace.reset(); rhythm.reset(); resize(); qualLabel();
 }
+// stereo of 5.1, en wat het nu is voor in het instellingenscherm
+function speakers() { sound.stereo = q.stereo; if (sound.ctx) sound.route(); heard.sound = !sound.ctx ? '' : sound.six ? 'Nu: 5.1' : sound.wide ? 'Nu: stereo' : 'Nu: stereo, want dit apparaat biedt geen zes kanalen aan'; }
 function drawMap() { const c = document.createElement('canvas'); c.width = c.height = 220; const x = c.getContext('2d'), m = (v) => (v / SIZE + 0.5) * 240 - 10; x.lineJoin = 'round'; if (world.coast) { x.fillStyle = '#1b5a6eb0'; x.beginPath(); x.moveTo(-9, 240); for (let i = -540; i <= 540; i += 30) x.lineTo(m(i), m(world.coast.shore(i))); x.lineTo(240, 240); x.fill(); } for (const [w, col] of [[9, '#150b06aa'], [4, '#f2e4c8']]) for (const R of [...world.branches, world.main]) { x.strokeStyle = col; x.lineWidth = w * (R === world.main ? 1 : R.path ? 0.5 : 0.7); x.beginPath(); for (let i = 0; i < R.n; i += 3) x[i ? 'lineTo' : 'moveTo'](m(R.x[i]), m(R.z[i])); if (R.closed) x.closePath(); x.stroke(); } mapBg = c; }
 const mapXY = (x, z) => [(x / SIZE + 0.5) * 240 - 10, (z / SIZE + 0.5) * 240 - 10];
 function say(t, d = 1.2) { if (replay) return; $('msg').textContent = t; $('msg').classList.add('on'); msgT = d; }
