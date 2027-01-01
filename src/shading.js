@@ -383,7 +383,7 @@ void earth(vec3 p, vec3 n, float slopeBias, vec4 m, out vec3 col, out vec3 nn, o
     vec3 moss = mix(vec3(0.040,0.075,0.016), vec3(0.120,0.185,0.040), smoothstep(0.25,0.75,m.g*0.6+r.b*0.4))*(0.35+1.1*r.b);
     rc *= tR; rc = mix(rc, moss*mix(vec3(1.0),tR,0.6), smoothstep(0.42,0.66, n.y*0.55+m.r*0.42+(r.b-0.5)*0.35+m.b*0.12)*0.92);
     // water dat langs de wand loopt: donkere, natte banen met algen, en mos dat op richels en in de geulen groeit
-    vec4 run = texture2D(tCliff, vec2(h*0.083+big.r*0.05, p.y*0.0105)), fine = texture2D(tCliff, vec2(h*0.31, p.y*0.024)); float wet = smoothstep(0.50,0.68,run.b*0.68+fine.b*0.32+(m.a-0.5)*0.22)*smoothstep(0.55,0.15,n.y); rc = mix(rc, rc*vec3(0.34,0.37,0.33), wet*0.85); rc = mix(rc, moss*vec3(0.62,0.58,0.62), smoothstep(0.56,0.70,fine.b*0.6+(1.0-run.b)*0.3+m.g*0.2+n.y*0.35)*0.75);
+    vec4 run = texture2D(tCliff, vec2(h*0.17+big.r*0.05, p.y*0.016)); float wet = smoothstep(0.50,0.68,run.b*0.80+big.b*0.20+(m.a-0.5)*0.22)*smoothstep(0.55,0.15,n.y); rc = mix(rc, rc*vec3(0.34,0.37,0.33), wet*0.85); rc = mix(rc, moss*vec3(0.62,0.58,0.62), smoothstep(0.56,0.70,r.b*0.45+(1.0-run.b)*0.45+m.g*0.2+n.y*0.35)*0.75);
     vec3 grass = mix(vec3(0.045,0.085,0.018), vec3(0.135,0.200,0.048), smoothstep(0.3,0.75,m.g))*(0.45+1.0*s1.b), litter = mix(vec3(0.085,0.050,0.026), vec3(0.190,0.115,0.060), s1.b);
     sc = mix(grass, litter, smoothstep(0.52,0.68,m.b*0.7+m.r*0.3+(s1.a-0.3)*0.12)*0.8)*tS;
   }
