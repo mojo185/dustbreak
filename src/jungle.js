@@ -31,6 +31,18 @@ export function plantTrees({ routes, edgeAt, height, normal, rocks, spots, fords
   return out;
 }
 
+// Kokospalmen aan zee: in groepjes op het droge deel van het strand en in de duinen. Zelfde velden als bij plantTrees, dus canopyShade werkt ook hiervoor
+export function plantPalms({ routes, edgeAt, height, normal, rocks, coast, life, mudAt, jumps }, max) {
+  const r = rng(2027), out = [], nn = [0, 1, 0], off = (l, x, z, d) => l.every((o) => Math.hypot(o.x - x, o.z - z) > d);
+  for (let t = 0; t < max * 60 && out.length < max; t++) {
+    const R = routes[r() < 0.9 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + 4 + r() ** 1.6 * 46), x = R.x[i] - R.tz[i] * side, z = R.z[i] + R.tx[i] * side, e = edgeAt(x, z), d = coast.d(x, z), s = 0.86 + r() * 0.5, rot = r() * 6.283;
+    if (e < 3.8 || d < 40 || Math.abs(x) > 480 || z < -480 || vnoise(x * 0.028 + 31, z * 0.028 + 7) < (d < 110 ? 0.46 : 0.60)) continue; // aan het strand staan ze dichter dan in het achterland
+    if (normal(x, z, nn)[1] < 0.88 || mudAt(x, z) > 0.2 || !off(out, x, z, 3.4) || !rocks.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + 1.6) || !off(life.crowd, x, z, 2) || !off(life.things, x, z, 2.5) || !life.boulders.every((o) => Math.hypot(o.p[0] - x, o.p[2] - z) > 4) || !jumps.every((j) => Math.hypot(j.R.x[j.i] - x, j.R.z[j.i] - z) > j.R.w[j.i] + 9)) continue;
+    out.push({ x, z, y: height(x, z), k: 2, s, rot });
+  }
+  return out;
+}
+
 // Kruinen op de grond projecteren in de richting van de zon. Tussen de bladeren vallen vlekken licht door.
 export function canopyShade(world, sun, ao, W, CELL, HALF, SUN) {
   const flat = Math.hypot(SUN[0], SUN[2]), sx = SUN[0] / flat, sz = SUN[2] / flat, run = (flat / SUN[1]) * 0.72, open = new Float32Array(W * W).fill(1), dark = new Float32Array(W * W).fill(1); // schaduw iets korter dan echt, net als bij de wanden

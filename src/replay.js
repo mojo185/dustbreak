@@ -6,7 +6,7 @@ import { Race } from './race.js';
 import { clamp, lerp, smooth, rng } from './noise.js';
 
 const GAP = 1 / 32, FINE = 1 / 64, BLOCK = 512, BLOCKS = 40; // tijd tussen twee standen (fijner rond een klap), standen per blok, en hoeveel blokken er hooguit bewaard blijven (ruim 10 minuten)
-const NF = 3, NI = 14, NB = 16, HOLE = 0.4; // getallen per wagen: plek, dan stand, snelheid, draaiing en wielen, dan bytes. HOLE = langer dan dit niets opgenomen: niet overbruggen
+const NF = 3, NI = 14, NB = 17, HOLE = 0.4; // getallen per wagen: plek, dan stand, snelheid, draaiing en wielen, dan bytes. HOLE = langer dan dit niets opgenomen: niet overbruggen
 const byte = (v) => Math.max(0, Math.min(255, v + 0.5)) | 0, short = (v) => Math.max(-32767, Math.min(32767, Math.round(v)));
 
 export class Recorder {
@@ -27,7 +27,7 @@ export class Recorder {
       F[f++] = p[0]; F[f++] = p[1]; F[f++] = p[2]; for (let j = 0; j < 4; j++) I[i++] = short(q[j] * 32767); for (let j = 0; j < 3; j++) I[i++] = short(v[j] * 128); for (let j = 0; j < 3; j++) I[i++] = short(w[j] * 1024);
       let flags = (c.boosting ? 16 : 0) | (n.brake > 0.1 ? 32 : 0) | (n.hand ? 64 : 0) | (n.gas > 0.1 ? 128 : 0), carry = 0, whirl = 0;
       for (let j = 0; j < 4; j++) { const h = W[j]; if (h.ground) flags |= 1 << j; I[i++] = short(h.om * 64); B[o + 2 + j] = byte((h.comp / c.spec.L) * 255); B[o + 6 + j] = byte(h.slip * 10); carry = Math.max(carry, h.carry); whirl = Math.max(whirl, h.whirl); }
-      B[o] = flags; B[o + 1] = byte(c.steer * 180 + 128); B[o + 10] = byte(carry * 255); B[o + 11] = byte(whirl * 8); B[o + 12] = byte(c.damage * 255); if (V) { B[o + 13] = byte(V.mud * 255); B[o + 14] = byte(V.dust * 255); B[o + 15] = byte(V.wet.value * 255); } o += NB;
+      B[o] = flags; B[o + 1] = byte(c.steer * 180 + 128); B[o + 10] = byte(carry * 255); B[o + 11] = byte(whirl * 8); B[o + 12] = byte(c.damage * 255); B[o + 16] = byte(c.heat * 255); if (V) { B[o + 13] = byte(V.mud * 255); B[o + 14] = byte(V.dust * 255); B[o + 15] = byte(V.wet.value * 255); } o += NB;
     }
     if (L?.active) for (const s of L.boulders) { // vallende rotsen: alleen opschrijven wat beweegt
       let r = this.stones.get(s); if (!r) this.stones.set(s, (r = { s, born: this.seenStones ? T : -1e9, died: 1e9, log: [T, ...s.p, ...s.q], still: true })); if (s.on && !(s.still && r.still)) r.log.push(T, ...s.p, ...s.q); r.still = s.still;
@@ -154,7 +154,7 @@ export class Replay {
   }
   pose(c, dt) {
     this.race.world.clock = this.t; const s = this.rec.at(c.id, this.t, c.at), { B, I } = s.block, o = s.o * NB, n = s.o * NI, S = c.spec, w = c.world, k = B[o]; for (let i = 0; i < 3; i++) { c.p[i] = s.p[i]; c.v[i] = s.v[i]; c.w[i] = s.w[i]; } for (let i = 0; i < 4; i++) c.q[i] = s.q[i]; c.axes(); const { p, x, u, f } = c;
-    c.speed = c.v[0] * f[0] + c.v[1] * f[1] + c.v[2] * f[2]; c.boosting = !!(k & 16); c.input.brake = k & 32 ? 1 : 0; c.input.hand = !!(k & 64); c.input.gas = k & 128 ? 1 : 0; c.steer = (B[o + 1] - 128) / 180; c.damage = B[o + 12] / 255; c.wrecked = c.wreckAt === null ? 0 : Math.max(0.0001, this.t - c.wreckAt); let ground = 0, mud = 0, wat = 0, wade = 0;
+    c.speed = c.v[0] * f[0] + c.v[1] * f[1] + c.v[2] * f[2]; c.boosting = !!(k & 16); c.input.brake = k & 32 ? 1 : 0; c.input.hand = !!(k & 64); c.input.gas = k & 128 ? 1 : 0; c.steer = (B[o + 1] - 128) / 180; c.damage = B[o + 12] / 255; c.heat = B[o + 16] / 255; c.wrecked = c.wreckAt === null ? 0 : Math.max(0.0001, this.t - c.wreckAt); let ground = 0, mud = 0, wat = 0, wade = 0;
     c.wheels.forEach((h, i) => {
       h.comp = (B[o + 2 + i] / 255) * S.L; h.slip = B[o + 6 + i] / 10; h.carry = B[o + 10] / 255; h.whirl = B[o + 11] / 8; h.om = I[n + 10 + i] / 64; h.spin += h.om * dt; h.ground = !!(k & (1 << i)); if (!h.ground) return; ground++;
       const d = S.L + h.R - h.comp, X = S.bike ? 0 : h.x; h.px = p[0] + x[0] * X + u[0] * (h.y - d) + f[0] * h.z; h.py = p[1] + x[1] * X + u[1] * (h.y - d) + f[1] * h.z; h.pz = p[2] + x[2] * X + u[2] * (h.y - d) + f[2] * h.z; h.mud = w.mudAt(h.px, h.pz); h.water = w.waterAt ? Math.max(0, w.waterAt(h.px, h.pz) - (w.soil ? w.soil.at(h.px, h.pz) : 0)) : 0; mud += h.mud; wat += Math.min(1, h.water * 4); wade += h.water;

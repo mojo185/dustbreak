@@ -15,14 +15,14 @@ export class HeatBar {
   // iets te zien naast een lege balk
   get busy() { return this.heat > 0.002 || this.lit || this.l.length > 0; }
   add(k, x, y, vx, vy, life, r) { if (this.l.length < MAX) this.l.push({ k, x, y, vx, vy, t: 0, life, r, s: this.rnd() }); }
-  // c = { heat, inWater, wrecked } van de speler
+  // c = { heat, inWater, wrecked, boosting } van de speler
   step(dt, c) {
     if (!(dt > 0)) return; if (c.wrecked) { if (this.busy) this.clear(); return; }
-    const R = this.rnd, rate = (c.heat - this.last) / dt, up = rate > 0.001, down = rate < -0.001; this.last = this.heat = c.heat; this.t += dt;
+    const R = this.rnd, rate = (c.heat - this.last) / dt, up = rate > 0.001, down = rate < -0.001, both = !!c.boosting && c.inWater > 0.05 && !down; /* boosten in het water: de meter staat stil, het vuur sist in de stoom */ this.last = this.heat = c.heat; this.t += dt;
     const ease = (a, b, v) => a + (b - a) * (1 - Math.exp(-dt * v));
-    if (up || down) this.cold = ease(this.cold, down ? 1 : 0, 9);
-    this.fire = ease(this.fire, up ? smooth(0.12, HOT, c.heat) * 0.55 + smooth(HOT - 0.06, 0.95, c.heat) * 0.45 : 0, up ? 7 : 5);
-    this.steam = ease(this.steam, down ? clamp(-rate / 0.3, 0.3, 1.6) * smooth(0.02, 0.3, c.heat) : 0, 8); this.wet = ease(this.wet, down && c.inWater > 0.05 ? 1 : 0, 8);
+    if (up || down || both) this.cold = ease(this.cold, down ? 1 : 0, 9);
+    this.fire = ease(this.fire, up || both ? smooth(0.12, HOT, c.heat) * 0.55 + smooth(HOT - 0.06, 0.95, c.heat) * 0.45 : 0, up || both ? 7 : 5);
+    this.steam = ease(this.steam, down ? clamp(-rate / 0.3, 0.3, 1.6) * smooth(0.02, 0.3, c.heat) : both ? 0.8 * smooth(0.02, 0.3, c.heat) : 0, 8); this.wet = ease(this.wet, (down || both) && c.inWater > 0.05 ? 1 : 0, 8);
     const w = this.w * c.heat, y0 = TOP;
     // stoom slaat van de balk af, druppels lopen eronderlangs weg
     for (this.puff += dt * this.steam * 42; this.puff >= 1; this.puff--) this.add(STEAM, L + R() * w, y0 + 2 + R() * 6, (R() - 0.35) * 16, -20 - R() * 26, 0.8 + R() * 0.7, 6 + R() * 7);

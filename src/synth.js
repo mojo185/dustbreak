@@ -35,47 +35,56 @@ function modal(len, seed, { n = 24, lo = 180, hi = 6000, dec = 0.35, tilt = 0.6 
 }
 const boomSine = (len, f0, f1, t, dec) => { const o = buf(len); let ph = 0; for (let i = 0; i < o.length; i++) { const s = i / SR; ph += (TAU * (f1 + (f0 - f1) * Math.exp(-s / t))) / SR; o[i] = Math.sin(ph) * Math.exp(-s / dec); } return o; };
 
+// Onregelmatige golving tussen lo en hi hertz, die naadloos rondloopt. Zo ademt vuur en stoom, zonder dat je een vaste brom hoort.
+function flutter(b, seed, lo, hi, depth, N = 18) { const n = b.length, len = n / SR, r = rng(seed), m = new Float32Array(n); for (let k = 0; k < N; k++) { const c = Math.max(1, Math.round(lo * (hi / lo) ** r() * len)), w = (TAU * c) / n, p = r() * TAU; for (let i = 0; i < n; i++) m[i] += Math.sin(w * i + p); } const g = depth / Math.sqrt(N / 2); for (let i = 0; i < n; i++) b[i] *= Math.max(0.04, 1 + g * m[i]); return b; }
+
 // ---- motoren ----
-// Per arbeidsslag een drukpuls de uitlaat in; de pijp en demper geven de klank. Elk type heeft zijn eigen ontsteking.
-// whine = compressor of turbo die meezingt, diesel = traag schakelen en afblazen.
+// Per arbeidsslag een drukpuls de uitlaat in; de pijp en demper geven de klank. Elk type heeft zijn eigen motor, zoals zo'n voertuig die in het echt ook heeft.
+// fire = moment van elke slag binnen twee omwentelingen, bank = uit welke uitlaat (links of rechts), miss = hoe vaak een slag zonder gas overslaat, lope = hoe onrustig hij stationair loopt.
+// side = wat er meezingt: [klank, sterkte, waar het mee oploopt: spool (turbo), rpm of speed]. diesel = traag schakelen en afblazen.
 // rpm = toerentallen waarop een lus is gemaakt; tussenliggende toeren ontstaan door afspeelsnelheid en overvloeien.
 export const ENGINES = {
-  // tweetakt-tweecilinder: schel, elke omwenteling een slag per cilinder
-  motor: { mid: 2900, rpm: [2900, 5600, 9400], idle: 1700, red: 10400, tops: [11, 19.5, 29, 39, 63], fire: [0, 1, 2, 3], amp: [1, 0.62, 0.95, 0.66], bank: [0, 1, 0, 1], pipe: [0.0029, 0.0034], fb: 0.58, tau: 0.0010, body: [[260, 1.2, 5], [840, 1.6, 7], [2000, 1.8, 7], [3900, 1.4, 4]], lp: 8200, rasp: 0.6, clat: 0.14 },
-  // boxer-viercilinder met ongelijke pijpen: rauw en hoog
-  buggy: { rpm: [2300, 4400, 7300], idle: 1250, red: 8000, tops: [10.5, 18.5, 27.5, 38, 62], fire: [0, 1, 2, 3], amp: [1, 0.72, 0.92, 0.62], bank: [0, 1, 1, 0], pipe: [0.0043, 0.0054], fb: 0.5, tau: 0.0016, body: [[190, 1.1, 7], [620, 1.4, 6], [1500, 1.6, 7], [3100, 1.4, 4]], lp: 7200, rasp: 0.5, clat: 0.10 },
+  // crosser, eencilinder tweetakt: elke omwenteling een slag, expansiekamer die meegalmt, en zonder gas het bekende rengelen doordat hij steeds een slag overslaat
+  motor: { mid: 3100, midDb: 7, tick: 5200, rpm: [2900, 5600, 9200], idle: 1900, red: 10000, tops: [11, 19.5, 29, 39, 63], fire: [0, 1], amp: [1, 0.96], bank: [0, 0], pipe: [0.0021, 0.0021], fb: 0.74, tau: 0.0007, body: [[480, 2.2, 9], [1150, 2.6, 10], [2450, 2, 6], [5200, 1.4, 5]], low: 130, lp: 10500, rasp: 0.5, clat: 0.2, miss: 0.5, lope: 0.03, grit: 2.2 },
+  // luchtgekoelde boxer-viercilinder, zoals in een kever: ongelijke pijpen geven het roffelen, met de koelventilator erbovenop
+  buggy: { mid: 1600, midDb: 13, tick: 3400, rpm: [1900, 3700, 6100], idle: 950, red: 6700, tops: [10.5, 18.5, 27.5, 38, 62], fire: [0, 1, 2, 3], amp: [1, 0.55, 0.9, 0.5], bank: [0, 1, 1, 0], pipe: [0.0043, 0.0067], fb: 0.45, tau: 0.0019, body: [[150, 1.1, 5], [430, 1.8, 9], [1250, 2, 6], [2900, 1.4, 2]], low: 60, lp: 6000, rasp: 0.7, clat: 0.22, lope: 0.03, side: ['ventilator', 0.2, 'rpm'], grit: 2.4 },
   // V8 met kruiskruk: links-rechts-rechts-links geeft de roffel
-  pickup: { rpm: [1500, 3100, 5400], idle: 820, red: 6200, tops: [12, 21, 31, 42, 64], fire: [0, 1, 2, 3, 4, 5, 6, 7], amp: [1, 0.8, 0.95, 0.72, 0.9, 1, 0.68, 0.86], bank: [0, 1, 1, 0, 1, 0, 0, 1], pipe: [0.0071, 0.0084], fb: 0.6, tau: 0.0026, body: [[95, 1.2, 7], [260, 1.3, 6], [780, 1.5, 6], [2100, 1.5, 4]], lp: 5600, rasp: 0.38, clat: 0.05 },
-  // grote zescilinder diesel: laag, met harde tik per verbranding
-  kolos: { diesel: true, whine: 0.12, mid: 1500, tick: 2300, air: 700, rpm: [850, 1500, 2350], idle: 560, red: 2700, tops: [7, 13, 20, 29, 58], fire: [0, 1, 2, 3, 4, 5], amp: [1, 0.86, 0.94, 0.82, 0.97, 0.88], bank: [0, 0, 0, 1, 1, 1], pipe: [0.0105, 0.0112], fb: 0.52, tau: 0.0042, body: [[72, 1.2, 8], [165, 1.3, 7], [430, 1.4, 6], [1300, 1.5, 5]], lp: 4300, rasp: 0.42, clat: 0.5 },
-  // V-twin met ongelijke slagen: droog, ploffend en nijdig
-  quad: { mid: 2600, rpm: [2100, 4300, 7400], idle: 1350, red: 8200, tops: [10.5, 18.5, 28, 38.5, 62], fire: [0, 0.75], amp: [1, 0.84], bank: [0, 1], pipe: [0.0047, 0.0051], fb: 0.55, tau: 0.0018, body: [[165, 1.2, 7], [540, 1.5, 7], [1350, 1.7, 7], [2900, 1.4, 4]], lp: 7000, rasp: 0.55, clat: 0.16 },
-  // V8 met vlakke krukas: links en rechts om en om, dus een strakke, hoge gil
-  super: { mid: 2600, rpm: [2300, 4700, 8000], idle: 1100, red: 8900, tops: [13, 22.5, 33, 45, 66], fire: [0, 1, 2, 3, 4, 5, 6, 7], amp: [1, 0.9, 0.96, 0.88, 0.98, 0.9, 0.94, 0.86], bank: [0, 1, 0, 1, 0, 1, 0, 1], pipe: [0.0037, 0.0041], fb: 0.62, tau: 0.0013, body: [[210, 1.1, 5], [700, 1.5, 7], [1750, 1.8, 8], [3500, 1.5, 5]], lp: 8000, rasp: 0.34, clat: 0.04 },
-  // grote V8 met compressor en open pijpen: laag gebrul met gefluit erboven
-  monster: { whine: 0.16, mid: 1900, air: 800, rpm: [1200, 2600, 4600], idle: 700, red: 5300, tops: [8.5, 16, 25, 35, 58], fire: [0, 1, 2, 3, 4, 5, 6, 7], amp: [1, 0.74, 0.96, 0.66, 0.92, 1, 0.62, 0.88], bank: [0, 1, 1, 0, 1, 0, 0, 1], pipe: [0.0062, 0.0068], fb: 0.5, tau: 0.0034, body: [[78, 1.2, 8], [205, 1.3, 7], [600, 1.4, 6], [1700, 1.5, 5]], lp: 5200, rasp: 0.62, clat: 0.08 },
+  pickup: { mid: 1000, midDb: 12, rpm: [1400, 3000, 5400], idle: 760, red: 6200, tops: [12, 21, 31, 42, 64], fire: [0, 1, 2, 3, 4, 5, 6, 7], amp: [1, 0.72, 0.95, 0.62, 0.9, 1, 0.58, 0.84], bank: [0, 1, 1, 0, 1, 0, 0, 1], pipe: [0.0071, 0.0084], fb: 0.62, tau: 0.0028, body: [[95, 1.2, 8], [240, 1.3, 7], [620, 1.5, 9], [1900, 1.5, 3]], low: 34, lp: 4800, rasp: 0.34, clat: 0.03, lope: 0.05, grit: 2.6 },
+  // zescilinder diesel van een vrachtwagen: laag en traag, met de harde tik van elke verbranding en een turbo die op gang komt
+  kolos: { diesel: true, mid: 800, midDb: 10, tick: 2100, air: 700, rpm: [750, 1400, 2200], idle: 560, red: 2500, tops: [7, 13, 20, 29, 58], fire: [0, 1, 2, 3, 4, 5], amp: [1, 0.86, 0.94, 0.82, 0.97, 0.88], bank: [0, 0, 0, 1, 1, 1], pipe: [0.0105, 0.0118], fb: 0.52, tau: 0.0050, body: [[72, 1.2, 9], [165, 1.3, 8], [400, 1.4, 6], [1100, 1.5, 3]], low: 30, lp: 3600, rasp: 0.5, clat: 0.9, lope: 0.01, side: ['turbo', 0.15, 'spool'], grit: 2.4 },
+  // grote V-twin van een sportquad: ongelijke slagen, dus droog ploffend, met het zoemen van de aandrijfriem
+  quad: { mid: 2700, midDb: 15, tick: 4300, rpm: [1900, 4000, 7200], idle: 1250, red: 7900, tops: [10.5, 18.5, 28, 38.5, 62], fire: [0, 0.75], amp: [1, 0.84], bank: [0, 1], pipe: [0.0050, 0.0055], fb: 0.5, tau: 0.0023, body: [[120, 1.3, 9], [330, 1.6, 8], [780, 1.7, 9], [2600, 1.2, 7]], low: 45, lp: 6400, rasp: 0.6, clat: 0.16, lope: 0.06, side: ['riem', 0.11, 'speed'], grit: 3 },
+  // V8 met vlakke krukas: links en rechts om en om, dus een strakke, hoge gil, met de gierende rechte tandwielen van een rallybak
+  super: { mid: 3000, midDb: 9, rpm: [2500, 5000, 8300], idle: 1150, red: 9000, tops: [13, 22.5, 33, 45, 66], fire: [0, 1, 2, 3, 4, 5, 6, 7], amp: [1, 0.97, 0.99, 0.96, 1, 0.97, 0.98, 0.95], bank: [0, 1, 0, 1, 0, 1, 0, 1], pipe: [0.0031, 0.0033], fb: 0.68, tau: 0.0010, body: [[300, 1.1, 2], [850, 1.5, 6], [1900, 1.8, 9], [3800, 1.5, 7]], low: 110, lp: 9500, rasp: 0.22, clat: 0.02, lope: 0.01, side: ['tandwiel', 0.1, 'speed'], grit: 2.4 },
+  // grote V8 met compressor en open pijpen: laag, rauw gebrul dat stationair hinkt, met het janken van de compressor erboven
+  monster: { mid: 1000, midDb: 9, air: 600, rpm: [1100, 2500, 4700], idle: 640, red: 5600, tops: [8.5, 16, 25, 35, 58], fire: [0, 1, 2, 3, 4, 5, 6, 7], amp: [1, 0.6, 0.96, 0.5, 0.92, 1, 0.45, 0.88], bank: [0, 1, 1, 0, 1, 0, 0, 1], pipe: [0.0036, 0.0039], fb: 0.35, tau: 0.0042, body: [[70, 1.2, 8], [190, 1.3, 8], [520, 1.4, 8], [1500, 1.5, 5]], low: 28, lp: 5800, rasp: 1.1, clat: 0.06, miss: 0.25, lope: 0.1, side: ['compressor', 0.2, 'rpm'], grit: 4.2 },
 };
-export function engineLoop(type, rpm, load, seed = 1) {
+// Liggen de uitlaten links en rechts, dan krijgt elke kant zijn eigen klank; anders is een kanaal genoeg
+export const engineSound = (type, rpm, load) => (ENGINES[type].bank.includes(1) ? [0, 1] : [0]).map((side) => engineLoop(type, rpm, load, 1, side));
+export function engineLoop(type, rpm, load, seed = 1, side = 0) {
   const E = ENGINES[type], r = rng(seed + rpm), nc = E.fire.length, cyc = (120 / rpm) * SR, K = Math.max(6, Math.round((1.5 * SR) / cyc)), n = Math.round(cyc * K), per = n / K, out = new Float32Array(n), hiss = noise(n, seed + 7), clat = new Float32Array(n);
   const tau = E.tau * (load ? 1 : 1.5) * SR, on = load ? 1 : 0.42;
   for (const bk of [0, 1]) {
     const x = new Float32Array(n), L = Math.round(tau * 7), at = Math.max(4, tau * (load ? 0.10 : 0.3));
     for (let c = 0; c < K; c++) for (let j = 0; j < nc; j++) if (E.bank[j] === bk) {
-      const miss = !load && r() < 0.12 ? 0.35 : 1, a = E.amp[j] * (1 + (r() - 0.5) * (load ? 0.22 : 0.5)) * miss, s = Math.round((c + (E.fire[j] / nc)) * per + (r() - 0.5) * per * 0.006);
+      const miss = !load && r() < (E.miss ?? 0.12) ? 0.3 : 1, a = E.amp[j] * (1 + (r() - 0.5) * (load ? 0.22 : 0.5)) * miss, s = Math.round((c + (E.fire[j] / nc)) * per + (r() - 0.5) * per * 0.006);
       for (let i = 0; i < L; i++) { const e = (1 - Math.exp(-i / at)) * Math.exp(-i / tau), p = (s + i + n) % n; x[p] += a * on * e * (1 - (0.5 * i) / tau) * (1 + E.rasp * (load ? 1.3 : 0.7) * hiss[p]); }
       if (E.clat) for (let i = 0, m = 0.004 * SR; i < m; i++) clat[(s + i + n) % n] += hiss[(s + i * 3 + n) % n] * Math.exp(-i / (0.0009 * SR)) * a;
     }
     // uitlaatpijp: golf kaatst om van het open eind, met verlies in het hoog
-    const D = Math.round(E.pipe[bk] * SR), y = new Float32Array(n); let z = 0; for (let p = 0; p < 3; p++) for (let i = 0; i < n; i++) { z += (y[(i - D + n) % n] - z) * 0.55; y[i] = x[i] - E.fb * z; } mix(out, y);
+    const D = Math.round(E.pipe[bk] * SR), y = new Float32Array(n); let z = 0; for (let p = 0; p < 3; p++) for (let i = 0; i < n; i++) { z += (y[(i - D + n) % n] - z) * 0.55; y[i] = x[i] - E.fb * z; } mix(out, y, bk === side ? 1 : 0.5);
   }
   let dc = 0; for (const v of out) dc += v / n; for (let i = 0; i < n; i++) out[i] -= dc;
-  filt(out, 'hp', 38, 0.7, { passes: 2 }); for (const [f, q, db] of E.body) filt(out, 'pk', f, q, { db: load ? db : db * 0.6, passes: 2 }); toRms(out, 0.3); drive(out, load ? 3.0 : 1.6, load ? 0.22 : 0.10);
-  filt(out, 'pk', E.mid ?? 2300, 0.6, { db: load ? 9 : 5, passes: 2 }); filt(out, 'pk', 900, 0.7, { db: load ? 4 : 2, passes: 2 }); // aanwezigheid, anders blijft er op een telefoonspeaker niets over
-  filt(clat, 'bp', E.tick ?? 4200, 0.9, { passes: 2 }); mix(out, toPeak(clat, 0.9), E.clat * (load ? 0.8 : 0.55));
+  filt(out, 'hp', E.low, 0.7, { passes: 2 }); for (const [f, q, db] of E.body) filt(out, 'pk', f, q, { db: load ? db : db * 0.6, passes: 2 }); toRms(out, 0.3); drive(out, load ? E.grit : E.grit * 0.5, load ? 0.22 : 0.10);
+  filt(out, 'pk', E.mid ?? 2300, 0.6, { db: load ? E.midDb : E.midDb * 0.5, passes: 2 }); // aanwezigheid, anders blijft er op een telefoonspeaker niets over
+  filt(clat, 'bp', E.tick ?? 4200, 0.9, { passes: 2 }); if (E.clat) mix(out, toPeak(clat, 0.9), E.clat * (load ? 0.8 : 0.55));
   // inlaatruis hoort bij gas geven
-  if (load) { const s = filt(noise(n, seed + 3), 'bp', E.air ?? 1100, 0.7, { passes: 2 }); for (let i = 0; i < n; i++) s[i] *= 0.6 + 0.4 * Math.sin((TAU * i * nc) / (per * 2)); mix(out, s, 0.16); }
+  if (load) { const s = filt(noise(n, seed + 3 + side * 50), 'bp', E.air ?? 1100, 0.7, { passes: 2 }); for (let i = 0; i < n; i++) s[i] *= 0.6 + 0.4 * Math.sin((TAU * i * nc) / (per * 2)); mix(out, s, 0.16); }
   filt(out, 'lp', load ? E.lp : E.lp * 0.42, 0.7, { passes: 2 }); filt(out, 'hp', 30, 0.7, { passes: 2 }); return toRms(out, 0.24);
 }
+
+// Zingende toon van draaiende delen: boventonen die met elke omwenteling iets in sterkte wisselen, met wat ruis eromheen. Alles past een heel aantal keer in een seconde.
+function hum(f, harm, seed, turn, wob, air) { const n = SR, o = new Float32Array(n), r = rng(seed); harm.forEach((a, k) => { const p = r() * TAU, q = r() * TAU, w = (TAU * f * (k + 1)) / SR; for (let i = 0; i < n; i++) o[i] += a * Math.sin(w * i + p + 0.25 * Math.sin((TAU * turn * i) / n + q)) * (1 + wob * Math.sin((TAU * turn * i) / n + p)); }); toRms(o, 0.15); return mix(o, toRms(filt(noise(n, seed + 1), 'bp', f * 1.5, 1.2, { passes: 2 }), air)); }
 
 // ---- lussen: ondergrond, wind, boost ----
 // losse korrels: steentjes tegen de bodemplaat, spatten, geknetter. Loopt rond over het eind van de lus heen.
@@ -89,10 +98,16 @@ const lfo = (b, parts) => { const n = b.length; for (let i = 0; i < n; i++) { le
 export const LOOPS = {
   grind() { const o = grains(buf(2.7), 11, 420, { lo: 700, hi: 4200, dMin: 0.0008, dMax: 0.005, pow: 5, noisy: 0.5 }); mix(o, lfo(filt(noise(o.length, 12), 'bp', 1500, 0.5, P2), [[23, 0.3, 0], [37, 0.25, 2], [61, 0.2, 4]]), 0.35); const low = lfo(filt(noise(o.length, 13), 'lp', 130, 0.9, P2), [[17, 0.4, 1], [29, 0.4, 3]]); mix(o, low, 2.6); return toRms(o, 0.2); },
   wind() { const o = lfo(filt(noise(buf(3.4).length, 21), 'bp', 420, 0.55, P2), [[2, 0.25, 0], [5, 0.2, 1], [11, 0.15, 2]]); mix(o, lfo(filt(noise(o.length, 22), 'bp', 1700, 0.8, P2), [[3, 0.4, 2], [7, 0.3, 0]]), 0.35); mix(o, lfo(filt(noise(o.length, 23), 'lp', 90, 0.8, P2), [[41, 0.6, 0], [67, 0.4, 1]]), 1.4); return toRms(o, 0.2); },
-  modder() { const o = grains(buf(2.3), 31, 130, { lo: 160, hi: 720, dMin: 0.006, dMax: 0.028, pow: 2, chirp: 1.1 }); grains(o, 32, 260, { lo: 500, hi: 1500, dMin: 0.002, dMax: 0.008, pow: 3, noisy: 0.8 }); mix(o, lfo(filt(noise(o.length, 33), 'bp', 480, 0.7, P2), [[19, 0.5, 0], [31, 0.5, 2]]), 1.1); return toRms(o, 0.2); },
-  water() { const o = lfo(filt(noise(buf(2.5).length, 41), 'bp', 2600, 0.45, P2), [[9, 0.3, 0], [22, 0.3, 2]]); grains(o, 42, 240, { lo: 500, hi: 2400, dMin: 0.003, dMax: 0.012, pow: 2.5, chirp: 0.8 }); mix(o, filt(noise(o.length, 43), 'bp', 380, 0.6, P2), 0.8); return toRms(o, 0.2); },
+  // modder en water: klodders en spetters zijn korte ruisstootjes. Zuivere toontjes die omhoog glijden klinken als bubbels, dus die zitten er niet in.
+  modder() { const o = filt(grains(buf(2.3), 31, 170, { lo: 300, hi: 900, dMin: 0.004, dMax: 0.020, pow: 2.5, noisy: 1 }), 'lp', 1300, 0.7, P2); scale(o, 1.6); grains(o, 32, 300, { lo: 500, hi: 1500, dMin: 0.001, dMax: 0.006, pow: 3.5, noisy: 1 }); filt(o, 'lp', 4200, 0.6, P2); mix(o, flutter(filt(noise(o.length, 33), 'bp', 420, 0.5, P2), 34, 9, 45, 0.5), 1.3); return toRms(o, 0.2); },
+  water() { const n = buf(3.1).length, o = flutter(filt(noise(n, 41), 'bp', 2400, 0.4, P2), 44, 4, 30, 0.35); grains(o, 42, 420, { lo: 500, hi: 2400, dMin: 0.0006, dMax: 0.005, pow: 3.5, noisy: 1 }); filt(o, 'lp', 7000, 0.6, P2); mix(o, flutter(filt(noise(n, 43), 'bp', 380, 0.5, P2), 45, 3, 18, 0.45), 1); return toRms(o, 0.2); },
   schuif() { const o = lfo(filt(noise(buf(1.9).length, 51), 'bp', 820, 1.1, P2), [[67, 0.35, 0], [89, 0.35, 2], [121, 0.25, 4]]); mix(o, lfo(filt(noise(o.length, 52), 'bp', 2300, 0.8, P2), [[43, 0.5, 1], [101, 0.4, 3]]), 0.6); grains(o, 53, 500, { lo: 1200, hi: 5200, dMin: 0.0007, dMax: 0.003, pow: 4, noisy: 0.6 }); return toRms(o, 0.2); },
-  boost() { const o = drive(toRms(lfo(filt(noise(buf(2.1).length, 61), 'lp', 420, 1.1, P2), [[181, 0.35, 0], [197, 0.3, 1], [13, 0.12, 2]]), 0.35), 2.4); mix(o, lfo(filt(noise(o.length, 62), 'bp', 1900, 0.8, P2), [[189, 0.4, 2]]), 0.9); mix(o, filt(noise(o.length, 63), 'bp', 5200, 0.9, P2), 0.35); return toRms(o, 0.24); },
+  // gasbrander: diep bulderend vuur dat onregelmatig wappert, met het blazen van het gas eromheen. Rond 3 kHz, waar het oor het snelst moe wordt, blijft het rustig.
+  boost() { const n = buf(4.1).length, o = flutter(filt(noise(n, 61), 'lp', 170, 0.8, P2), 64, 5, 26, 0.55); toRms(o, 0.2); mix(o, toRms(flutter(filt(noise(n, 62), 'bp', 430, 0.5, P2), 65, 9, 60, 0.5), 0.2)); drive(o, 1.6); mix(o, toRms(flutter(filt(noise(n, 63), 'bp', 1100, 0.5, P2), 66, 12, 80, 0.35), 0.075)); mix(o, toRms(flutter(filt(filt(noise(n, 67), 'hp', 4200, 0.7, P2), 'lp', 9000, 0.6, P2), 68, 3, 20, 0.15), 0.022)); filt(o, 'pk', 3000, 0.9, { db: -5, passes: 2 }); return toRms(o, 0.24); },
+  // blauwe vlam bij te veel hitte: strakker en feller, zoals een snijbrander
+  brander() { const n = buf(3.3).length, o = flutter(filt(noise(n, 601), 'bp', 1000, 0.6, P2), 602, 20, 90, 0.3); mix(o, flutter(filt(noise(n, 603), 'bp', 5200, 0.6, P2), 604, 15, 70, 0.25), 0.45); mix(o, filt(noise(n, 605), 'bp', 240, 0.8, P2), 1.2); filt(o, 'pk', 3000, 1, { db: -4, passes: 2 }); return toRms(o, 0.2); },
+  // stoom: water dat op gloeiend metaal verdampt. Sissen dat steeds even opvlamt, met fijn geknetter van de druppels
+  stoom() { const n = buf(4.7).length, o = flutter(filt(filt(noise(n, 701), 'hp', 2300, 0.6, P2), 'lp', 10500, 0.6, P2), 702, 2.5, 22, 0.5); toRms(o, 0.15); mix(o, toRms(filt(grains(new Float32Array(n), 703, 260, { lo: 2000, hi: 7000, dMin: 0.0003, dMax: 0.002, pow: 4, noisy: 1 }), 'hp', 1500, 0.7, P2), 0.07)); mix(o, toRms(flutter(filt(noise(n, 704), 'bp', 750, 0.6, P2), 705, 4, 30, 0.6), 0.035)); return toRms(o, 0.17); },
   schraap() { const o = lfo(noise(buf(1.7).length, 71), [[53, 0.6, 0], [71, 0.6, 1], [113, 0.4, 2]]), d = new Float32Array(o.length); for (const [f, g] of [[410, 1], [930, 0.9], [1470, 0.8], [2240, 0.7], [3310, 0.5], [4720, 0.35]]) mix(d, filt(o.slice(), 'bp', f, 14, P2), g * 4); mix(d, o, 0.12); return toRms(d, 0.2); },
   vuur() { const o = lfo(filt(noise(buf(2.9).length, 81), 'lp', 260, 0.7, P2), [[7, 0.4, 0], [19, 0.4, 1], [33, 0.3, 2]]); scale(o, 1.6); grains(o, 82, 34, { lo: 900, hi: 5000, dMin: 0.0006, dMax: 0.004, pow: 1.6, noisy: 0.7 }); return toRms(o, 0.17); },
   // oerwoud: krekels als zoemende hoge band, daarboven losse vogelroepen en kikkers
@@ -117,6 +132,11 @@ export const LOOPS = {
   rotor() { const beats = 26, o = buf(2), n = o.length, z = noise(n, 141), per = n / beats; for (let k = 0; k < beats; k++) for (let i = 0; i < per; i++) { const t = i / SR, p = (Math.round(k * per) + i) % n; o[p] += Math.sin(TAU * (62 + 90 * Math.exp(-t / 0.012)) * t) * Math.exp(-t / 0.03) + z[p] * 0.5 * Math.exp(-t / 0.018); } filt(o, 'pk', 420, 0.8, { db: 7, passes: 2 }); mix(o, toRms(filt(noise(n, 142), 'bp', 2100, 6, P2), 0.05)); filt(o, 'hp', 35, 0.7, P2); return toRms(o, 0.2); },
   // fluit van de turbo: een toon met wat lucht, de toonhoogte volgt de afspeelsnelheid
   turbo() { const n = buf(1).length, o = filt(noise(n, 91), 'bp', 3000, 9, P2); toRms(o, 0.05); for (let i = 0; i < n; i++) o[i] += 0.2 * Math.sin((TAU * 3000 * i) / SR) + 0.05 * Math.sin((TAU * 4500 * i) / SR + 0.4 * Math.sin((TAU * 7 * i) / SR)); return o; },
+  // tonen die om een motor heen zingen: alle op volle toeren of volle snelheid gemaakt, lager ontstaat door afspeelsnelheid
+  compressor() { return hum(1150, [1, 0.55, 0.5, 0.25, 0.14, 0.08], 801, 46, 0.22, 0.05); }, // rotors van een compressor op een V8: een jankende toon met een rafelrand
+  tandwiel() { return hum(1900, [1, 0.45, 0.16], 811, 74, 0.35, 0.035); }, // rechte tandwielen
+  riem() { return hum(620, [0.6, 1, 0.3, 0.3], 821, 31, 0.4, 0.13); }, // rubberen aandrijfriem
+  ventilator() { const o = hum(840, [0.7, 0.25], 831, 52, 0.3, 0.03); mix(o, toRms(filt(noise(o.length, 832), 'bp', 1500, 0.7, P2), 0.13)); return o; }, // schoepen van de koelventilator
 };
 
 // ---- losse klanken ----
@@ -138,12 +158,17 @@ export const SHOTS = {
   donder0: () => thunder(1), donder1: () => thunder(2),
   land0: () => landing(1), land1: () => landing(2),
   wolk: () => { const o = noise(buf(1.9).length, 611); sweep(o, (t) => 260 + 1900 * Math.exp(-(((t - 0.42) / 0.36) ** 2)), 0.7); env(o, (t) => smooth(0, 0.34, t) * Math.exp(-Math.max(0, t - 0.42) / 0.42) * smooth(1.9, 1.5, t)); return toPeak(o, 0.8); }, // door een wolk: een zachte, brede zucht
-  plons: () => { const o = noise(buf(1.2).length, 501); sweep(o, (t) => 700 + 4200 * Math.exp(-Math.abs(t - 0.07) / 0.16), 0.9); env(o, (t) => Math.min(1, t / 0.025) * Math.exp(-t / 0.26)); toPeak(o, 0.9); grains(o.subarray(0, (0.9 * SR) | 0), 502, 90, { lo: 500, hi: 2200, dMin: 0.004, dMax: 0.016, pow: 2, chirp: 1 }); mix(o, boomSine(0.4, 130, 50, 0.05, 0.09), 0.7); return fadeOut(toPeak(o, 0.9), 0.3); },
+  plons: () => { const o = noise(buf(1.2).length, 501); sweep(o, (t) => 700 + 4200 * Math.exp(-Math.abs(t - 0.07) / 0.16), 0.9); env(o, (t) => Math.min(1, t / 0.025) * Math.exp(-t / 0.26)); toPeak(o, 0.9); const d = env(grains(buf(1.2), 502, 260, { lo: 500, hi: 2200, dMin: 0.0008, dMax: 0.006, pow: 2.5, noisy: 1 }), (t) => Math.min(1, t / 0.08) * Math.exp(-t / 0.35)); mix(o, filt(d, 'lp', 6000, 0.7), 0.8); mix(o, boomSine(0.4, 130, 50, 0.05, 0.09), 0.7); return fadeOut(toPeak(o, 0.9), 0.3); },
+  // heet metaal dat in een keer onder water gaat: een felle klap stoom die uitsist, steeds doffer en met steeds minder geknetter
+  sis: () => { const o = filt(noise(buf(2.6).length, 711), 'hp', 1500, 0.6), L = o.length; sweep(o, (t) => 2200 + 7800 * Math.exp(-t / 0.7), 1.1); env(o, (t) => Math.min(1, t / 0.006) * (0.75 * Math.exp(-t / 0.16) + 0.5 * Math.exp(-t / 0.75))); flutter(o, 712, 5, 34, 0.38); toPeak(o, 0.8);
+    const c = env(filt(grains(new Float32Array(L), 713, 420, { lo: 2000, hi: 7000, dMin: 0.0003, dMax: 0.0025, pow: 3, noisy: 1 }), 'hp', 1200, 0.7), (t) => Math.min(1, t / 0.03) * Math.exp(-t / 0.55)); mix(o, toPeak(c, 0.55)); mix(o, env(filt(noise(L, 714), 'bp', 380, 0.7), (t) => Math.min(1, t / 0.01) * Math.exp(-t / 0.13)), 1.1); return fadeOut(toPeak(o, 0.9), 0.5); },
   plof0: () => backfire(1), plof1: () => backfire(2), plof2: () => backfire(3),
   schakel: () => { const o = modal(0.16, 601, { n: 9, lo: 240, hi: 2600, dec: 0.022, tilt: 0.5 }); scale(o, 0.3); mix(o, boomSine(0.12, 120, 60, 0.02, 0.025), 0.8); mix(o, hitNoise(0.08, 602, 1800, 0.6, 0.008), 0.5); return fadeOut(toPeak(o, 0.8)); },
   // overdrukklep van de turbo
   blaas: () => { const o = noise(buf(0.6).length, 611); sweep(o, (t) => 1500 + 3600 * Math.exp(-t / 0.12), 0.35, 'bp'); env(o, (t) => Math.min(1, t / 0.012) * Math.exp(-t / 0.13) * (1 + 0.35 * Math.sin(TAU * 24 * t))); return fadeOut(toPeak(o, 0.8), 0.1); },
-  ontsteek: () => { const o = noise(buf(0.9).length, 621); sweep(o, (t) => 250 + 3600 * Math.exp(-t / 0.10), 0.7); env(o, (t) => Math.min(1, t / 0.006) * Math.exp(-t / 0.2)); toPeak(o, 1); mix(o, boomSine(0.5, 120, 44, 0.06, 0.13), 1); return fadeOut(toPeak(drive(o, 1.8), 0.9), 0.2); },
+  // de brander slaat aan: even gas, dan een doffe woemp. En uit: de vlam valt weg
+  ontsteek: () => { const o = noise(buf(1.0).length, 621), gas = env(filt(noise(buf(0.16).length, 622), 'bp', 4600, 0.6), (t) => smooth(0, 0.05, t) * smooth(0.16, 0.06, t)); sweep(o, (t) => 160 + 1500 * Math.exp(-(((t - 0.09) / 0.09) ** 2)), 0.8); env(o, (t) => smooth(0.02, 0.085, t) * Math.exp(-Math.max(0, t - 0.085) / 0.17)); toPeak(o, 1); mix(o, boomSine(0.6, 105, 46, 0.08, 0.14), 0.9, 0.05); drive(o, 1.5); mix(o, gas, 0.35); return fadeOut(toPeak(o, 0.9), 0.25); },
+  doof: () => { const o = noise(buf(0.7).length, 625); sweep(o, (t) => 140 + 900 * Math.exp(-t / 0.09), 0.8); env(o, (t) => Math.min(1, t / 0.012) * Math.exp(-t / 0.11)); toPeak(o, 0.9); mix(o, env(filt(noise(o.length, 626), 'bp', 5000, 0.6), (t) => Math.min(1, t / 0.02) * Math.exp(-t / 0.14)), 0.18); return fadeOut(toPeak(o, 0.8), 0.2); },
   // de tijd vertraagt: alles zakt weg
   zak: () => { const o = boomSine(1.8, 170, 24, 0.42, 0.7), w = noise(o.length, 631); sweep(w, (t) => 90 + 1600 * Math.exp(-t / 0.3), 0.6); mix(o, env(w, (t) => Math.min(1, t / 0.05) * Math.exp(-t / 0.5)), 0.8); return fadeOut(toPeak(drive(o, 1.6), 0.85), 0.3); },
   start: () => horn(1), aftel: () => horn(0), klik: () => fadeOut(toPeak(mix(hitNoise(0.1, 641, 2400, 1.2, 0.012), boomSine(0.1, 330, 190, 0.02, 0.025), 0.6), 0.6)),
