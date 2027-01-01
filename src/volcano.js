@@ -5,6 +5,7 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { rng } from './noise.js';
 import { U, propMaterial, BAKE_UV, HAZE } from './shading.js';
 import { Field } from './culling.js';
+import { woods } from './wild.js';
 
 const TAU = Math.PI * 2;
 const pick = (...k) => Object.fromEntries(k.map((n) => [n, U[n]])), AIR = ['fogColor', 'fogNear', 'fogFar', 'uHaze', 'uSun', 'uSunC', 'uAmb', 'uTime'];
@@ -119,9 +120,9 @@ function buildBridges(world, scene, culler) {
   }
 }
 
-export function buildVolcano(world, scene, q, culler) {
+export function buildVolcano(world, scene, q, culler, photos = null) {
   const fields = [], d = new THREE.Object3D(), V = q.view, mat = propMaterial({ color: 0x1b1715 }, { key: 'kool', color: 'vec4 kb = texture2D(tRock, vec2(vLP.x+vLP.z, vLP.y*0.4)*0.9); diffuseColor.rgb *= 0.5+1.2*kb.b;' });
   buildSea(world, scene); buildBridges(world, scene, culler);
-  for (const v of [0, 1]) { const l = world.stumps.filter((o) => o.v === v).map((o) => { d.position.set(o.x, o.y, o.z); d.rotation.set(o.tilt, o.rot, 0); d.scale.setScalar(o.s); d.updateMatrix(); return { m: d.matrix.clone(), r: 5 * o.s }; }); if (l.length) fields.push(new Field(scene, l, { geo: stumpGeo(40 + v), mat, max: () => 210 * V, cast: true })); }
+  for (const v of [0, 1]) { const l = world.stumps.filter((o) => o.v === v).map((o) => { d.position.set(o.x, o.y, o.z); d.rotation.set(o.tilt, o.rot, 0); d.scale.setScalar(o.s); d.updateMatrix(); return { m: d.matrix.clone(), r: 5 * o.s }; }); if (l.length) fields.push(photos ? woods(scene, q, photos, v ? 'kaal2' : 'kaal', l, { sx: v ? 0.34 : 1.35, sy: v ? 0.38 : 1.45, seed: 40 + v, from: 'kaal', still: true, max: () => 300 * V, cast: true }) : new Field(scene, l, { geo: stumpGeo(40 + v), mat, max: () => 210 * V, cast: true })); }
   for (const f of [new Fumes(world, scene), new Ash(scene)]) { f.tune(q); fields.push(f); } return fields;
 }

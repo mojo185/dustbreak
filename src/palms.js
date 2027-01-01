@@ -5,6 +5,7 @@ import { clamp, lerp, rng } from './noise.js';
 import { U, propMaterial } from './shading.js';
 import { Field } from './culling.js';
 import { Shape } from './shape.js';
+import { picture } from './flora.js';
 
 const TAU = Math.PI * 2, TOP = 8, CELL = { palm: [0, 0, 1, 0.5], dor: [0, 0.5, 0.5, 1], schors: [0.5, 0.5, 1, 1] }; // vakken in de plaat; TOP is gelijk aan TREES[2] in jungle.js
 // uWind: xy = richting van de wind, z = kracht (1 = volle orkaan). uSpout: xy = plek van de waterhoos, z = zijn kracht
@@ -51,8 +52,9 @@ const material = (map) => propMaterial({ map, alphaTest: 0.38, side: THREE.Doubl
 
 export class Palms {
   constructor(world, scene, q) {
-    const d = new THREE.Object3D(); this.map = plate(q.high ? 1024 : 512); this.lod = palmGeo(true);
-    this.field = new Field(scene, world.palms.map((t) => { d.position.set(t.x, t.y, t.z); d.rotation.set(0, t.rot, 0); d.scale.setScalar(t.s); d.updateMatrix(); return { m: d.matrix.clone(), r: 9.5 * t.s }; }), { geo: palmGeo(false), lod: this.lod, lodAt: q.high ? 90 : 40, mat: material(this.map), max: () => 420 * q.view });
+    const d = new THREE.Object3D(); this.map = plate(q.high ? 1024 : 512); const mat = material(this.map); this.lod = palmGeo(true);
+    this.field = new Field(scene, world.palms.map((t) => { d.position.set(t.x, t.y, t.z); d.rotation.set(0, t.rot, 0); d.scale.setScalar(t.s); d.updateMatrix(); return { m: d.matrix.clone(), r: 9.5 * t.s }; }), { geo: palmGeo(false), lod: this.lod, lodAt: q.high ? 90 : 40, mat, max: () => 420 * q.view });
+    if (q.flora) { const n = q.high || q.fine ? 1024 : 512; picture('palm', n, n, q.high ? 4 : 1).then((t) => { const was = mat.map; mat.map = this.map = t; was.dispose(); }).catch((e) => console.warn('Palmbladeren niet geladen:', e.message)); } // echte kleuren van blad en stam; tot die er zijn de getekende
   }
   update(cu) { this.field.update(cu); }
 }

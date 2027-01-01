@@ -1,5 +1,6 @@
 // Alles wat stilstaat: terrein met detailniveaus, stenen, boog, verre mesa's, struiken en decor langs de baan.
 import * as THREE from 'three';
+import { buildWild } from './wild.js';
 import { mergeGeometries, mergeVertices, toCreasedNormals } from '../vendor/BufferGeometryUtils.js';
 import { N, W, CELL, HALF } from './world.js';
 import { fbm, vnoise, rng, smooth, clamp, lerp } from './noise.js';
@@ -122,7 +123,8 @@ export function buildLandscape(world, root, q, scan = null, plants = null) { // 
     // binnen het vierkant van de hoogtekaart niets tekenen: ring begint op 500, net onder de rand
     const fm = rockMaterial(0.02, true); const flat = gs.pop(); if (world.isle === undefined) scene.add(new THREE.Mesh(flat, fm)); for (let k = 0; k < gs.length; k += 3) scene.add(new THREE.Mesh(mergeGeometries(gs.slice(k, k + 3)), fm)); }
   // --- struiken en gras ---
-  if (world.track.land.bush) { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const c = cv.getContext('2d');
+  const wild = plants && world.track.land.wild ? plants : null; if (wild) fields.push(...buildWild(world, scene, q, wild));
+  else if (world.track.land.bush) { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const c = cv.getContext('2d');
     for (let s = 0; s < 2; s++) for (let i = 0; i < (s ? 130 : 230); i++) { const x0 = 128 + s * 256 + (r() - 0.5) * 50, a = (r() - 0.5) * (s ? 1.5 : 2.6), l = (s ? 130 : 95) + r() * 100; c.strokeStyle = s ? `hsl(${36 + r() * 10},${38 + r() * 20}%,${34 + r() * 26}%)` : `hsl(${48 + r() * 26},${16 + r() * 16}%,${20 + r() * 22}%)`; c.lineWidth = s ? 1.6 : 2; c.beginPath(); c.moveTo(x0, 256); const ex = x0 + Math.sin(a) * l * 0.62, ey = 256 - Math.cos(a) * l; c.quadraticCurveTo(x0 + Math.sin(a) * l * 0.2, 256 - l * 0.6, ex, ey); c.stroke(); if (!s) for (let k = 0; k < 7; k++) { c.fillStyle = c.strokeStyle; const f = 0.45 + r() * 0.6; c.beginPath(); c.ellipse(lerp(x0, ex, f) + (r() - 0.5) * 14, lerp(256, ey, f) + (r() - 0.5) * 12, 3.6, 2, r() * 3, 0, 7); c.fill(); } }
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     const mk = (s) => { const gs = [0, 1, 2].map((k) => { const g = new THREE.PlaneGeometry(1.7, 1).translate(0, 0.46, 0).rotateY((k * Math.PI) / 3); const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, u.getX(i) * 0.5 + s * 0.5); const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); return g; }); return mergeGeometries(gs); };
@@ -133,7 +135,7 @@ export function buildLandscape(world, root, q, scan = null, plants = null) { // 
   // --- water in de doorwaadbare plassen ---
   const wm = waterMaterial(); for (const f of world.fords) { const g = new THREE.PlaneGeometry(f.w * 2, f.l * 2, 1, 1).rotateX(-Math.PI / 2), m = new THREE.Mesh(g, wm); m.position.set(f.x, f.y, f.z); m.rotation.y = Math.atan2(f.tx, f.tz); m.renderOrder = 3; scene.add(m); culler.prop(m, 420); }
   buildProps(world, scene, r, culler); if (world.coast) fields.push(...buildCoast(world, scene, q, culler)); if (world.trees.length) fields.push(...(world.track.land.wood === 'spar' ? buildWinter : buildJungle)(world, scene, q, culler, plants));
-  if (world.track.look.lava) fields.push(...buildVolcano(world, scene, q, culler)); if (world.cascades.length) fields.push(...buildCascades(world, scene, q, culler)); if (world.abyss !== undefined) fields.push(...buildSummit(world, scene, q, culler)); const lid = world.flight ? buildClouds(world, scene, q, culler) : null; if (lid) fields.push(lid);
+  if (world.track.look.lava) fields.push(...buildVolcano(world, scene, q, culler, wild)); if (world.cascades.length) fields.push(...buildCascades(world, scene, q, culler)); if (world.abyss !== undefined) fields.push(...buildSummit(world, scene, q, culler)); const lid = world.flight ? buildClouds(world, scene, q, culler) : null; if (lid) fields.push(lid);
   scene.updateMatrixWorld(true); scene.traverse((o) => { o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; });
   const drop = (k) => scene.traverse((o) => { if (k === 'geometry') { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); } else if (o.material) { o.material.map?.dispose(); o.material.userData.own?.forEach((t) => t.dispose()); o.material.dispose(); } });
   // opruimen in twee stappen: vormen eerst, materialen pas als de volgende baan er staat, dan hoeven de shaders niet opnieuw vertaald te worden

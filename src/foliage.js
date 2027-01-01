@@ -70,9 +70,10 @@ const LEAF = /* glsl */ `uniform sampler2D tNor; vec3 leafN(vec3 t, vec2 uv, flo
 const GLOSS = /* glsl */ `vec3 vd = normalize(vWP-cameraPosition), lr = reflect(vd,newN); float thru = max(dot(vd,uSun),0.0), back = max(-dot(newN,uSun),0.0), rim = pow(1.0-abs(dot(vd,newN)),4.0);
     extra = diffuseColor.rgb*vec3(0.88,0.95,0.26)*uSunC*(thru*thru*1.4+back*0.34)*bake.r*shut + uSunC*pow(max(dot(lr,uSun),0.0),18.0)*0.16*bake.r*shut + uAmb*vec3(0.75,0.95,1.1)*(0.018+0.10*rim)*smoothstep(-0.1,0.9,lr.y)*bake.g*shut;`;
 const own = (m, ...t) => { m.userData.own = t.filter(Boolean); return m; }; // deze texturen gaan weg met de baan, zie landscape.js
-function leafMaterial(set, low, { lit = false } = {}) {
+// gust: buigt mee in de orkaan; snow: wat naar boven wijst is besneeuwd; still: staat stil (verkoold hout); dry: dor of ijl blad, waar het licht warm en ook van opzij doorheen valt
+export function leafMaterial(set, low, { lit = false, gust = false, snow = false, still = false, dry = false } = {}) {
   const photo = set.photo, nor = set.nor;
-  return own(propMaterial({ map: set.map, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }, { key: 'blad' + low + photo + lit + !!nor, normal: true, uniforms: nor ? { tNor: { value: nor } } : {}, pars: nor ? LEAF : '', vary: 'varying float vH;', vpars: low ? 'uniform vec4 uPush[4];' : '', vert: /* glsl */ `
+  return own(propMaterial({ map: set.map, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }, { key: 'blad' + low + photo + lit + !!nor + gust + snow + still + dry, normal: true, uniforms: nor ? { tNor: { value: nor } } : {}, pars: nor ? LEAF : '', vary: 'varying float vH;', vpars: (low ? 'uniform vec4 uPush[4];' : '') + (gust ? 'uniform vec3 uGale;' : ''), vert: /* glsl */ `
     #ifdef USE_INSTANCING
       vec3 ip = instanceMatrix[3].xyz;
     #else
@@ -82,20 +83,24 @@ function leafMaterial(set, low, { lit = false } = {}) {
     ${low ? `transformed.x += sin(uTime*1.9+ip.x+ip.z*0.7)*0.05*max(position.y,0.0); transformed.z += cos(uTime*1.5+ip.z)*0.035*max(position.y,0.0);
     #ifdef USE_INSTANCING
       float fl = 0.0; for (int i=0;i<4;i++) fl = max(fl, uPush[i].w*(1.0-smoothstep(uPush[i].z*0.55, uPush[i].z, distance(ip.xz, uPush[i].xy)))); transformed.y *= 1.0-0.86*fl; transformed.xz *= 1.0+0.25*fl;
-    #endif` : `float sw = smoothstep(4.0,14.0,position.y); transformed.x += (sin(uTime*0.8+ip.x)*0.16+sin(uTime*2.3+position.z*1.7+ip.z)*0.05)*sw; transformed.z += cos(uTime*0.7+ip.z)*0.12*sw;`}`,
+    #endif${gust ? '\n{ float gw = uGale.z*max(position.y,0.0)*(0.42+0.10*sin(uTime*9.0+ip.x*3.0)); transformed += (vec4(-gw*0.62,-gw*0.35,-gw*0.78,0.0)*instanceMatrix).xyz/max(dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz),0.01); }' : ''}` : still ? '' : `float sw = smoothstep(4.0,14.0,position.y); transformed.x += (sin(uTime*0.8+ip.x)*0.16+sin(uTime*2.3+position.z*1.7+ip.z)*0.05)*sw; transformed.z += cos(uTime*0.7+ip.z)*0.12*sw;`}`,
   color: /* glsl */ `
-    ${photo ? `vec2 px = vMapUv*vec2(textureSize(map,0)); float ml = max(0.0, 0.5*log2(max(dot(dFdx(px),dFdx(px)),dot(dFdy(px),dFdy(px))))); diffuseColor.a *= 1.0+min(ml,4.0)*0.17; // in de verte vervaagt de rand, zonder dit worden kruinen daar kaal
+    ${photo ? `vec2 px = vMapUv*vec2(textureSize(map,0)); float ml = max(0.0, 0.5*log2(max(dot(dFdx(px),dFdx(px)),dot(dFdy(px),dFdy(px))))); diffuseColor.a *= 1.0+min(ml,4.0)*${dry ? '0.07' : '0.17'}; // in de verte vervaagt de rand, zonder dit worden kruinen daar kaal
+    if (diffuseColor.a < 0.42) discard; // meteen weg, dan kost een leeg stuk plaatje geen licht
     diffuseColor.rgb *= TINT;` : 'diffuseColor.rgb *= mix(vec3(0.70,0.72,0.72), vec3(1.25,1.02,0.90), vH)*1.12; diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb,vec3(0.3,0.6,0.1))), diffuseColor.rgb, 0.80);'}
     ${lit ? 'bake.r = 0.92; bake.g = 0.95;' : low ? '' : 'float up = smoothstep(2.5,9.0,vLP.y); bake.r = mix(bake.r, 0.95, up); bake.g = mix(bake.g, 1.0, up);'}
-    float shut = vColor.r; ${nor ? `vec3 nt = texture2D(tNor, vMapUv).rgb; shut *= 0.35+0.65*nt.b; newN = leafN(nt, vMapUv, ${low ? '0.35' : '0.45'}, 0.9);` : ''}
-    bake.g *= shut; bake.r *= 0.45+0.55*shut;
-    ${photo ? GLOSS : 'vec3 vd = normalize(vWP-cameraPosition); extra = diffuseColor.rgb*vec3(1.25,1.15,0.35)*uSunC*pow(max(dot(vd,uSun),0.0),2.0)*2.1*bake.r*shut; // zon door het blad heen'}`.replace('TINT', TINT) }), set.nor);
+    float shut = vColor.r; ${nor ? `vec3 nt = texture2D(tNor, vMapUv).rgb; shut *= 0.35+0.65*nt.b; newN = leafN(nt, vMapUv, ${dry ? '0.80' : low ? '0.35' : '0.45'}, 0.9);` : ''}
+    ${snow ? SNOW : ''}
+    ${dry ? 'shut = mix(shut,1.0,0.5);' : ''} bake.g *= shut; bake.r *= 0.45+0.55*shut;
+    ${photo ? (dry ? GLOSS.replace('vec3(0.88,0.95,0.26)', 'vec3(1.0,0.90,0.55)').replace('back*0.34', 'back*0.55') : snow ? GLOSS.replace('vec3(0.88,0.95,0.26)', 'vec3(0.50,0.72,0.45)') : GLOSS) : 'vec3 vd = normalize(vWP-cameraPosition); extra = diffuseColor.rgb*vec3(1.25,1.15,0.35)*uSunC*pow(max(dot(vd,uSun),0.0),2.0)*2.1*bake.r*shut; // zon door het blad heen'}`.replace('TINT', dry ? 'mix(vec3(0.84,0.86,0.86), vec3(1.14,1.04,0.92), vH)*1.05' : TINT) }), set.nor);
 }
 // Kleurverschil tussen planten van dezelfde soort: van koel donkergroen naar geliger, met een enkele verkleurde
 const TINT = 'mix(vec3(0.70,0.80,0.80), vec3(1.00,0.98,0.84), vH)*0.96*mix(vec3(1.0), vec3(1.20,0.96,0.70), step(0.94,vH))';
+// Sneeuw op de takken: meer waar ze naar boven wijzen, met kale plekken ertussen
+const SNOW = 'vec4 sb = texture2D(tRock, vec2(vLP.x+vLP.z,vLP.y)*0.31+vH*3.0); float sn = smoothstep(0.37,0.62, newN.y*0.62+(sb.b-0.5)*0.75+vH*0.10)*smoothstep(0.2,0.9,vLP.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80,0.86,0.94)*(0.82+0.25*sb.b), sn);';
 // Hele boom als plaatje voor in de verte: draait om zijn stam naar de camera en mengt de twee dichtstbijzijnde van acht aanzichten
-function farTree(set) {
-  return own(propMaterial({ color: 0xffffff, alphaTest: 0.40, side: THREE.DoubleSide, vertexColors: true }, { key: 'verteboom' + !!set.farNor, normal: true, uniforms: { tTree: { value: set.farMap }, ...(set.farNor ? { tNor: { value: set.farNor } } : {}) }, pars: `uniform sampler2D tTree;\n${set.farNor ? LEAF : ''}`, vary: 'varying float vH; varying vec2 vT; varying vec3 vView;', vert: /* glsl */ `
+export function farTree(set, { snow = false, still = false } = {}) {
+  return own(propMaterial({ color: 0xffffff, alphaTest: 0.40, side: THREE.DoubleSide, vertexColors: true }, { key: 'verteboom' + !!set.farNor + snow + still, normal: true, uniforms: { tTree: { value: set.farMap }, ...(set.farNor ? { tNor: { value: set.farNor } } : {}) }, pars: `uniform sampler2D tTree;\n${set.farNor ? LEAF : ''}`, vary: 'varying float vH; varying vec2 vT; varying vec3 vView;', vert: /* glsl */ `
     #ifdef USE_INSTANCING
       vec3 ip = instanceMatrix[3].xyz, sz = vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),1.0); float turn = atan(-instanceMatrix[0].z,instanceMatrix[0].x);
       vec2 to = normalize(cameraPosition.xz-ip.xz); float vw = (atan(to.x,to.y)-turn)/6.2831853*8.0; vw = mod(vw,8.0); vView = vec3(floor(vw), mod(floor(vw)+1.0,8.0), smoothstep(0.25,0.75,fract(vw)));
@@ -104,10 +109,10 @@ function farTree(set) {
       vView = vec3(0.0); vH = 0.5;
     #endif
     vT = uv; vLP = position;`, color: /* glsl */ `
-    vec2 ta = vec2((vView.x+clamp(vT.x,0.015,0.985))*0.125,vT.y), tb = vec2((vView.y+clamp(vT.x,0.015,0.985))*0.125,vT.y), tx = dFdx(vT)*vec2(0.125,1.0), ty = dFdy(vT)*vec2(0.125,1.0); vec4 ca = textureGrad(tTree,ta,tx,ty), cb = textureGrad(tTree,tb,tx,ty), c = mix(ca,cb,vView.z);
-    vec2 px = tx*vec2(textureSize(tTree,0)), py = ty*vec2(textureSize(tTree,0)); float ml = max(0.0,0.5*log2(max(dot(px,px),dot(py,py)))); diffuseColor.rgb = (ca.rgb*ca.a*(1.0-vView.z)+cb.rgb*cb.a*vView.z)/max(c.a,0.01)*TINT; diffuseColor.a = c.a*(1.0+min(ml,4.0)*0.22)*1.08;
+    vec2 ta = vec2((vView.x+clamp(vT.x,0.015,0.985))*0.125,vT.y), tb = vec2((vView.y+clamp(vT.x,0.015,0.985))*0.125,vT.y), tx = dFdx(vT)*vec2(0.125,1.0), ty = dFdy(vT)*vec2(0.125,1.0); if (fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715)))) < vView.z) ta = tb; vec4 c = textureGrad(tTree,ta,tx,ty); // tussen twee aanzichten wisselt het per beeldpunt, dat scheelt de helft van de plaatjes
+    vec2 px = tx*vec2(textureSize(tTree,0)), py = ty*vec2(textureSize(tTree,0)); float ml = max(0.0,0.5*log2(max(dot(px,px),dot(py,py)))); diffuseColor.a = c.a*(1.0+min(ml,4.0)*0.22)*1.08; if (diffuseColor.a < 0.40) discard; diffuseColor.rgb = c.rgb*TINT;
     float up = smoothstep(2.5,9.0,vLP.y); bake.r = mix(bake.r,0.95,up); bake.g = mix(bake.g,1.0,up); float shut = vColor.r;
-    ${set.farNor ? 'vec3 nt = mix(textureGrad(tNor,ta,tx,ty).rgb,textureGrad(tNor,tb,tx,ty).rgb,vView.z); shut *= 0.35+0.65*nt.b; newN = leafN(nt,vT,0.45,0.9);' : ''} bake.g *= shut; bake.r *= 0.45+0.55*shut; ${GLOSS}`.replace('TINT', TINT) }), set.farMap, set.farNor);
+    ${set.farNor ? 'vec3 nt = textureGrad(tNor,ta,tx,ty).rgb; shut *= 0.35+0.65*nt.b; newN = leafN(nt,vT,0.45,0.9);' : ''} ${snow ? SNOW.replace('0.37,0.62', '0.20,0.48') : ''} bake.g *= shut; bake.r *= 0.45+0.55*shut; ${GLOSS}`.replace('TINT', TINT) }), set.farMap, set.farNor);
 }
 
 function fallsMaterial() {

@@ -24,12 +24,13 @@ export const TRACKS = {
     paths: [{ mud: 0, side: -1, pre: 52, post: 52, off: 19 }, { mud: 2, side: 1, pre: 64, post: 52, off: 23, ease: 66 }],
     fords: [[[-95, -337]], [[248, 228], 15], [[-357, 5], 15]],
     arch: [318, -230],
-    land: { mesa: 0, tall: 1, dune: 1, step: 11, rocks: 1250, bush: 1 },
+    land: { mesa: 0, tall: 1, dune: 1, step: 11, rocks: 1250, bush: 1,
+      wild: [['droog', 7000, { from: -0.2, reach: 40, patch: 0.40 }], ['rooi', 1300, { from: 1.2, patch: 0.44 }], ['rooi2', 1500, { from: 0.8, patch: 0.40, seed: 9 }], ['vetblad', 420, { from: 1, patch: 0.52 }], ['koker', 120, { from: 15, reach: 60, pow: 1, patch: 0.44 }], ['koker2', 150, { from: 5, patch: 0.50 }]] },
     // toon: kleur van de grond (rgb) en hoe sterk (a); nevel, stof en belichting horen erbij
     look: { tone: [1, 1, 1, 0], haze: [1, 1, 1], dust: [1, 1, 1], expo: 1 },
     storm: [0.30, 0.74],
     // fototexturen (wand, rots, zand, aarde, grind, modder) en de kleur waarmee wand, grond en modder licht weerkaatsen, zie textures.js en bounce.js; rocks = gescande rotsen, zie scan.js
-    real: { photos: ['wand', 'rots', 'zand', 'aarde', 'grind', 'modder'], rocks: 'keien', rock: [0.46, 0.200, 0.110], ground: [0.50, 0.300, 0.185], mud: [0.17, 0.090, 0.052] },
+    real: { photos: ['wand', 'rots', 'zand', 'aarde', 'grind', 'modder'], rocks: 'keien', plants: 'wild', rock: [0.46, 0.200, 0.110], ground: [0.50, 0.300, 0.185], mud: [0.17, 0.090, 0.052] },
   },
   zout: {
     name: 'Zoutgroeve', desc: 'Razendsnelle zoutvlakte, afgegraven terrassen en pekelplassen.', best: 'best.zout', laps: 2,
@@ -52,9 +53,10 @@ export const TRACKS = {
     paths: [{ mud: 0, side: -1, ease: 66 }, { mud: 1, side: -1, pre: 52, post: 44 }],
     fords: [[[-300, 60], 13], [[15, 142], 14], [[290, 205], 16]],
     arch: null, belt: [-300, 268], // lopende band over de baan
-    land: { mesa: 0.06, tall: 0.62, dune: 0.55, step: 7, rocks: 620, bush: 0.3 },
+    land: { mesa: 0.06, tall: 0.62, dune: 0.55, step: 7, rocks: 620, bush: 0.3,
+      wild: [['droog', 2400, { from: 0, reach: 30, patch: 0.50 }], ['rooi2', 620, { from: 1.2, patch: 0.50 }], ['sears2', 130, { from: 5, patch: 0.55 }]] },
     look: { tone: [1.0, 1.0, 0.98, 0.9], haze: [0.96, 1.18, 1.45], dust: [1.15, 1.62, 2.3], expo: 0.74 },
-    real: { photos: ['zoutwand', 'rots', 'zout', 'zoutweg', 'grind', 'modder'], rocks: 'keien', rock: [0.42, 0.40, 0.37], ground: [0.50, 0.49, 0.46], mud: [0.15, 0.13, 0.11] },
+    real: { photos: ['zoutwand', 'rots', 'zout', 'zoutweg', 'grind', 'modder'], rocks: 'keien', plants: 'wild', rock: [0.42, 0.40, 0.37], ground: [0.50, 0.49, 0.46], mud: [0.15, 0.13, 0.11] },
     storm: [0.36, 0.80],
   },
   jungle: {
@@ -103,9 +105,10 @@ export const TRACKS = {
     paths: [{ mud: 0, side: 1, off: 22, ease: 66 }, { mud: 1, side: -1, off: 22, ease: 66 }, { mud: 2, side: -1, off: 22, ease: 66 }],
     fords: [[[-60, -170], 14], [[-215, -27], 15]],
     arch: [298, -304], pier: [165, 334], tower: [432, 262], wreck: [-62, 356], // natuurlijke boog, pier over het strand, vuurtoren en een gestrand schip
-    land: { mesa: 0.02, tall: 0.5, dune: 1.35, step: 8, rocks: 420, bush: 0.7, palms: 190, kinds: 0.5, dust: 0.8 },
+    land: { mesa: 0.02, tall: 0.5, dune: 1.35, step: 8, rocks: 420, bush: 0.7, palms: 190, kinds: 0.5, dust: 0.8,
+      wild: [['helm', 6500, { from: -0.2, reach: 45, patch: 0.36 }], ['droog', 1500, { from: 0.2, patch: 0.52 }], ['sears', 330, { from: 6, patch: 0.50 }], ['sears2', 620, { from: 2.5, patch: 0.46 }], ['vetblad', 380, { from: 1.2, patch: 0.50 }]] },
     look: { tone: [1.0, 0.90, 0.72, 0.9], haze: [0.72, 1.12, 1.62], dust: [1.2, 1.62, 2.1], expo: 0.74, sea: 1 },
-    real: { photos: ['zoutwand', 'rots', 'strand', 'strand', 'grind', 'modder'], rocks: 'keien', rock: [0.42, 0.37, 0.29], ground: [0.55, 0.47, 0.35], mud: [0.15, 0.12, 0.09] },
+    real: { photos: ['zoutwand', 'rots', 'strand', 'strand', 'grind', 'modder'], rocks: 'keien', plants: 'wild', rock: [0.42, 0.37, 0.29], ground: [0.55, 0.47, 0.35], mud: [0.15, 0.12, 0.09] },
   },
   sneeuw: {
     name: 'Vorstpas', desc: 'Besneeuwde bergpas met diepe sneeuw, ijsplekken en een bevroren meer.', best: 'best.sneeuw2', laps: 2,
@@ -132,9 +135,10 @@ export const TRACKS = {
     lake: [85, 62, 132, 104], // bevroren meer: midden en halve maten
     huts: [[-190, 336], [-40, 336], [60, 332], [-20, 190], [250, -260], [-365, 260]], // berghutten in de buurt van deze punten
     // wood: sparren in plaats van oerwoud; slick: gripverlies op ijs; grip en suck: hoeveel sneeuw grijpt en zuigt ten opzichte van aarde en modder
-    land: { mesa: 0.03, tall: 0.78, dune: 1.1, step: 23, rocks: 640, bush: 0, plants: 1500, wood: 'spar', kinds: 0.85, dust: 1.2, slick: 0.42, grip: 0.95, suck: 0.8 },
+    land: { mesa: 0.03, tall: 0.78, dune: 1.1, step: 23, rocks: 640, bush: 0, plants: 1500, wood: 'spar', kinds: 0.85, dust: 1.2, slick: 0.42, grip: 0.95, suck: 0.8,
+      wild: [['rooi2', 900, { from: 0.8, patch: 0.44 }], ['droog', 1500, { from: 0, patch: 0.50, size: 0.85 }]] },
     look: { tone: [1, 1, 1, 0], haze: [0.90, 1.20, 1.55], dust: [1.45, 2.2, 3.45], sun: [1.0, 0.77, 0.53], lens: [0.42, 0.47, 0.54], expo: 0.62, snow: 1 },
-    real: { photos: ['bergwand', 'rots', 'sneeuw', 'sneeuw', 'grind', 'sneeuw'], rocks: 'keien', rock: [0.17, 0.17, 0.18], ground: [0.80, 0.85, 0.92], mud: [0.80, 0.86, 0.93] },
+    real: { photos: ['bergwand', 'rots', 'sneeuw', 'sneeuw', 'grind', 'sneeuw'], rocks: 'keien', plants: 'wild', rock: [0.17, 0.17, 0.18], ground: [0.80, 0.85, 0.92], mud: [0.80, 0.86, 0.93] },
   },
   vulkaan: {
     name: 'Vuureiland', desc: 'Zwart vulkaaneiland met lavastromen, een brede asvlakte en warme bronnen om af te koelen.', best: 'best.vulkaan', laps: 2,
@@ -168,9 +172,10 @@ export const TRACKS = {
       { line: [[338, 118], [352, 75], [366, 35], [372, -5], [356, -42]], w: 5, ditch: true }, { line: [[-358, -103], [-374, -80], [-377, -48], [-352, -12]], w: 5, ditch: true },
       { at: [150, -336], w: 12 }, { at: [-112, -416], w: 11 },
     ],
-    land: { mesa: 0.0, tall: 0.62, dune: 0.8, step: 9, rocks: 900, bush: 0.22, stumps: 170, dust: 1.1 },
+    land: { mesa: 0.0, tall: 0.62, dune: 0.8, step: 9, rocks: 900, bush: 0.22, stumps: 170, dust: 1.1,
+      wild: [['droog', 1500, { from: 0.4, patch: 0.50 }], ['rooi2', 380, { from: 1.5, patch: 0.52 }]] },
     look: { tone: [0.066, 0.065, 0.071, 0.96], haze: [0.80, 0.84, 0.92], dust: [0.25, 0.375, 0.56], expo: 1.12, sun: [1.0, 0.77, 0.52], lava: 1 },
-    real: { photos: ['lavawand', 'rots', 'zand', 'aarde', 'grind', 'modder'], rocks: 'keien', rock: [0.085, 0.078, 0.075], ground: [0.10, 0.092, 0.088], mud: [0.05, 0.045, 0.042] },
+    real: { photos: ['lavawand', 'rots', 'zand', 'aarde', 'grind', 'modder'], rocks: 'keien', plants: 'wild', rock: [0.085, 0.078, 0.075], ground: [0.10, 0.092, 0.088], mud: [0.05, 0.045, 0.042] },
   },
   nevel: {
     name: 'Nevelwoud', desc: 'Dichte jungle vol watervallen. Je rijdt door een brede rivierbedding op de grootste af, dan erachterlangs door een grot en onder het water door naar buiten.', best: 'best.nevel', laps: 2,
@@ -223,9 +228,10 @@ export const TRACKS = {
     arch: null, huts: [[60, 350], [-90, -360], [150, -355]],
     // abyss: hoogte van de wolkenzee. Buiten de lus valt de berg daarheen weg, binnen de lus staan de toppen
     abyss: -20, flags: [[-60, -362], [120, -362]],
-    land: { mesa: 0, tall: 1, dune: 0.7, step: 9, rocks: 760, bush: 0, dust: 0.7, kinds: 0.8 },
+    land: { mesa: 0, tall: 1, dune: 0.7, step: 9, rocks: 760, bush: 0, dust: 0.7, kinds: 0.8,
+      wild: [['alp', 5200, { from: -0.2, reach: 30, patch: 0.42 }], ['rooi2', 900, { from: 1, patch: 0.50, size: 0.75 }], ['spar', 190, { from: 9, reach: 50, pow: 1, patch: 0.52, size: 0.75 }]] },
     look: { tone: [0.44, 0.43, 0.42, 0.94], haze: [1, 1, 1], dust: [0.95, 1.36, 2.0], sun: [1.0, 0.86, 0.69], expo: 0.74, peak: 20 },
-    real: { photos: ['bergwand', 'rots', 'aarde', 'aarde', 'grind', 'modder'], rocks: 'keien', rock: [0.24, 0.235, 0.23], ground: [0.36, 0.355, 0.35], mud: [0.12, 0.095, 0.075] },
+    real: { photos: ['bergwand', 'rots', 'aarde', 'aarde', 'grind', 'modder'], rocks: 'keien', plants: 'wild', rock: [0.24, 0.235, 0.23], ground: [0.36, 0.355, 0.35], mud: [0.12, 0.095, 0.075] },
   },
   vlucht: {
     name: 'Hemelvlucht', desc: 'Spring dwars door het wolkendek, rijd over de bergrug met aan twee kanten de afgrond, en duik weer omlaag.', best: 'best.vlucht', laps: 2,
@@ -244,8 +250,9 @@ export const TRACKS = {
     paths: [{ mud: 0, side: 1, off: 21, ease: 60, post: 46 }, { mud: 1, side: 1, off: 21, ease: 66 }, { mud: 2, side: 1, off: 21, ease: 66 }],
     fords: [[[268, 18], 13], [[-404, 290], 13]],
     arch: null, flags: [[288, -319], [-60, 352]],
-    land: { mesa: 0.05, tall: 0.62, dune: 1.1, step: 12, rocks: 720, bush: 0, dust: 0.5, kinds: 0.8 },
+    land: { mesa: 0.05, tall: 0.62, dune: 1.1, step: 12, rocks: 720, bush: 0, dust: 0.5, kinds: 0.8,
+      wild: [['alp', 12000, { from: -0.4, reach: 34, patch: 0.28 }], ['helm', 1600, { from: 0.3, patch: 0.50, size: 0.9 }], ['rooi', 520, { from: 1.5, patch: 0.50, size: 0.75 }], ['sears2', 420, { from: 4, patch: 0.50 }], ['spar', 620, { from: 9, reach: 60, pow: 1, patch: 0.44 }]] },
     look: { tone: [0.40, 0.42, 0.32, 0.86], haze: [0.96, 1, 1.03], dust: [0.80, 1.05, 1.45], sun: [1.0, 0.93, 0.84], expo: 0.86 },
-    real: { photos: ['bergwand', 'rots', 'aarde', 'aarde', 'grind', 'modder'], rocks: 'keien', rock: [0.24, 0.235, 0.23], ground: [0.21, 0.22, 0.13], mud: [0.12, 0.095, 0.075] },
+    real: { photos: ['bergwand', 'rots', 'aarde', 'aarde', 'grind', 'modder'], rocks: 'keien', plants: 'wild', rock: [0.24, 0.235, 0.23], ground: [0.21, 0.22, 0.13], mud: [0.12, 0.095, 0.075] },
   },
 };

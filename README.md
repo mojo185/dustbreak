@@ -1,6 +1,6 @@
 # Dustbreak
 
-Off-road race in de browser: tot twaalf rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), negen banen, drie spelmodi (vrij rijden, multiplayer en toernooi), schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Bijna alles wordt in code gemaakt; alleen rotsen, grond en de planten van Nevelwoud gebruiken foto's.
+Off-road race in de browser: tot twaalf rijders, zeven soorten voertuigen (van motor en quad tot supercar en monstertruck), negen banen, drie spelmodi (vrij rijden, multiplayer en toernooi), schansen, modder, stof en crashes. Gebouwd met three.js, zonder bouwstap en zonder externe 3D-modellen of geluidsbestanden. Bijna alles wordt in code gemaakt; alleen rotsen, grond en planten komen van foto's en 3D-scans.
 
 ## Spelen
 
@@ -65,7 +65,8 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/clouds.js`: het wolkendek van Hemelvlucht van onderen en van boven. De camera zit altijd aan een kant, dus licht, nevel en spiegelingen kennen per kant een stand (`through` in `src/shading.js`), en wat aan de andere kant ligt wordt niet getekend (`src/culling.js`). Het wolkenspoor zit in `shroud` in `src/main.js`
 - `src/cascade.js`: tekent het dak van de grot, het vallende water, de rivier, de nevel en de regenboog. Nevel instellen met `q.mist`
 - `src/shape.js`: bouwdoos voor plantvormen, gedeeld door `src/foliage.js` en `src/flora.js`
-- `src/flora.js`, `textures/planten*`: dezelfde soorten van gefotografeerde bladeren van [Poly Haven](https://polyhaven.com) (CC0), op een baan met `real.plants`. `tools/fetch-plants.py` haalt ze op en legt ze op een plaat. Uit met `q.flora = false`; lukt het laden niet, dan tekent `src/foliage.js` de bladeren zelf
+- `src/flora.js`, `textures/planten*`, `textures/bomen*`: planten en bomen van 3D-scans van [Poly Haven](https://polyhaven.com) (CC0), op een baan met `real.plants`. Dichtbij de gescande vorm met takken als plaatjes, verderop de hele boom als één plaatje uit acht richtingen. `tools/fetch-plants.py` haalt de scans op, `tools/bake-plants.cjs` tekent ze en maakt ze lichter. Uit met `q.flora = false`; lukt het laden niet, dan tekent `src/foliage.js` de bladeren zelf
+- `src/wild.js`, `textures/wild*`, `textures/palm*`: hetzelfde voor de banen buiten het oerwoud: gras, struiken, kokerbomen, sparren, verkoolde bomen en palmveren. Wat er groeit en hoe dicht, staat per baan in `land.wild` in `src/tracks.js`
 - `src/winter.js`: de sneeuwbaan in beeld: sparren, ijspegels, ijsboog, berghutten, stoeltjeslift en vallende sneeuw (`flakes` per beeldkwaliteit in `src/main.js`). Waar bomen en hutten staan, bepalen `src/jungle.js` en `src/world.js`. `look.snow` kiest de sneeuwversie van de shaders, `land.slick` het gripverlies op ijs
 - `src/world.js`: maakt van die gegevens een wereld: routes, hoogtekaart, schansen, modder en vooraf berekend zonlicht
   Rotsruggen die afsnijden voorkomen staan in `ridges`. Droge paden staan per baan in `paths` in `src/tracks.js`: welk modderstuk, aan welke kant en hoe ver van de baan. `node tools/paths.mjs` meet per pad hoeveel seconden elk voertuig er wint of verliest

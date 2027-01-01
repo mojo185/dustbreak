@@ -41,7 +41,7 @@ export const OPTIONS = [
   { key: 'lod', name: 'Terrein', pick: [['Grof', { lod: 0.5, fine: false }], ['Gewoon', { lod: 0.8, fine: false }], ['Fijn', { lod: 1.2, fine: true }], ['Heel fijn', { lod: 1.5, fine: true }]] },
   { key: 'photo', name: 'Fototexturen', hint: 'Echte foto\'s van rots, grond en modder. Wisselt in het hoofdmenu', pick: [['Uit', { photo: false }], ['Aan', { photo: true }]] },
   { key: 'scan', name: 'Gescande rotsen', hint: 'Losse rotsen uit de echte wereld. Wisselt in het hoofdmenu', pick: [['Uit', { scan: false }], ['Aan', { scan: true }]] },
-  { key: 'flora', name: 'Echte bladeren', hint: 'Planten en bomen van gefotografeerde bladeren, in het Nevelwoud. Wisselt in het hoofdmenu', pick: [['Uit', { flora: false }], ['Aan', { flora: true }]] },
+  { key: 'flora', name: 'Echte beplanting', hint: 'Planten en bomen uit de echte wereld, op alle banen. Wisselt in het hoofdmenu', pick: [['Uit', { flora: false }], ['Aan', { flora: true }]] },
   { key: 'view', name: 'Zicht op stenen en planten', pick: [['Dichtbij', { view: 0.6 }], ['Gewoon', { view: 0.8 }], ['Ver', { view: 1.4 }]] },
   { key: 'folk', name: 'Publiek', pick: [['Uit', { folk: false }], ['Aan', { folk: true }]] },
   { group: 'Geluid' },
