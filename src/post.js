@@ -52,7 +52,7 @@ export class Post {
   pass(m, t) { this.quad.material = m; this.r.setRenderTarget(t); this.r.render(this.scene, this.cam); }
   render(scene, camera, sunDir, p) {
     const r = this.r; this.calm?.shift(camera); r.setRenderTarget(this.main); r.render(scene, camera); this.calm?.unshift(camera); /* render wist zelf al; vooraf wissen kost een telefoon een extra ronde door het geheugen, omdat de schaduwkaart er nog tussen komt */ let src = this.main; r.shadowMap.autoUpdate = false;
-    for (const m of this.softMats || []) { const u = m.uniforms; u.tDepth.value = this.main.depthTexture; u.uRes.value.set(this.soft.width, this.soft.height); } r.setRenderTarget(this.soft); r.render(this.softScene, camera);
+    for (const m of this.softMats || []) { const u = m.uniforms; u.tDepth.value = this.main.depthTexture; u.uRes.value.set(this.soft.width, this.soft.height); } this.sand?.draw(r, camera, this.soft.width, this.soft.height); r.setRenderTarget(this.soft); r.render(this.softScene, camera);
     // onder druk (fx < 1) gaan de filmpassen uit
     if (this.film) { const on = this.out.uniforms.film.value; Object.assign(this.film.on, { blur: this.q.blur === 2, ao: this.q.ao, light: this.q.light }); if (this.fx === 1) this.film.render((m, t) => this.pass(m, t), on); else on.set(0, 0, 0);
       if (this.calm) { this.calm.render((m, t) => this.pass(m, t), this.main, on.y > 0, on.z > 0); on.y = on.z = 0; src = this.calm.a; } }

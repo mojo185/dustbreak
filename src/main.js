@@ -14,12 +14,13 @@ import { bakeBounce } from './bounce.js';
 import { makeTextures, bakeTextures, bakeMix, makeSky, lightNow, setLook, setReal, sunDir, flushSoil, U } from './shading.js';
 import { buildLandscape } from './landscape.js';
 import { Fleet } from './carmodels.js';
-import { Particles, Tracks, DUST, MUD, FIRE, SPARK, SMOKE, WATER, SHEET, SILT, MIST, CLOUD } from './effects.js';
+import { Particles, Tracks, DUST, MUD, FIRE, SPARK, SMOKE, WATER, SHEET, SILT, MIST, CLOUD, BLUE, SOFT } from './effects.js';
 import { Spectacle } from './spectacle.js';
 import { Intro, INTRO, COUNT } from './intro.js';
 import { Recorder, Replay, highlights } from './replay.js';
 import { Blast } from './blast.js';
 import { Weather } from './weather.js';
+import { Sand } from './sand.js';
 import { LIGHTS, cleanLight, lightName } from './light.js';
 import { Lamps } from './lamps.js';
 import { Rain, Thunder } from './rain.js';
@@ -33,7 +34,7 @@ import { Input, padHelp } from './input.js';
 import { Look, room } from './look.js';
 import { PadMenu } from './padmenu.js';
 import { Pace, Rhythm } from './pace.js';
-import { FIELDS, MP4K, SettingsPanel, changes, complete, kept, readOwn, withOwn } from './settings.js';
+import { FIELDS, MP4K, SettingsPanel, changes, complete, kept, live as heard, readOwn, withOwn } from './settings.js';
 import { BotPanel, readBots, botTypes } from './bots.js';
 import { Lobby } from './lobby.js';
 import { cleanName } from './net.js';
@@ -57,7 +58,7 @@ const qName = QUAL[params.get('q')] ? params.get('q') : QUAL[store.get('q')] ? s
 let preset = qName, own = params.has('q') ? {} : readOwn(store.get('beeld')), stale = false; const q = withOwn(complete(QUAL[qName]), own);
 const tick = () => new Promise((r) => setTimeout(r, 0)), prog = (p, m) => { $('bar').style.width = p * 100 + '%'; if (m) $('loadmsg').textContent = m; };
 
-let renderer, scene, camera, post, world, race, weather, fleet, parts, tracks, land, show, sun, blast = new Blast(), sound = new Sound(), input = new Input();
+let renderer, scene, camera, post, world, race, weather, sand, fleet, parts, tracks, land, show, sun, blast = new Blast(), sound = new Sound(), input = new Input();
 let mode = store.get('mode') === 'cup' || TRACKS[store.get('mode')] ? store.get('mode') : 'ravijn', cup = Cup.load(store.get('cup')), sky, lidUp = null, building = false, bots = clamp(parseInt(store.get('bots') ?? CUP_BOTS, 10) || 0, 0, MAX_RACERS - 1), botCars = readBots(store.get('botcars')), botPanel = null; // mode = een baan of 'cup'
 let ownLaps = cleanLaps(store.get('ronden')); // zelf gekozen aantal ronden voor vrij rijden en de eigen kamer, 0 = nog niets gekozen: dan het aantal dat bij de baan hoort
 const lapsOn = (id) => ownLaps || TRACKS[id].laps, laps = () => (online?.plan ? online.plan.laps : mode === 'cup' ? CUP_LAPS : lapsOn(mode)), rounds = (n) => `${n} ${n === 1 ? 'ronde' : 'ronden'}`;
@@ -84,7 +85,7 @@ async function boot() {
   renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(60, 1, 0.15, 4000); scene.fog = new THREE.Fog(0xffffff, 1, 2);
   sun = new THREE.DirectionalLight(0xffffff, 1); sun.shadow.camera.near = 1; sun.shadow.camera.far = 220; setShadow(); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target); lamps = new Lamps(scene); rain = new Rain(scene); thunder = new Thunder(scene); slip = new Slip(scene);
-  await document.fonts?.load('40px Anton').catch(() => {}); makeTextures(q.tex); await buildTrack(); post = new Post(renderer, q); lens = new Lens(); parts = new Particles(scene, PARTS * 0.6 | 0, false); parts.other = new Particles(post.softScene, PARTS, true); parts.limit(q.parts * 0.6 | 0, q.parts); linkPost(); U.tRock.value.needsUpdate = true;
+  await document.fonts?.load('40px Anton').catch(() => {}); makeTextures(q.tex); await buildTrack(); post = new Post(renderer, q); lens = new Lens(); parts = new Particles(scene, PARTS * 0.6 | 0, false); parts.other = new Particles(post.softScene, PARTS, true); parts.limit(q.parts * 0.6 | 0, q.parts); sand = new Sand(scene, post.softScene, parts.other.mat); linkPost(); U.tRock.value.needsUpdate = true;
   prog(0.92, 'Motoren warmdraaien'); await tick(); newRace(); ui(); resize(); setState('menu'); heat(); frame(1 / 60); prog(1); await tick(); $('load').classList.add('off');
   input.pressed.clear(); if (!TEST) { requestAnimationFrame(loop); keepOffline(); refreshOnReturn(() => state === 'menu'); } else window.ready = true;
 }
@@ -134,7 +135,7 @@ function newRace() {
   for (let i = 0; i < 90; i++) for (const c of race.cars) c.step(1 / 120); for (const c of race.cars) c.events.length = 0; slow = 1; crashT = 0; lens.clear(); count = 9; lapStart = 0; lastLap = -1; sat = 1; cam.yaw = Math.atan2(race.player.f[0], race.player.f[2]); cam.snap = true; if (plan) online.play.attach(race); drawTags(true); if (state !== 'load') { warm(renderer, post.main, scene, camera, sun, [carGroup], fleet.spare()); toss(); }
 }
 // Alles wat deze baan kan laten zien alvast naar de grafische chip, zodat er onderweg niets meer geladen wordt
-function heat() { warm(renderer, post.main, scene, camera, sun, [scene], [...land.spare(), ...fleet.spare()]); toss(); }
+function heat() { warm(renderer, post.main, scene, camera, sun, [scene], [...land.spare(), ...fleet.spare()]); if (world.track.storm) { warm(renderer, post.soft, post.softScene, camera, sun, [sand.veil]); warm(renderer, sand.rt, sand.low, camera, sun, [sand.march]); } toss(); }
 function setState(s) {
   state = s; const over = s === 'done'; $('preset').hidden = over; document.querySelector('#panel .vol').hidden = over; $('pagain').hidden = over || !!race?.net; $('preplay').hidden = !over; if (over) canReplay(); $('pmenu').textContent = race?.net ? 'Verlaat kamer' : 'Menu'; $('menu').hidden = s !== 'menu'; $('hud').hidden = !['race', 'pause', 'done', 'replay'].includes(s); $('replay').hidden = s !== 'replay'; $('panel').hidden = !(s === 'pause' || s === 'done'); $('touch').hidden = !(s === 'race' && (input.touch || mobile)); document.body.classList.toggle('touch', input.touch || mobile); document.body.classList.toggle('race', s === 'race');
   if (s === 'race') input.begin(mobile || input.touch);
@@ -246,7 +247,7 @@ function ui() {
   let p = ''; try { p = sessionStorage.getItem('dustbreak.deel'); sessionStorage.removeItem('dustbreak.deel'); } catch { /* privémodus */ } if (p === (mode === 'cup' ? 'cup' : 'vrij')) part = p;
   store.set('cup', cup.save()); menuUi(); makeLobby(); // opslaan, zodat de prijzen niet wisselen bij herladen
   panel = new SettingsPanel($('opts'), { presets: Object.fromEntries(Object.entries(QUAL).map(([k, v]) => [k, v.label[0].toUpperCase() + v.label.slice(1)])), get: () => ({ q, own, preset }), onPreset: (k) => { preset = k; own = kept(own); store.set('q', k); stale = k !== qName; choose(); }, onPick: (k, n) => { own = { ...own, [k]: n }; choose(); }, onClose: () => { input.pressed.clear(); if (stale && state === 'menu' && !online) reload(); else if (state === 'menu' && !online && world.real !== realId(world.id)) toTrack(); } });
-  for (const b of document.querySelectorAll('.beeld')) b.onclick = () => panel.show(); qualLabel();
+  for (const b of document.querySelectorAll('.beeld')) b.onclick = () => { speakers(); panel.show(); }; sound.stereo = q.stereo; navigator.mediaDevices?.addEventListener?.('devicechange', () => speakers()); qualLabel();
   installButton($('inst'), (t) => { $('hnote').textContent = t; });
   $('botmin').onclick = () => setBots(bots - 1); $('botplus').onclick = () => setBots(bots + 1);
   $('light').onchange = (e) => { if (building) return; ownLight = cleanLight(e.target.value); store.set('licht', ownLight); e.target.blur(); sound.click(); toTrack(); };
@@ -278,15 +279,24 @@ function resize() { const w = innerWidth, h = innerHeight, pr = Math.min(deviceP
 // ---------- beeldinstellingen, meteen toegepast ----------
 const PARTS = 2200; let panel = null;
 function setShadow() { const s = sun.shadow, S = s.camera, on = q.shadow > 0; if (sun.castShadow !== on) sun.castShadow = on; if (on && s.mapSize.x !== q.shadow) { s.mapSize.set(q.shadow, q.shadow); s.map?.dispose(); s.map = null; } S.left = S.bottom = -q.box; S.right = S.top = q.box; S.updateProjectionMatrix(); }
-function linkPost() { post.look(world.track.look); post.softMats = [parts.other.mat, ...(land.lid?.mats || [])]; if (land.lid) post.softScene.add(land.lid.soft); }
+function linkPost() { post.look(world.track.look); post.softMats = [parts.other.mat, ...(land.lid?.mats || [])]; if (land.lid) post.softScene.add(land.lid.soft); post.sand = sand; post.softScene.add(SOFT.group); }
 function qualLabel() { const t = `Beeld: ${QUAL[preset].label}${changes(own) ? ', aangepast' : ''}`; for (const b of document.querySelectorAll('.beeld')) b.textContent = t; }
 function choose() {
   store.set('beeld', JSON.stringify(own)); const was = { ...q }, to = withOwn(complete(QUAL[preset]), own); for (const k of FIELDS) q[k] = to[k]; const diff = (...k) => k.some((x) => q[x] !== was[x]);
   if (diff('shadow', 'box')) setShadow(); if (diff('parts')) parts.limit(q.parts * 0.6 | 0, q.parts); if (diff('lod', 'fine', 'view', 'flakes', 'ash', 'fume', 'cloud', 'mist')) land.detail(q);
   if (Post.kind(q) !== post.made) { const old = post; post = new Post(renderer, q); post.softScene.add(...old.softScene.children); linkPost(); old.dispose(); }
-  pace.reset(); rhythm.reset(); resize(); qualLabel();
+  speakers(); pace.reset(); rhythm.reset(); resize(); qualLabel();
 }
-function drawMap() { const c = document.createElement('canvas'); c.width = c.height = 220; const x = c.getContext('2d'), m = (v) => (v / SIZE + 0.5) * 240 - 10; x.lineJoin = 'round'; if (world.coast) { x.fillStyle = '#1b5a6eb0'; x.beginPath(); x.moveTo(-9, 240); for (let i = -540; i <= 540; i += 30) x.lineTo(m(i), m(world.coast.shore(i))); x.lineTo(240, 240); x.fill(); } for (const [w, col] of [[9, '#150b06aa'], [4, '#f2e4c8']]) for (const R of [...world.branches, world.main]) { x.strokeStyle = col; x.lineWidth = w * (R === world.main ? 1 : R.path ? 0.5 : 0.7); x.beginPath(); for (let i = 0; i < R.n; i += 3) x[i ? 'lineTo' : 'moveTo'](m(R.x[i]), m(R.z[i])); if (R.closed) x.closePath(); x.stroke(); } mapBg = c; }
+// stereo of 5.1, en wat het nu is voor in het instellingenscherm
+function speakers() { sound.stereo = q.stereo; if (sound.ctx) sound.route(); heard.sound = !sound.ctx ? '' : sound.six ? 'Nu: 5.1' : sound.wide ? 'Nu: stereo' : 'Nu: stereo, want dit apparaat biedt geen zes kanalen aan'; }
+function drawMap() { const c = document.createElement('canvas'); c.width = c.height = 220; const x = c.getContext('2d'), m = (v) => (v / SIZE + 0.5) * 240 - 10; x.lineJoin = 'round'; if (world.coast) { x.fillStyle = '#1b5a6eb0'; x.beginPath(); x.moveTo(-9, 240); for (let i = -540; i <= 540; i += 30) x.lineTo(m(i), m(world.coast.shore(i))); x.lineTo(240, 240); x.fill(); } for (const [w, col] of [[9, '#150b06aa'], [4, '#f2e4c8']]) for (const R of [...world.branches, world.main]) { x.strokeStyle = col; x.lineWidth = w * (R === world.main ? 1 : R.path ? 0.5 : 0.7); x.beginPath(); for (let i = 0; i < R.n; i += 3) x[i ? 'lineTo' : 'moveTo'](m(R.x[i]), m(R.z[i])); if (R.closed) x.closePath(); x.stroke(); } drawFinish(x, m); mapBg = c; }
+function drawFinish(x, m) { // geblokte streep over de weg met een vlag ernaast, op de plek met de meeste ruimte; zit in de achtergrond, dus kost niets per beeld
+  const M = world.main, a = m(M.x[0]), b = m(M.z[0]), dots = [...world.branches, M].flatMap((R) => Array.from({ length: Math.ceil(R.n / 4) }, (_, i) => [m(R.x[i * 4]), m(R.z[i * 4])])), blocks = (X, Y, nx, ny, s) => { for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { x.fillStyle = (i + j) % 2 ? '#150b06' : '#fff'; x.fillRect(X + i * s, Y + j * s, s, s); } };
+  x.save(); x.translate(a, b); x.rotate(Math.atan2(M.tz[0], M.tx[0])); x.fillStyle = '#150b06'; x.fillRect(-6, -14, 12, 28); blocks(-4, -12, 2, 6, 4); x.restore();
+  for (const e of [-12, 0, 12]) dots.push([a + M.tz[0] * e, b - M.tx[0] * e]); let best = -1e9, fx = a, fy = b;
+  for (let d = 24; d <= 60; d += 6) for (let k = 0; k < 24; k++) { const t = k * Math.PI / 12, u = a + Math.cos(t) * d, v = b + Math.sin(t) * d; if (u < 19 || u > 201 || v < 20 || v > 199) continue; let room = 5, over = 0; for (const [p, q] of dots) { const g = Math.hypot(Math.max(0, Math.abs(p - u) - 17), Math.max(0, Math.abs(q - v) - 18)); if (g < 4) over += 4 - g; room = Math.min(room, g); } room -= over + d * 0.1; if (room > best) { best = room; fx = u; fy = v; } }
+  x.fillStyle = '#150b06'; x.fillRect(fx - 17, fy - 18, 34, 25); x.fillRect(fx - 17, fy - 18, 7, 37); blocks(fx - 11, fy - 15, 4, 3, 6.3); x.fillStyle = '#fff'; x.fillRect(fx - 15, fy - 16, 3, 33);
+}
 const mapXY = (x, z) => [(x / SIZE + 0.5) * 240 - 10, (z / SIZE + 0.5) * 240 - 10];
 function say(t, d = 1.2) { if (replay) return; $('msg').textContent = t; $('msg').classList.add('on'); msgT = d; }
 
@@ -349,7 +359,7 @@ function spray(dt) {
     if (c.inLava > 0.02 && !c.wrecked) for (const w of c.wheels) if (w.ground && !w.twin && w.lava > 0.2 && Math.random() < dt * rate * 40) { parts.add(SPARK, w.px + R() * 0.5, w.py + 0.1, w.pz + R() * 0.5, c.v[0] * 0.5 + R() * 6, 2 + Math.random() * 5, c.v[2] * 0.5 + R() * 6, 0.5 + Math.random() * 0.5, 0.03, 0.01); if (Math.random() < 0.5) parts.add(FIRE, w.px, w.py + 0.15, w.pz, c.v[0] * 0.6 + R() * 2, 1.5 + Math.random() * 2, c.v[2] * 0.6 + R() * 2, 0.35, 0.25, 0.7); if (Math.random() < 0.3) parts.add(SMOKE, w.px, w.py + 0.4, w.pz, c.v[0] * 0.4, 1.6, c.v[2] * 0.4, 1.2, 0.3, 1.8); } // spetters en vlammen onder de wielen in de lava
     { const V = fleet.views[id]; if (V.drip > 0 && !c.wrecked && dist < 40) for (let m = dt * rate * 46 * Math.min(1, V.drip), i = 0; i < m; i++) if (Math.random() < m - i) { // straaltjes langs dorpels en bumpers
       const b = c.spec.box, end = Math.random() < 0.4, l = end ? R() * 1.7 * b[0] : (Math.random() < 0.5 ? 1 : -1) * b[0] * 0.92, f = end ? -b[2] * 0.98 : R() * 1.5 * b[2], h = c.spec.cy - b[1] * (0.35 + Math.random() * 0.4); parts.add(Math.random() < V.silt + 0.2 ? SILT : SHEET, c.p[0] + c.x[0] * l + c.u[0] * h + c.f[0] * f, c.p[1] + c.x[1] * l + c.u[1] * h + c.f[1] * f, c.p[2] + c.x[2] * l + c.u[2] * h + c.f[2] * f, c.v[0] * 0.93, Math.min(0, c.v[1]) - 0.2, c.v[2] * 0.93, 0.5, 0.012 + Math.random() * 0.016, 0.014); } } // nadruipen na een diepe plas
-    if (c.boosting && dist < 60 && Math.random() < dt * 14 * rate) { const V = fleet.views[id]; V.mouth(Math.random() * V.exhaust.length | 0, v3, w3); parts.add(SPARK, v3.x, v3.y, v3.z, c.v[0] * 0.9 + w3.x * 5 + R() * 2, c.v[1] * 0.9 + w3.y * 5 + R() * 2, c.v[2] * 0.9 + w3.z * 5 + R() * 2, 0.16 + Math.random() * 0.2, 0.012, 0); } // losse vonken uit de pijp; de steekvlam zelf staat in jets.js
+    if (c.boosting && dist < 60 && Math.random() < dt * (14 + 30 * fleet.views[id].hot) * rate) { const V = fleet.views[id]; V.mouth(Math.random() * V.exhaust.length | 0, v3, w3); parts.add(V.hot > 0.2 ? BLUE : SPARK, v3.x, v3.y, v3.z, c.v[0] * 0.9 + w3.x * 5 + R() * 2, c.v[1] * 0.9 + w3.y * 5 + R() * 2, c.v[2] * 0.9 + w3.z * 5 + R() * 2, 0.16 + Math.random() * 0.2, 0.012, 0); } // losse vonken uit de pijp; de steekvlam zelf staat in jets.js
     for (const e of c.events) {
       if (e.t === 'land') { const n = Math.min(26, 8 + e.a * 16) * q.rate * (soaked() ? 0.5 : 1); for (let i = 0; i < n; i++) { const w = c.wheels[i & 3], a = Math.random() * 6.28, f = 2 + Math.random() * 4; parts.add(w.mud > 0.4 ? MUD : soaked() ? WATER : DUST, w.px, w.py + 0.2, w.pz, c.v[0] * 0.5 + Math.cos(a) * f, 0.6 + Math.random() * (w.mud > 0.4 ? 5 : 1.6), c.v[2] * 0.5 + Math.sin(a) * f, 0.9 + Math.random() * 1.2, w.mud > 0.4 ? 0.1 : 0.4, w.mud > 0.4 ? 0.15 : soaked() ? 1.4 : 2.4); } const wm = c.wheels.reduce((m, w) => Math.max(m, w.mud), 0); if (c.inWater > 0.2) splat(c, WET, 10 + e.a * 14, 13); else if (wm > 0.4) splat(c, CLOD, 6 + e.a * 10, 13); if (dist < 40) { sound.land(c, e.a); if (c.isPlayer) shake = Math.max(shake, Math.min(0.4, e.a * 0.26)); } }
       if (e.t === 'hoos') { for (let i = 0, n = 26 * q.rate; i < n; i++) { const a = Math.random() * 6.28; parts.add(i & 1 ? MIST : WATER, c.p[0] + Math.cos(a) * 2, c.p[1] - 0.5 + Math.random() * 2, c.p[2] + Math.sin(a) * 2, c.v[0] - Math.sin(a) * 9, 3 + Math.random() * 7, c.v[2] + Math.cos(a) * 9, 0.7 + Math.random() * 0.6, 0.5, 2); } splat(c, WET, 30, 15); if (c.isPlayer) { say('Gegrepen door de waterhoos', 1.6); shake = Math.max(shake, 0.6); } } // opgetild
@@ -471,7 +481,7 @@ function aimSun(x, y, z) { const t = sun.target.position.set(x, y, z), px = (2 *
 // belichting: het beeld went aan zon, schaduw en de kant van het wolkendek
 function expose(dt) { const p = race.player; const lx = camera.position.x + p.f[0] * 12, lz = camera.position.z + p.f[2] * 12, want = lerp(...lightNow(world.light, weather.gale ? smooth(0.05, 0.85, weather.r) : 0).expo, (world.sunAt(lx, lz) + world.sunAt(p.p[0], p.p[2])) / 2) * world.track.look.expo * (showing() ? 1 + U.uNight.value * 1.6 : 1); expo += (want - expo) * (state === 'menu' || film?.cut ? 1 : 1 - Math.exp(-dt * (race.player.leap ? 3 : 1.6))); }
 function frame(dt) {
-  lastSd = update(dt); if (state !== 'replay') world.clock = state === 'menu' ? U.uTime.value : race.time; U.uSea.value.x = world.clock; U.uSea.value.y = q.surf ? 1 : 0; if (state !== 'pause' || live()) moveCamera(dt * (crashT > 0 ? 0.8 : 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); if (land.lid) cross(land.lid); drawTags(); land.update(camera, film || race.player); show.update(lastSd, race, camera); fleet.update(lastSd, race, land.culler, state === 'menu'); lamps.update(lightNow(world.light).lamps * (showing() ? 0.3 : 1), q, fleet, show, race, camera, state === 'menu'); rain.update(Math.round(q.rain * (1 - under()) * Math.max(wet() ? 1 : 0, weather.gale ? weather.here : 0)), camera.position, weather.wind, weather.off); slip.update(lastSd, race.player, q.slip && state === 'race' && !film && crashT <= 0); land.lid?.volume.update(race.cars, race.player, camera.position, U.uTime.value, lastSd, Math.max(0.5, post.fx)); parts.flush(); const p = race.player; sound.touch = input.last === 'touch'; sound.update(race, camera, dt, slow, state === 'replay' ? 'done' : state, show);
+  lastSd = update(dt); if (state !== 'replay') world.clock = state === 'menu' ? U.uTime.value : race.time; U.uSea.value.x = world.clock; U.uSea.value.y = q.surf ? 1 : 0; if (state !== 'pause' || live()) moveCamera(dt * (crashT > 0 ? 0.8 : 1)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); if (land.lid) cross(land.lid); drawTags(); land.update(camera, film || race.player); show.update(lastSd, race, camera); fleet.update(lastSd, race, land.culler, state === 'menu'); lamps.update(lightNow(world.light).lamps * (showing() ? 0.3 : 1), q, fleet, show, race, camera, state === 'menu'); rain.update(Math.round(q.rain * (1 - under()) * Math.max(wet() ? 1 : 0, weather.gale ? weather.here : 0)), camera.position, weather.wind, weather.off); sand.update(weather.gale ? 0 : weather.here, weather.run, weather.speed, q, post.fx, camera.position); slip.update(lastSd, race.player, q.slip && state === 'race' && !film && crashT <= 0); land.lid?.volume.update(race.cars, race.player, camera.position, U.uTime.value, lastSd, Math.max(0.5, post.fx)); parts.flush(); const p = race.player; sound.touch = input.last === 'touch'; sound.update(race, camera, dt, slow, state === 'replay' ? 'done' : state, show);
   const f = state === 'menu' ? 0 : 18, ea = Math.cos(eyes.a), eb = Math.sin(eyes.a), tx = film ? film.t[0] : p.p[0] + (p.f[0] * ea - p.f[2] * eb) * f, tz = film ? film.t[2] : p.p[2] + (p.f[2] * ea + p.f[0] * eb) * f; /* scherpe schaduwen waar je kijkt */ aimSun(tx, film ? film.t[1] - 0.6 : p.p[1], tz);
   renderer.info.reset(); const s = Math.abs(p.speed); flushSoil(renderer, world.soil, camera.position.x, camera.position.z, q.high ? 24 : 10);
   // het oog went aan licht en donker: in de schaduw van de wanden gaat de belichting langzaam omhoog

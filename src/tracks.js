@@ -103,7 +103,7 @@ export const TRACKS = {
     paths: [{ mud: 0, side: 1, off: 22, ease: 66 }, { mud: 1, side: -1, off: 22, ease: 66 }, { mud: 2, side: -1, off: 22, ease: 66 }],
     fords: [[[-60, -170], 14], [[-215, -27], 15]],
     arch: [298, -304], pier: [165, 334], tower: [432, 262], wreck: [-62, 356], // natuurlijke boog, pier over het strand, vuurtoren en een gestrand schip
-    land: { mesa: 0.02, tall: 0.5, dune: 1.35, step: 8, rocks: 420, bush: 0.7, kinds: 0.5, dust: 0.8 },
+    land: { mesa: 0.02, tall: 0.5, dune: 1.35, step: 8, rocks: 420, bush: 0.7, palms: 190, kinds: 0.5, dust: 0.8 },
     look: { tone: [1.0, 0.90, 0.72, 0.9], haze: [0.72, 1.12, 1.62], dust: [1.2, 1.62, 2.1], expo: 0.74, sea: 1 },
     real: { photos: ['zoutwand', 'rots', 'strand', 'strand', 'grind', 'modder'], rocks: 'keien', rock: [0.42, 0.37, 0.29], ground: [0.55, 0.47, 0.35], mud: [0.15, 0.12, 0.09] },
   },

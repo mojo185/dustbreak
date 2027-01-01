@@ -124,7 +124,8 @@ export class Car {
     this.boosting = alive && input.boost && input.gas > 0.1;
     const spray = world.sprayAt ? world.sprayAt(p[0], p[2]) : 0, rain = Math.max((this.world.rain || 0) * (world.flight && p[1] > world.flight.lid(p[0], p[2]) ? 0 : 1) * (world.cave ? 1 - world.cave.cover(p[0], p[2]) : 1), this.rain, Math.min(1, spray)); // regen koelt de motor, ook tijdens de boost: die houdt het een kwart langer vol. Hangt aan het gekozen weer en niet aan de beeldinstelling, zodat het voor iedereen gelijk is
     const near = this.near = world.heatAt ? world.heatAt(p[0], p[2]) : 0; // bij lava loopt de hitte sneller op en koelt de motor trager af; water blijft gewoon koelen
-    if (this.boosting) this.heat += dt * (0.2 - 0.04 * rain) * (1 + LAVA.boost * near); else this.heat -= dt * ((0.115 + rain * 0.115 + this.inMud * 0.22 + (this.air > 0.25 ? 0.12 : 0)) * (1 - LAVA.cool * near) + Math.max(this.inWater, spray - 2) * 0.75);
+    const wet = Math.max(this.inWater, spray - 2); // hoe diep in het water, of hoe vol onder een waterval
+    if (this.boosting) this.heat += dt * (0.2 - 0.04 * rain) * (1 + LAVA.boost * near) * (1 - clamp(wet * 4)); /* boosten in het water: opwarmen en koelen heffen elkaar op, de meter blijft staan. Een randje water telt voor een deel */ else this.heat -= dt * ((0.115 + rain * 0.115 + this.inMud * 0.22 + (this.air > 0.25 ? 0.12 : 0)) * (1 - LAVA.cool * near) + wet * 0.75);
     this.heat += dt * LAVA.touch * this.inLava;
     this.heat = Math.max(0, this.heat); if (this.heat >= 1) { this.wreck(this.inLava > 0.2 ? 'lava' : 'oververhit'); this.heat = 1; }
     const bo = this.boosting ? 1 : 0, vmax = s.vmax * this.assist * (1 + 0.24 * bo + DRAFT.top * this.tow);
