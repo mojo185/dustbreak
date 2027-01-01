@@ -542,8 +542,8 @@ export function terrainMaterial(far, lite = false) {
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05)*(0.4+fine), k); extra = mix(extra, gl, k); puddle *= 1.0-k; newN = normalize(mix(newN, vWN+vec3(crust-0.5,0.0,fine-0.5)*0.8, k)); } }
     #endif
     if (fogNear > 0.01 && fogFar < 200.0) { // storm: slierten zand die laag over de grond jagen
-      vec2 wv = vec2(dot(vWP.xz,vec2(-0.89,0.45)), dot(vWP.xz,vec2(0.45,0.89))); float q1 = texture2D(tRock, vec2(wv.x*0.012-uTime*0.21, wv.y*0.085+sin(wv.x*0.07)*0.03)).b, q2 = texture2D(tRock, vec2(wv.x*0.03-uTime*0.42, wv.y*0.19)).b;
-      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.70,0.47,0.29),vec3(0.50,0.52,0.50),uHaze[2].w), smoothstep(0.50,0.80,q1*0.65+q2*0.45)*0.62*fogNear*(1.0-fogFar/200.0)*smoothstep(0.55,0.85,vWN.y));
+      vec2 wv = vec2(dot(vWP.xz,vec2(-0.89,0.45)), dot(vWP.xz,vec2(0.45,0.89))); bool gale = uHaze[2].w > 0.5; float q1 = gale ? texture2D(tRock, vec2(wv.x*0.012-uTime*0.21, wv.y*0.085+sin(wv.x*0.07)*0.03)).b : textureLod(tRock, vec2(wv.x*0.020-uTime*0.36, wv.y*0.034+sin(wv.x*0.07)*0.03), 4.0).b, q2 = gale ? texture2D(tRock, vec2(wv.x*0.03-uTime*0.42, wv.y*0.19)).b : textureLod(tRock, vec2(wv.x*0.045-uTime*0.63, wv.y*0.080), 3.0).b; // in de zandstorm zachte vlagen, geen strepen
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.70,0.47,0.29),vec3(0.50,0.52,0.50),uHaze[2].w), (gale ? smoothstep(0.50,0.80,q1*0.65+q2*0.45)*0.62 : smoothstep(0.42,0.68,q1*0.65+q2*0.45)*0.42)*fogNear*(1.0-fogFar/200.0)*smoothstep(0.55,0.85,vWN.y));
     }` });
 }
 // De modderhuid dicht bij de camera: een fijn net dat de hoogte van de sporen volgt en aan de randen onder het zand verdwijnt.
