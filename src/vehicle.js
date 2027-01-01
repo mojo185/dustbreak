@@ -111,7 +111,7 @@ export class Car {
     this.axes();
     if (this.ghost > 0) this.ghost -= dt;
     if (this.wrecked) this.wrecked += dt;
-    v[1] -= G * dt; if (world.gale > 0) this.blow(dt); const fly = !!world.flight && world.flight.blow(this, dt, still(s));
+    v[1] -= G * dt; if (world.gale > 0) this.blow(dt); if (world.flight) world.flight.watch(this);
     const vf = v[0] * f[0] + v[1] * f[1] + v[2] * f[2]; this.speed = vf;
     const spd = Math.hypot(v[0], v[1], v[2]);
     const alive = !this.wrecked;
@@ -122,7 +122,7 @@ export class Car {
     else this.steer += clamp(tgt - this.steer, -dt * 2.6, dt * 2.6);
     // boost en motorhitte
     this.boosting = alive && input.boost && input.gas > 0.1;
-    const spray = world.sprayAt ? world.sprayAt(p[0], p[2]) : 0, rain = Math.max((this.world.rain || 0) * (world.flight && p[1] > world.flight.lo ? 0 : 1) * (world.cave ? 1 - world.cave.cover(p[0], p[2]) : 1), this.rain, Math.min(1, spray)); // regen koelt de motor, ook tijdens de boost: die houdt het een kwart langer vol. Hangt aan het gekozen weer en niet aan de beeldinstelling, zodat het voor iedereen gelijk is
+    const spray = world.sprayAt ? world.sprayAt(p[0], p[2]) : 0, rain = Math.max((this.world.rain || 0) * (world.flight && p[1] > world.flight.lid(p[0], p[2]) ? 0 : 1) * (world.cave ? 1 - world.cave.cover(p[0], p[2]) : 1), this.rain, Math.min(1, spray)); // regen koelt de motor, ook tijdens de boost: die houdt het een kwart langer vol. Hangt aan het gekozen weer en niet aan de beeldinstelling, zodat het voor iedereen gelijk is
     const near = this.near = world.heatAt ? world.heatAt(p[0], p[2]) : 0; // bij lava loopt de hitte sneller op en koelt de motor trager af; water blijft gewoon koelen
     if (this.boosting) this.heat += dt * (0.2 - 0.04 * rain) * (1 + LAVA.boost * near); else this.heat -= dt * ((0.115 + rain * 0.115 + this.inMud * 0.22 + (this.air > 0.25 ? 0.12 : 0)) * (1 - LAVA.cool * near) + Math.max(this.inWater, spray - 2) * 0.75);
     this.heat += dt * LAVA.touch * this.inLava;
@@ -198,7 +198,6 @@ export class Car {
     if (ground) this.lean += (lean / ground - this.lean) * Math.min(1, dt * 25); // dwarshelling van de grond onder de wielen, + = links hoger
     if (s.bike && this.lost && ground && alive) { this.lost = 0; this.wreck('val'); } // de rijder was de motor al kwijt: vallen bij het neerkomen
     if (ground) { if (this.air > 0.45) { this.landed = Math.min(1, this.air / 1.6); this.events.push({ t: 'land', a: this.air }); } this.air = 0; if (ground > 1 && u[1] > 0.6) { if (Math.abs(this.roll) > 5 && alive) { this.events.push({ t: 'roll', n: Math.max(1, Math.round(Math.abs(this.roll) / 6.283)) }); this.heat = Math.max(0, this.heat - 0.4); } this.roll = 0; } }
-    else if (alive && fly) { this.air += dt; this.fling = 0; this.roll = 0; this.lost = 0; } // door de wolken: de wind houdt hem recht
     else if (alive) {
       this.air += dt;
       // in de lucht zacht richting het terrein draaien, met een beetje invloed van gas en rem
@@ -219,7 +218,7 @@ export class Car {
       w[0] += u[0] * a; w[1] += u[1] * a; w[2] += u[2] * a;
     }
     if (alive && !loose && ground < 3 && this.air < 0.3 && u[1] < 0.88 && u[1] > -0.2) { const g = 5.5 * dt; w[0] -= u[2] * g; w[2] += u[0] * g; } // omrollen tegenwerken
-    if (s.open && alive && !fly && !loose && !this.lost && !(this.air > 0 && this.fling)) { // de rijder houdt de motor in balans, dwars op de grond onder hem. Een motor blijft op een zijhelling half overeind, anders smijt een schuine landing hem om. Op een quad iets minder
+    if (s.open && alive && !loose && !this.lost && !(this.air > 0 && this.fling)) { // de rijder houdt de motor in balans, dwars op de grond onder hem. Een motor blijft op een zijhelling half overeind, anders smijt een schuine landing hem om. Op een quad iets minder
       world.normal(p[0], p[2], n3); if (s.bike) { const k = this.air > 0 ? 0 : 0.55; n3[0] *= k; n3[2] *= k; if (!k) n3[1] = 1; } /* in de lucht trekt hij hem recht overeind */ const e = (u[1] * n3[2] - u[2] * n3[1]) * f[0] + (u[2] * n3[0] - u[0] * n3[2]) * f[1] + (u[0] * n3[1] - u[1] * n3[0]) * f[2], g = (clamp(e, -0.7, 0.7) * 60 - (w[0] * f[0] + w[1] * f[1] + w[2] * f[2]) * 9) * dt * (ground ? 1 : s.bike ? 0.38 : 0.5) * (s.bike ? 1 : 0.8);
       w[0] += f[0] * g; w[1] += f[1] * g; w[2] += f[2] * g;
     }

@@ -23,16 +23,18 @@ export function cloudTile(n, sun) {
   const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.HalfFloatType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; t.userData.h = h; return t;
 }
 // Hoogte van de wolken op een plek. Bij de berg een rustig dek, verder weg zakt het en torent het hoger op, dan voelt de diepte groter.
-export const DECK = /* glsl */ `uniform sampler2D tCloud; uniform vec4 uDeck; uniform float uTime;
+// Op Hemelvlucht hangt het boven de aanloop hoger en valt het na de schans steil weg: uDome = schans en rijrichting, uDomeH = hoeveel hoger, net als lid in flight.js.
+export const DECK = /* glsl */ `uniform sampler2D tCloud; uniform vec4 uDeck,uDome; uniform float uTime,uDomeH;
+float domeY(vec2 p){ vec2 q = p-uDome.xy; float a = dot(q,uDome.zw); return uDomeH*(1.0-smoothstep(8.0,46.0,a))*smoothstep(-420.0,-260.0,a)*(1.0-smoothstep(110.0,230.0,abs(q.x*uDome.w-q.y*uDome.z))); }
 vec2 deckUv(vec2 p){ return (p+uTime*vec2(-2.1,1.1))/${TILE.toFixed(1)}; }
 float farK(vec2 p){ return smoothstep(0.0,1100.0,max(max(abs(p.x),abs(p.y))-${(HALF - 60).toFixed(1)},0.0)); }
-float deckY(vec2 p, float l1, float l2){ float f = farK(p); vec2 u = deckUv(p); return uDeck.x + uDeck.y*(textureLod(tCloud,u,l1).r-0.60)*mix(56.0,92.0,f) + f*(uDeck.y*textureLod(tCloud,u*0.21+0.37,l2).r*250.0-170.0+uDeck.w); }
+float deckY(vec2 p, float l1, float l2){ float f = farK(p); vec2 u = deckUv(p); return uDeck.x + domeY(p) + uDeck.y*(textureLod(tCloud,u,l1).r-0.60)*mix(56.0,92.0,f) + f*(uDeck.y*textureLod(tCloud,u*0.21+0.37,l2).r*250.0-170.0+uDeck.w); }
 vec3 cloudLit(vec3 V, vec3 N, float sun, float ao, vec3 uSun, vec3 uSunC, vec3 uAmb){ float s = max(dot(V,uSun),0.0), w = clamp(dot(N,uSun)*0.80+0.20,0.0,1.0); return uAmb*vec3(0.200,0.285,0.430)*(0.35+0.95*ao)+uSunC*vec3(1.02,0.91,0.77)*sun*w*(0.95+0.6*pow(s,5.0)); }`;
 
 export class Deck {
-  constructor(world, scene, q, tile, y = world.abyss + 14, rough = 1, far = 0) { // y = gemiddelde hoogte, rough = hoe bol de wolken zijn, far = hoeveel minder diep het dek in de verte wegzakt
+  constructor(world, scene, q, tile, y = world.abyss + 14, rough = 1, far = 0, dome = {}) { // y = gemiddelde hoogte, rough = hoe bol de wolken zijn, far = hoeveel minder diep het dek in de verte wegzakt
     this.rough = rough;
-    this.u = { ...pick(...AIR, 'tGround'), tCloud: { value: tile }, uDeck: { value: new THREE.Vector4(y, rough, tile.image.width, far) } };
+    this.u = { ...pick(...AIR, 'tGround'), tCloud: { value: tile }, uDeck: { value: new THREE.Vector4(y, rough, tile.image.width, far) }, ...dome };
     const rings = q.high ? 120 : 76, seg = q.high ? 220 : 132, P = [], I = []; for (let j = 0; j <= rings; j++) { const R = 5 * Math.pow(760, j / rings); for (let i = 0; i < seg; i++) { const a = (i + (j & 1) * 0.5) / seg * Math.PI * 2; P.push(Math.cos(a) * R, R * 6.28 / seg, Math.sin(a) * R); } }
     for (let j = 0; j < rings; j++) for (let i = 0; i < seg; i++) { const a = j * seg + i, b = j * seg + (i + 1) % seg, c = a + seg, d = b + seg; if (j & 1) I.push(a, d, c, a, b, d); else I.push(a, b, c, b, d, c); } // van dichtbij naar ver, zodat de voorste bulten de achterste afdekken
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
@@ -41,7 +43,7 @@ export class Deck {
     fragmentShader: /* glsl */ `varying vec3 w; uniform sampler2D tGround; uniform vec3 uSun,uSunC,uAmb; ${DECK} ${BAKE_UV} ${HAZE}
       void main(){ float a = 1.0, f = farK(w.xz), dep = 40.0; if (max(abs(w.x),abs(w.z)) < ${(HALF - 1).toFixed(1)}) dep = w.y-texture2D(tGround,bakeUv(w.xz)).r; if (dep < 0.0) discard;
         vec3 v = w-cameraPosition; float ds = length(v); vec3 V = v/ds; vec2 u = deckUv(w.xz); vec4 c1 = texture2D(tCloud,u), c2 = texture2D(tCloud,u*0.21+0.37), c3 = texture2D(tCloud,u*4.3+uTime*0.004); float near = 1.0-smoothstep(260.0,900.0,ds);
-        vec2 g = c1.ba*mix(56.0,92.0,f)/${TILE.toFixed(1)}+c2.ba*f*250.0*0.21/${TILE.toFixed(1)}+c3.ba*near*2.4*4.3/${TILE.toFixed(1)}; vec3 N = normalize(vec3(-g.x,1.0/(uDeck.y*(uDeck.w > 0.0 ? 1.9 : 1.0)),-g.y));
+        vec2 g = c1.ba*mix(56.0,92.0,f)/${TILE.toFixed(1)}+c2.ba*f*250.0*0.21/${TILE.toFixed(1)}+c3.ba*near*2.4*4.3/${TILE.toFixed(1)}; if (uDomeH > 0.0) { float h0 = domeY(w.xz); g += vec2(domeY(w.xz+vec2(2.0,0.0))-h0,domeY(w.xz+vec2(0.0,2.0))-h0)*0.5; } vec3 N = normalize(vec3(-g.x,1.0/(uDeck.y*(uDeck.w > 0.0 ? 1.9 : 1.0)),-g.y));
         a = smoothstep(0.0,11.0,dep+(c3.r-0.5)*9.0)*smoothstep(4.0,22.0,ds); a *= mix(1.0,smoothstep(-0.02,0.16,dot(N,-V)+(c3.r-0.4)*0.10),uDeck.y*(1.0-smoothstep(90.0,220.0,ds))); if (a < 0.01) discard; // rafelige randen
         float sun = mix(1.0,c1.g*mix(1.0,c2.g,f),0.80), ao = clamp(c1.r*1.1+(c3.r-0.5)*0.25*near,0.0,1.0)*mix(1.0,0.35+0.9*c2.r,f); vec3 c = cloudLit(V,N,sun,ao,uSun,uSunC,uAmb), soft = cloudLit(V,vec3(0.0,1.0,0.0),0.72,0.75,uSun,uSunC,uAmb); c = mix(c,soft,(uDeck.w > 0.0 ? 0.45 : 1.0)*(0.22+0.55*(1.0-smoothstep(0.25,0.75,mix(c1.r,c1.r*0.6+c2.r*0.5,f))))); // tussen de bollen hangt losse nevel
         if (uDeck.w > 0.0) c *= vec3(0.56,0.60,0.67); gl_FragColor = vec4(mix(c,hazeColor(V),1.0-exp(-max(ds-60.0,0.0)*uHaze[0].w*mix(vec3(2.4e-4),vec3(2.0e-4,2.4e-4,3.1e-4),uHaze[3].w))),a); }` }));
@@ -89,14 +91,20 @@ function peakGeo(high) {
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aLit', new THREE.Float32BufferAttribute(L, 1)); g.setIndex(I); return g;
 }
-export function peaks(world, scene, q, tile, y = world.abyss + 14, rough = 1, far = 0) {
-  const m = new THREE.Mesh(peakGeo(q.high).translate(0, y + 6, 0), new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...pick(...AIR, 'tRock'), tCloud: { value: tile }, uDeck: { value: new THREE.Vector4(y, rough, 0, far) } }, vertexShader: 'attribute float aLit; varying vec3 w,n; varying float vL; void main(){ w=position; n=normal; vL=aLit; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }',
+export function peaks(world, scene, q, tile, y = world.abyss + 14, rough = 1, far = 0, deck = y) { // deck = hoogte van de wolken aan de voet, ver onder nul = geen
+  const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: deck < -999 ? { BARE: 1 } : {}, uniforms: { ...pick(...AIR, 'tRock'), tCloud: { value: tile }, uDeck: { value: new THREE.Vector4(deck, rough, 0, far) } }, vertexShader: 'attribute float aLit; varying vec3 w,n; varying float vL; void main(){ w=position; n=normal; vL=aLit; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }',
     fragmentShader: /* glsl */ `varying vec3 w,n; varying float vL; uniform sampler2D tRock; uniform vec3 uSun,uSunC,uAmb; ${DECK} ${HAZE}
       void main(){ vec3 v = w-cameraPosition; float ds = length(v); vec3 V = v/ds, N = normalize(n), an = abs(N); vec4 r1 = texture2D(tRock,(an.x > an.z ? w.zy : w.xy)*0.0045), r2 = texture2D(tRock,w.xz*0.011); N = normalize(N+vec3(r1.r-0.5,0.0,r1.g-0.5)*0.9);
         float snow = smoothstep(0.40,0.66,N.y+(r2.b-0.5)*0.35+clamp((w.y-60.0)*0.0011,-0.10,0.20)); vec3 c = mix(mix(vec3(0.085,0.082,0.085),vec3(0.215,0.195,0.180),r1.b), vec3(0.78,0.82,0.88), snow);
         c *= uAmb*vec3(0.24,0.33,0.49)*(0.65+0.35*N.y)+uSunC*vec3(1.55,1.36,1.12)*vL*max(dot(N,uSun),0.0); vec3 hz = 1.0-exp(-max(ds-30.0,0.0)*uHaze[0].w*mix(vec3(2.6e-4),vec3(1.7e-4,2.4e-4,4.0e-4),uHaze[3].w)); c = mix(c,hazeColor(V),hz);
-        vec3 cl = mix(cloudLit(V,vec3(0.0,1.0,0.0),0.75,0.4,uSun,uSunC,uAmb),hazeColor(V),hz); c = mix(cl,c,smoothstep(0.0,46.0,w.y-deckY(w.xz,2.0,0.0)+(r2.b-0.5)*40.0)); gl_FragColor = vec4(c,1.0); }` }));
-  m.frustumCulled = false; scene.add(m); return m;
+        #ifndef BARE
+        vec3 cl = mix(cloudLit(V,vec3(0.0,1.0,0.0),0.75,0.4,uSun,uSunC,uAmb),hazeColor(V),hz); c = mix(cl,c,smoothstep(0.0,46.0,w.y-deckY(w.xz,2.0,0.0)+(r2.b-0.5)*40.0));
+        #endif
+        gl_FragColor = vec4(c,1.0); }` });
+  // in zeven groepjes van drie toppen, zodat alleen wordt getekend wat voor de camera ligt
+  const all = peakGeo(q.high).translate(0, y + 6, 0), ix = all.index.array, n = ix.length / 7, group = new THREE.Group(), P = all.attributes.position.array, box = new THREE.Box3(), v = new THREE.Vector3();
+  for (let k = 0; k < 7; k++) { const g = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'aLit']) g.setAttribute(a, all.attributes[a]); const part = ix.slice(k * n, (k + 1) * n); g.setIndex(new THREE.BufferAttribute(part, 1)); box.makeEmpty(); for (const i of part) box.expandByPoint(v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])); g.boundingBox = box.clone(); g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); group.add(new THREE.Mesh(g, mat)); }
+  scene.add(group); return group;
 }
 
 // ---------- gebedsvlaggen ----------
