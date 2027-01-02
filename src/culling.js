@@ -12,7 +12,7 @@ const chunkOf = (x, z) => { const i = Math.min(C - 1, Math.max(0, ((x + HALF) / 
 export class Culler {
   constructor(world) {
     this.world = world; this.row = -1; this.on = true; this.reach = 1; // reach: maal deze factor zijn losse stenen en planten verder of minder ver te zien
-    this.p = new Float32Array(24); this.fr = new THREE.Frustum(); this.m = new THREE.Matrix4(); this.x = this.y = this.z = 0; this.props = []; this.side = 0; this.lid = world.flight ? [world.flight.lo, world.flight.hi] : null; // side: 1 = camera boven het wolkendek, -1 = eronder: de andere kant is niet te zien
+    this.p = new Float32Array(24); this.fr = new THREE.Frustum(); this.m = new THREE.Matrix4(); this.x = this.y = this.z = 0; this.props = []; this.side = 0; this.lid = world.flight ? [world.flight.base, world.flight.base + world.flight.rise] : null; // side: 1 = camera boven het wolkendek, -1 = eronder: de andere kant is niet te zien
     const V = PVS[world.id]; if (worldHash(world) === V?.hash) { const s = atob(V.data); this.bits = Uint8Array.from(s, (c) => c.charCodeAt(0)); } else console.warn('Zichtbaarheidsdata hoort niet bij deze wereld. Draai tools/build-pvs.mjs.');
     this.base = new Map(); let b = 0; for (const R of world.routes) { this.base.set(R, b); b += Math.ceil(R.n / PVS_STEP); }
   }
@@ -26,7 +26,7 @@ export class Culler {
   sees(c) { if (this.row < 0) return true; const o = this.row * C * C + c; return (this.bits[o >> 3] >> (o & 7)) & 1; }
   seesAt(x, z) { return this.sees(chunkOf(x, z)); }
   dist2(x, z) { return (x - this.x) ** 2 + (z - this.z) ** 2; }
-  hidden(lo, hi) { return this.side > 0 ? hi < this.lid[0] - 2 : this.side < 0 && lo > this.lid[0] + 3; }
+  hidden(lo, hi) { return this.side > 0 ? hi < this.lid[0] - 2 : this.side < 0 && lo > this.lid[1] + 3; }
   inView(x, y, z, r) { if (this.side && this.hidden(y - r, y + r)) return false; const p = this.p; for (let i = 0; i < 24; i += 4) if (p[i] * x + p[i + 1] * y + p[i + 2] * z + p[i + 3] < -r) return false; return true; }
   // vast decorstuk dat als geheel aan of uit gaat
   prop(m, max) { m.geometry.computeBoundingSphere(); const s = m.geometry.boundingSphere, c = s.center.clone(); m.updateMatrixWorld(); c.applyMatrix4(m.matrixWorld); this.props.push({ m, x: c.x, y: c.y, z: c.z, r: s.radius + 1, c: chunkOf(c.x, c.z), max }); }

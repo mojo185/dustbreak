@@ -1,5 +1,5 @@
 // De wereld: routes, hoogtekaart, gebakken zonlicht en stenen. Geen three.js, zodat Node dit ook kan testen.
-import { LIGHTS, sunOf } from './light.js';
+import { LIGHTS, covered, sunOf } from './light.js';
 import { fbm, vnoise, clamp, lerp, smooth, rng } from './noise.js';
 import { TRACKS } from './tracks.js';
 import { Soil } from './soil.js';
@@ -272,7 +272,7 @@ export function buildWorld(id = 'ravijn') {
     const on = 1 - smooth(-1, 3, e);
     h += on * ((vnoise(x * 0.22 + 7, z * 0.22) - 0.5) * 0.24 + (n3 - 0.5) * 0.07);
     h -= mud[o] * (0.25 + 0.35 * smooth(0.45, 0.75, vnoise(x * 0.16 + 31, z * 0.16)));
-    if (flight) { if (h > 40) h = 40 + 11 * (1 - Math.exp((40 - h) / 11)); h = flight.carve(flight.shape(h, x, z, eRidge[o], yRidge[o], n2, n3), x, z, n2); }
+    if (flight) { if (h > 40 && e > 0) h = lerp(h, Math.max(y0, 40 + 13 * (1 - Math.exp((40 - h) / 13))), smooth(0, 20, e)); h = flight.carve(flight.shape(h, x, z, eRidge[o], yRidge[o], n2, n3), x, z, n2); }
     if (lake) h = lerp(h, lake.y, smooth(1.16, 1.0, lake.at(x, z)));
     if (cave) h = cave.carve(h, x, z, n3 * 0.5 + n2 * 0.5);
     if (e > 0.5) for (const f of lone) h = lerp(h, cliff(f, h, x, z, n3 * 0.5 + n2 * 0.5), smooth(0.5, 4, e));
@@ -389,7 +389,7 @@ export function buildWorld(id = 'ravijn') {
 
 // Zonlicht en omgevingsschaduw vooraf berekenen. Rij voor rij, zodat de laadbalk kan bewegen.
 export function* bakeLight(world, light = 'dag') {
-  const SUN = sunOf(light); world.light = light; world.rain = world.track.look.snow ? 0 : LIGHTS[light].rain; // regen koelt de motor, in een sneeuwstorm niet
+  const SUN = sunOf(light, world.track); world.light = light; world.rain = world.track.look.snow ? 0 : LIGHTS[light].rain; // regen koelt de motor, in een sneeuwstorm niet
   const { H } = world, sun = new Float32Array(W * W), ao = new Float32Array(W * W);
   const hx = SUN[0] / Math.hypot(SUN[0], SUN[2]), hz = SUN[2] / Math.hypot(SUN[0], SUN[2]), sl = (SUN[1] / Math.hypot(SUN[0], SUN[2])) * CELL * LIGHTS[light].lift; // schaduw van wanden iets korter dan echt, anders ligt de hele canyon in het donker
   for (let j = 0; j < W; j++) {
@@ -419,7 +419,7 @@ export function* bakeLight(world, light = 'dag') {
   // In de grot komt geen zon. Bij de uiteinden en achter het open raam valt nog hemellicht naar binnen.
   if (world.cave) { const c = world.cave; for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const x = i * CELL - HALF, z = j * CELL - HALF; if (c.far(x, z, 30)) continue; const k = c.cover(x, z); if (k <= 0) continue; const o = j * W + i; sun[o] = lerp(sun[o], 0.42 * smooth(0.62, 1, c.glow(x, z)), k); ao[o] = lerp(ao[o], c.glow(x, z), k); } }
   // Onder het wolkendek vallen geen scherpe schaduwen, en in de lucht boven de kloven staat een wagen in de volle zon
-  if (world.flight) for (let o = 0; o < W * W; o++) { if (H[o] < world.flight.lo) sun[o] = lerp(sun[o], 0.85, 0.8); if (world.flight.over((o % W) * CELL - HALF, ((o / W) | 0) * CELL - HALF)) { sun[o] = 1; ao[o] = 1; } }
+  if (world.flight) for (let o = 0; o < W * W; o++) { if (covered(light) && H[o] < world.flight.lid((o % W) * CELL - HALF, ((o / W) | 0) * CELL - HALF)) sun[o] = lerp(sun[o], 0.85, 0.8); if (world.flight.over((o % W) * CELL - HALF, ((o / W) | 0) * CELL - HALF)) { sun[o] = 1; ao[o] = 1; } }
   world.sun = sun; world.ao = ao;
   world.sunAt = (x, z) => sun[clamp(Math.round((z + HALF) / CELL), 0, N) * W + clamp(Math.round((x + HALF) / CELL), 0, N)];
 }
