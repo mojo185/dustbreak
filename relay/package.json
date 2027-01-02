@@ -1,0 +1,1 @@
+{"name":"dustbreak-tussenstation","private":true,"type":"module","scripts":{"deploy":"wrangler deploy","dev":"wrangler dev --var ORIGINS:http://localhost:8080"},"devDependencies":{"wrangler":"^4.177.0"}}

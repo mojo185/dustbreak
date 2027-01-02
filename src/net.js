@@ -66,7 +66,7 @@ export class Room {
     const i = this.players.findIndex((p) => p.id === id); if (i < 0) return; const [gone] = this.players.splice(i, 1); this.play?.left(id); this.on.left?.(gone.name); this.share();
   }
   // Regelmatig aanroepen: houdt de klok gelijk
-  tick() { if (this.host || this.closed || this.hostId === null) return; const t = this.clock(); if (t < this.nextPing) return; this.nextPing = t + (this.pings.length < 6 ? 120 : 2000); this.tell(this.hostId, { t: 'ping', a: t }); }
+  tick() { if (this.host || this.closed || this.hostId === null) return; const t = this.clock(); if (t < this.nextPing) return; this.nextPing = t + (this.pings.length < 6 ? 120 : this.play ? 2000 : 60000) /* in de wachtkamer bijna stil, zodat het tussenstation kan slapen */; this.tell(this.hostId, { t: 'ping', a: t }); }
   share() { for (const p of this.players) if (p.id !== 'host') this.tell(p.id, { t: 'kamer', you: p.id, players: this.players, track: this.track, laps: this.laps, light: this.light, bots: this.seats, level: this.level, busy: !!this.play }); this.on.change?.(); }
   setTrack(id, laps = TRACKS[id].laps) { if (!this.host) return; this.track = id; this.laps = laps; this.share(); }
   setLight(k) { if (!this.host) return; this.light = cleanLight(k); this.share(); } // iedereen rijdt in hetzelfde licht en weer
@@ -87,7 +87,7 @@ export class Room {
     const types = this.types(), models = this.models(), crew = [...DRIVERS.slice(0, this.seats).map((d, k) => ({ name: d.name, type: cleanType(types[k] || d.type), model: cleanModel(models[k]), own: 'host', human: false, look: free[k] })), ...people.reverse()]; // bots vooraan, de host als laatste
     const plan = { t: 'start', seed, track: this.track, laps: this.laps, light: this.light, level: this.level, windy: !!this.windy(), at: this.now() + lead, crew }; this.all(plan); this.begin(plan); this.share();
   }
-  begin(m) { this.plan = { seed: m.seed, track: m.track, laps: m.laps, light: cleanLight(m.light), level: cleanLevel(m.level), windy: m.windy !== false, at: m.at, crew: m.crew.map((c) => ({ ...c, me: c.human && c.own === this.me.id })) }; this.play = new Play(this, this.plan); this.on.start?.(this.plan); }
+  begin(m) { this.plan = { seed: m.seed, track: m.track, laps: m.laps, light: cleanLight(m.light), level: cleanLevel(m.level), windy: m.windy !== false, at: m.at, crew: m.crew.map((c) => ({ ...c, me: c.human && c.own === this.me.id })) }; this.play = new Play(this, this.plan); this.nextPing = -Infinity; this.on.start?.(this.plan); }
   // Terug naar de kamer na een race. De host neemt iedereen mee.
   back() { this.play?.detach(); this.play = null; this.plan = null; if (this.host) { this.all({ t: 'terug' }); this.share(); } else this.on.change?.(); }
 
@@ -188,8 +188,10 @@ export class Play {
   }
   // Na een sprong: opnieuw zoeken op welke weg en waar hij rijdt
   seek(c) { let bd = 1e9; for (const Q of this.race.world.routes) for (let i = 0; i < Q.n; i++) { const d = (Q.x[i] - c.p[0]) ** 2 + (Q.z[i] - c.p[2]) ** 2; if (d < bd) { bd = d; c.route = Q; c.idx = i; } } c.prog = c.route.prog[c.idx]; }
+  // Afgelopen of vergeten race: niets meer sturen, anders blijft het tussenstation wakker op het gratis tegoed
+  get over() { const r = this.race; return r.time > 2400 || (r.time > 5 && r.cars.every((c) => (c.finished ? r.time - c.finished > 3 : !c.human && r.time - Math.max(...r.cars.map((o) => (o.human ? o.finished || Infinity : 0))) > 45))); }
   after() {
-    const race = this.race, r = this.room; if (!race || r.closed || race.time - this.sent < 1 / RATE - 0.002) return; this.sent = race.time;
+    const race = this.race, r = this.room; if (!race || r.closed || race.time - this.sent < 1 / RATE - 0.002 || this.over) return; this.sent = race.time;
     const mine = race.cars.filter((c) => !c.remote); if (!r.host) { r.line.send(r.hostId, pack(mine, race.time), true); return; }
     const b = pack(mine, race.time); for (const p of r.players) if (p.id !== 'host') r.line.send(p.id, b, true);
   }
