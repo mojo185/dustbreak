@@ -5,6 +5,7 @@ import { vnoise, rng, lerp } from './noise.js';
 import { U, propMaterial, BAKE_UV, HAZE, FIRELIGHT } from './shading.js';
 import { TREES } from './jungle.js';
 import { Field } from './culling.js';
+import { woods } from './wild.js';
 
 const TAU = Math.PI * 2;
 const tint = (g, c) => { if (g.index) g = g.toNonIndexed(); const k = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); g.deleteAttribute('uv'); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
@@ -97,9 +98,9 @@ class Snowfall {
 }
 
 export { iceMaterial };
-export function buildWinter(world, scene, q, culler) {
+export function buildWinter(world, scene, q, culler, photos = null) {
   const fields = [], r = rng(6161), d = new THREE.Object3D(), V = q.view, nn = [0, 1, 0], fir = firMaterial(), ice = iceMaterial();
-  for (const k of [3, 4]) { const l = []; for (const t of world.trees) if (t.k === k) { d.position.set(t.x, t.y, t.z); d.rotation.set(t.tilt * 0.5, t.rot, 0); d.scale.set(t.s, t.s * (0.88 + 0.3 * vnoise(t.x, t.z)), t.s); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: TREES[k].top * 1.3 * t.s }); } if (l.length) fields.push(new Field(scene, l, { geo: firGeo(k, false, q.high), lod: firGeo(k, true), lodAt: q.high ? 85 : 36, mat: fir, max: (R) => (150 + R * 16) * V, cast: q.high, sort: true })); }
+  for (const k of [3, 4]) { const l = []; for (const t of world.trees) if (t.k === k) { d.position.set(t.x, t.y, t.z); d.rotation.set(t.tilt * 0.5, t.rot, 0); d.scale.set(t.s, t.s * (0.88 + 0.3 * vnoise(t.x, t.z)), t.s); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: TREES[k].top * 1.3 * t.s }); } if (l.length) fields.push(photos ? woods(scene, q, photos, k === 3 ? 'spar' : 'spar2', l, { sx: TREES[k].crown / (k === 3 ? 2.4 : 1.95), sy: TREES[k].top * 1.95 / (k === 3 ? 8.7 : 7.6), seed: 300 + k, snow: true, stem: TREES[k].trunk * 0.8, max: (R) => (190 + R * 18) * V, cast: q.high }) : new Field(scene, l, { geo: firGeo(k, false, q.high), lod: firGeo(k, true), lodAt: q.high ? 85 : 36, mat: fir, max: (R) => (150 + R * 16) * V, cast: q.high, sort: true })); }
   // ijspegels aan steile wanden
   { const n = q.high ? 700 : q.lod > 0.6 ? 420 : 240, l = []; d.rotation.order = 'YXZ'; for (let t = 0; t < n * 30 && l.length < n; t++) { const R = world.routes[r() < 0.8 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + 4 + r() * 24), x = R.x[i] - R.tz[i] * side, z = R.z[i] + R.tx[i] * side; if (world.edgeAt(x, z) < 4 || world.normal(x, z, nn)[1] > 0.5 || vnoise(x * 0.05, z * 0.05 + 9) < 0.42) continue; const f = Math.hypot(nn[0], nn[2]), a = nn[0] / f, b = nn[2] / f, s = 1.3 + r() * 2.2; d.position.set(x + a * 0.15, world.height(x, z) + 0.5, z + b * 0.15); d.rotation.set(-Math.acos(Math.min(1, f)) * 0.5, Math.atan2(a, b), 0); d.scale.set(s, s * (0.9 + r()), s); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: s * 1.6 }); } d.rotation.order = 'XYZ'; if (l.length) fields.push(new Field(scene, l, { geo: icicleGeo(false), lod: icicleGeo(true), lodAt: 26, mat: ice, max: () => 150 * V })); }
   if (world.huts.length) fields.push(new Field(scene, world.huts.map((h) => { d.position.set(h.x, h.y, h.z); d.rotation.set(0, h.yaw, 0); d.scale.setScalar(1.15); d.updateMatrix(); return { m: d.matrix.clone(), r: 6 }; }), { geo: hutGeo(), mat: hutMaterial(), max: () => 420 * V, cast: true }));
