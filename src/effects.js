@@ -1,7 +1,7 @@
-// Deeltjes (stof, modder, vuur, vonken) en bandensporen.
+// Deeltjes (stof, modder, vuur, vonken). Bandensporen staan in treads.js.
 import * as THREE from 'three';
 import { U, HAZE, FIRELIGHT, BAKE_UV } from './shading.js';
-import { rng, clamp, lerp, smooth } from './noise.js';
+import { rng, clamp } from './noise.js';
 
 function smokeTex() {
   const n = 256, h = n / 2, d = new Uint8Array(n * n * 4), r = rng(3); // 2x2 atlas van rookpluimen: r = dichtheid, gb = helling
@@ -64,24 +64,4 @@ export class Particles {
   }
   clear() { this.i = this.fresh = 0; this.a[0].array.fill(-99); this.a[0].clearUpdateRanges(); this.a[0].needsUpdate = true; this.other?.clear(); }
   boom(x, y, z, v, q = 1) { const R = () => Math.random() - 0.5; for (let i = 0; i < 15 * q; i++) this.add(FIRE, x + R(), y + R(), z + R(), v[0] * 0.4 + R() * 13, 2 + Math.random() * 7, v[2] * 0.4 + R() * 13, 0.35 + Math.random() * 0.6, 0.5, 2 + Math.random() * 2.4, Math.random() * 0.12); for (let i = 0; i < 20 * q; i++) this.add(SMOKE, x + R() * 2, y + R(), z + R() * 2, v[0] * 0.35 + R() * 8, 2 + Math.random() * 6, v[2] * 0.35 + R() * 8, 1.6 + Math.random() * 1.8, 0.8, 3.5 + Math.random() * 2.5, 0.08 + Math.random() * 0.3); for (let i = 0; i < 46 * q; i++) this.add(SPARK, x, y, z, v[0] * 0.5 + R() * 26, Math.random() * 14, v[2] * 0.5 + R() * 26, 0.5 + Math.random() * 0.9, 0.035, 0); for (let i = 0; i < 13 * q; i++) this.add(DUST, x + R() * 2, y - 0.4, z + R() * 2, R() * 18, Math.random() * 3, R() * 18, 1.6 + Math.random() * 1.6, 0.8, 4.5); }
-}
-
-export class Tracks {
-  constructor(scene, cars, len) { // alle sporen in een geometrie: een tekenopdracht, en per frame alleen de nieuwe stukjes uploaden
-    this.n = len; const L = cars.flatMap((c) => c.wheels.filter((w) => !w.front && !w.twin).map((w) => ({ c, w, k: 0, d: 0, lx: 1e9, lz: 0, on: 0, full: false }))); this.list = L; const g = (this.g = new THREE.BufferGeometry()), I = [], tot = L.length * len;
-    // elk stukje heeft eigen hoekpunten, zodat de ring zonder verschuiven kan doorlopen
-    for (let i = 0; i < tot; i++) I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2); this.P = new THREE.BufferAttribute(new Float32Array(tot * 12), 3).setUsage(THREE.DynamicDrawUsage); this.Q = new THREE.BufferAttribute(new Float32Array(tot * 16), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.P); g.setAttribute('iq', this.Q); g.setIndex(I);
-    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: U, vertexShader: `attribute vec4 iq; varying vec3 vq; varying vec3 vC; uniform vec3 uDust,uSunC,uAmb; uniform float uSnow; uniform sampler2D tBake; ${BAKE_UV} ${HAZE} void main(){ vq=iq.xyz; vec3 v=position-cameraPosition; vec4 b=texture2D(tBake,bakeUv(position.xz)); vC=mix(vec3(0.17,0.085,0.045),vec3(0.05,0.026,0.015),max(smoothstep(0.3,0.7,b.b),iq.w))*uDust*(0.35*uAmb+1.5*b.r*uSunC); vC=mix(vC,vec3(0.34,0.43,0.56)*(0.5*uAmb+1.5*b.r*uSunC),uSnow); vq.z*=0.62*(1.0-hazeAmount(v,cameraPosition.y))*(1.0-smoothstep(60.0,130.0,length(v))); /* in de modder liggen echte geulen (soil.js): daar loopt dit platte spoor uit, anders zweeft het over de randen en over nieuwere sporen */ vq.z*=1.0-smoothstep(0.40,0.68,b.b);
-      gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0); }`, fragmentShader: `varying vec3 vq,vC; void main(){ float e=1.0-smoothstep(0.55,1.0,abs(vq.x)); float tread=0.72+0.28*step(0.42,fract(vq.y*4.5+abs(vq.x)*0.6)); gl_FragColor=vec4(vC,e*tread*vq.z*0.72); }` });
-    const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 1; scene.add(m);
-  }
-  // Andere wagens volgen, in dezelfde volgorde (voor de herhaling)
-  follow(cars) { let i = 0; for (const c of cars) for (const w of c.wheels) if (!w.front && !w.twin) { const t = this.list[i++]; t.c = c; t.w = w; t.lx = 1e9; t.e = null; t.on = 0; } }
-  update(world) {
-    const P = this.P.array, Q = this.Q.array;
-    this.list.forEach((t, li) => { const { c, w } = t, dx = w.px - t.lx, dz = w.pz - t.lz, l = Math.hypot(dx, dz); if (l < 0.8) return; const jump = l > 6; t.lx = w.px; t.lz = w.pz; const d0 = t.d; t.d += Math.min(l, 2); const a = w.ground && !jump && !c.wrecked ? Math.min(1, 0.55 + w.slip * 0.12 + w.mud * 0.4 + w.carry * 0.4) * lerp(1, 0.4, smooth(0.6, 0.85, world.kindAt(w.px, w.pz)) * (1 - Math.max(w.mud, w.carry))) : 0, was = t.on, old = t.e; t.on = a;
-      const hw = c.spec.tread ?? 0.18, nx = (dz / l) * hw, nz = (-dx / l) * hw, e = (t.e = []); for (const s of [-1, 1]) { const x = w.px + nx * s, z = w.pz + nz * s; e.push(x, world.top(x, z) + 0.035, z); } const cw = t.c0 ?? 0, c1 = (t.c0 = smooth(0.05, 0.6, w.carry));
-      if (jump || !old || (a === 0 && was === 0)) return; const o = (li * this.n + t.k) * 12, O = o / 3 * 4; for (let q = 0; q < 6; q++) { P[o + q] = old[q]; P[o + 6 + q] = e[q]; } for (const [q, s, d, v, m] of [[0, -1, d0, was, cw], [4, 1, d0, was, cw], [8, -1, t.d, a, c1], [12, 1, t.d, a, c1]]) { Q[O + q] = s; Q[O + q + 1] = d; Q[O + q + 2] = v; Q[O + q + 3] = m; }
-      t.k = (t.k + 1) % this.n; this.P.addUpdateRange(o, 12); this.Q.addUpdateRange(O, 16); this.P.needsUpdate = this.Q.needsUpdate = true; });
-  }
 }

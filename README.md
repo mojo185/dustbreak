@@ -16,7 +16,8 @@ Lokaal: `npm start` en open http://localhost:8080.
 | Rondkijken | | rechterstick; loslaten draait terug | |
 | Menu (verder, herstarten, hoofdmenu) | P of Esc | Options / Start | knop Menu |
 | Door de menu's | Tab en Enter | pijltjes of linkerstick, kruisje kiest, rondje gaat terug / A en B | tikken |
-| Camera, geluid, fps | C, M, F | | in het menu (geluid, fps) |
+| Camera wisselen | C | vierkant / X | |
+| Geluid, fps | M, F | | in het menu |
 
 Het hoofdmenu heeft drie spelmodi. `Vrij rijden` is een losse race in je eentje: je kiest zelf de baan, het aantal ronden (1 tot 5), de bots, hun niveau en het weer. Het niveau (makkelijk, normaal of moeilijk) geldt ook in het toernooi en in je eigen kamer. `Multiplayer` is racen met vrienden in een kamer; daar kiest de host. Wie nooit een aantal ronden koos, krijgt het aantal dat bij de baan hoort (`laps` in `src/tracks.js`). `Toernooi` is nu één kampioenschap; je ziet er alle races met je uitslagen. Het spel onthoudt wat je het laatst koos.
 
@@ -74,6 +75,7 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/axles.js`: draagarmen, assen, veerpoten en naven die de wielen zichtbaar aan het voertuig vasthouden (alleen beeld)
 - `src/vehicle.js`: rijgedrag, vering, botsingen en de eigenschappen per voertuig (`SPECS`)
   Een nieuw voertuig heeft een regel in `SPECS` nodig, een vorm in `shapes` en `PART` (`src/carmodels.js`) en een motorklank in `ENGINES` (`src/synth.js`)
+- `src/treads.js`: bandensporen op droge grond: afdruk van het profiel, opgeworpen rand en schaduw in de geul, berekend in de shader. De bodem wordt ermee vermenigvuldigd, dus zijn foto's en schaduwen blijven. Een vaste voorraad stukjes per wiel, het oudste wordt hergebruikt. Bij modder en diepe sneeuw lopen ze uit: daar maakt `src/soil.js` de geulen
 - `src/soil.js`: de modderlaag. Een raster van 25 cm boven op de hoogtekaart waar banden geulen in drukken die de hele race blijven liggen. Zware wagens drukken dieper, verse modder zuigt meer dan een vastgereden spoor
   In beeld loopt de modder over in de weg: `mudEdge()` in `src/shading.js` maakt de rand doorzichtig en grillig, en de grond ernaast is al vochtig. Voor het rijden verandert dat niets
 - `src/world.js` legt ook de doorwaadbare plassen vast (`fords`)

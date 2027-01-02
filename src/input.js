@@ -17,7 +17,7 @@ export class Input {
   poll() {
     const gp = this.pad; if (!gp) { this.down = {}; this.nav = { active: false, dir: '', spin: 0 }; this.eye = [0, 0]; this.free = false; return null; }
     const on = (i) => this.val(gp, i) > 0.5, [x, y] = gp.axes, ax = Math.abs(x), ay = Math.abs(y), busy = ax > 0.3 || gp.buttons.some((_, i) => this.val(gp, i) > 0.3); if (busy) this.last = 'pad';
-    for (const [i, n] of [[9, 'Start'], [0, 'Kruisje'], [1, 'Rondje'], [3, 'Driehoek']]) { const d = on(i); if (d && !this.down[i]) this.pressed.add(n); this.down[i] = d; }
+    for (const [i, n] of [[9, 'Start'], [0, 'Kruisje'], [1, 'Rondje'], [2, 'Vierkant'], [3, 'Driehoek']]) { const d = on(i); if (d && !this.down[i]) this.pressed.add(n); this.down[i] = d; }
     // richting voor de menu's: de pijltjes of de linkerstick. spin = de rechterstick, die draait om de wagen bij het kiezen
     const rx = gp.axes[2] || 0, ry = gp.axes[3] || 0, spin = Math.abs(rx) > 0.2 ? rx : 0;
     this.nav = { active: busy || ay > 0.6 || !!spin, spin, dir: on(12) ? 'up' : on(13) ? 'down' : on(14) ? 'left' : on(15) ? 'right' : Math.max(ax, ay) < 0.6 ? '' : ax > ay ? (x > 0 ? 'right' : 'left') : y > 0 ? 'down' : 'up' };
@@ -42,4 +42,4 @@ export class Input {
 }
 
 // Namen van de knoppen op de controller, zoals ze erop staan
-export const padHelp = (id) => { const ps = /054c|sony|playstation|dualsense|dualshock|^wireless controller/i.test(id), [gas, rem, boost, hand, reset, menu] = ps ? ['R2', 'L2', 'kruisje', 'rondje', 'driehoek', 'Options'] : ['RT', 'LT', 'A', 'B', 'Y', 'Start']; return [['Sturen', 'linkerstick'], ['gas', gas], ['rem', rem], ['boost', boost], ['handrem', hand], ['reset', reset], ['rondkijken', 'rechterstick'], ['menu', menu]]; };
+export const padHelp = (id) => { const ps = /054c|sony|playstation|dualsense|dualshock|^wireless controller/i.test(id), [gas, rem, boost, hand, reset, view, menu] = ps ? ['R2', 'L2', 'kruisje', 'rondje', 'driehoek', 'vierkant', 'Options'] : ['RT', 'LT', 'A', 'B', 'Y', 'X', 'Start']; return [['Sturen', 'linkerstick'], ['gas', gas], ['rem', rem], ['boost', boost], ['handrem', hand], ['reset', reset], ['rondkijken', 'rechterstick'], ['camera', view], ['menu', menu]]; };

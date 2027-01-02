@@ -14,7 +14,8 @@ import { bakeBounce } from './bounce.js';
 import { makeTextures, bakeTextures, bakeMix, makeSky, lightNow, setLook, setReal, sunDir, flushSoil, U } from './shading.js';
 import { buildLandscape } from './landscape.js';
 import { Fleet } from './carmodels.js';
-import { Particles, Tracks, DUST, MUD, FIRE, SPARK, SMOKE, WATER, SHEET, SILT, MIST, CLOUD, BLUE, SOFT } from './effects.js';
+import { Particles, DUST, MUD, FIRE, SPARK, SMOKE, WATER, SHEET, SILT, MIST, CLOUD, BLUE, SOFT } from './effects.js';
+import { Tracks } from './treads.js';
 import { Spectacle } from './spectacle.js';
 import { Intro, INTRO, COUNT } from './intro.js';
 import { Recorder, Replay, highlights } from './replay.js';
@@ -386,6 +387,8 @@ function startCrash(c) {
   const ok = (q) => { const y0 = world.height(q.x, q.z) + q.h; if (Math.abs(y0 - c.p[1]) > 5 || world.edgeAt(q.x, q.z) > (world.trees.length ? 0 : 5)) return false; for (const e of [0, 0.8]) { const X = c.p[0] + c.v[0] * e, Z = c.p[2] + c.v[2] * e, Y = Math.max(c.p[1], world.height(X, Z) + 0.8); for (let t = 0.1; t < 0.95; t += 0.1) if (world.height(q.x + (X - q.x) * t, q.z + (Z - q.z) * t) > y0 + (Y - y0) * t) return false; } return !world.rocksNear(q.x, q.z).some((r) => Math.hypot(r.x - q.x, r.z - q.z) < r.r + 0.8) && !world.life.crowd.some((r) => Math.hypot(r.x - q.x, r.z - q.z) < 1.8); };
   shot = o.find(ok) || o[o.length - 1]; shot.new = true; shot.a = Math.random() < 0.5 ? 1 : -1; document.body.classList.add('cine');
 }
+// Achter de wagen, hoger erachter of vanaf de motorkap
+function nextView() { camMode = (camMode + 1) % 3; cam.snap = true; }
 function moveCamera(dt) {
   fleet.nose = camMode === 2 && !film; if (crashT <= 0 && shot) { shot = null; document.body.classList.remove('cine'); }
   if (film || crashT > 0 || state === 'menu') eyes.clear(); else if (state !== 'pause') eyes.step(dt, ...(state === 'race' ? input.eye : [0, 0])); // op pauze blijft de blik staan
@@ -414,7 +417,7 @@ function moveCamera(dt) {
   }
   if (camMode !== 2 || film || crashT > 0 || state === 'menu') { const g = world.top(cam.p.x, cam.p.z) + 0.55; if (cam.p.y < g) cam.p.y = g; if (world.cave) { const top = world.cave.roof(cam.p.x, cam.p.z) - 0.8; if (cam.p.y > top && cam.p.y < top + 7) cam.p.y = top; } }
   cam.fov += (fov - cam.fov) * (state === 'menu' ? 1 : 1 - Math.exp(-dt * 5)); shake *= Math.exp(-dt * 4.5); const t = U.uTime.value, rumble = state === 'race' && c.ground ? smooth(12, 48, s) * 0.012 + (c.boosting ? 0.02 : 0) : 0, k = shake * 0.32 + rumble;
-  camera.position.copy(cam.p); camera.position.x += Math.sin(t * 47) * k; camera.position.y += Math.sin(t * 59 + 1) * k; camera.lookAt(cam.t.x + Math.sin(t * 41) * k, cam.t.y + Math.sin(t * 53) * k, cam.t.z); if (film) camera.rotateZ(film.roll || 0); else if (state === 'race' && !crashT) camera.rotateZ((c.spec.bike ? -c.bank * (camMode === 2 ? 0.4 : 0.05) : -((c.steer || 0) + c.tug * 1.6) * smooth(5, 40, s) * 0.12) * Math.cos(eyes.a)); camera.fov = clamp(cam.fov, 20, 100); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  camera.position.copy(cam.p); camera.position.x += Math.sin(t * 47) * k; camera.position.y += Math.sin(t * 59 + 1) * k; if (camMode === 2 && !film && crashT <= 0 && state !== 'menu') camera.up.set(...c.u); else camera.up.set(0, 1, 0); /* vanaf de motorkap kantelt de wereld mee, ook ondersteboven */ camera.lookAt(cam.t.x + Math.sin(t * 41) * k, cam.t.y + Math.sin(t * 53) * k, cam.t.z); if (film) camera.rotateZ(film.roll || 0); else if (state === 'race' && !crashT) camera.rotateZ((c.spec.bike ? -c.bank * (camMode === 2 ? 0.4 : 0.05) : -((c.steer || 0) + c.tug * 1.6) * smooth(5, 40, s) * 0.12) * Math.cos(eyes.a)); camera.fov = clamp(cam.fov, 20, 100); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 }
 
 let warnT = 0, warns = 0, hudT = 0, lastSd = 0, wasHeat = 0, wasTow = false; const heatView = new HeatView($('heat').parentNode);
@@ -441,16 +444,16 @@ const padMenu = new PadMenu({
 });
 function gamepad(dt) {
   const gp = input.poll(), id = gp ? gp.id : null; if (id && id !== padId) { padId = id; const l = padHelp(id), p = $('keys'); padBtn = Object.fromEntries(l); p.replaceChildren('Controller: '); l.forEach(([a, b], i) => { const e = document.createElement('b'); e.textContent = b; p.append((i ? ', ' : '') + a.toLowerCase() + ' ', e); }); p.classList.add('pad'); }
-  const ok = input.hit('Kruisje'), back = input.hit('Rondje'), reset3 = input.hit('Driehoek'), scope = screenNow();
+  const ok = input.hit('Kruisje'), back = input.hit('Rondje'), reset3 = input.hit('Driehoek'), view2 = input.hit('Vierkant'), scope = screenNow();
   if (input.hit('Start')) { if (state === 'race' && !intro) pause(); else if (scope?.id === 'menu' && part === 'home') $(lastPart).click(); else if (!scope || scope.id === 'menu' || scope.id === 'panel') input.pressed.add('Enter'); } // niet starten achter een open scherm
-  else if (state === 'race') { if (intro) { if (ok) input.pressed.add('Space'); } else if (reset3) reset(); }
+  else if (state === 'race') { if (intro) { if (ok) input.pressed.add('Space'); } else { if (reset3) reset(); if (view2) nextView(); } }
   else if (state === 'replay') { if (ok) input.pressed.add('Space'); if (back) input.pressed.add('Escape'); }
   if (showing()) turn += input.nav.spin * dt * 2.4;
   if (scope) input.rest(); padMenu.update(dt, screenNow(), { ...input.nav, ok, back });
 }
 function update(dt) {
   gamepad(dt);
-  if (state !== 'replay' && (input.hit('KeyP') || input.hit('Escape'))) { if (state === 'menu') { if (!lobby.open) goBack(); } else pause(); } if (input.hit('KeyC')) { camMode = (camMode + 1) % 3; cam.snap = true; } if (input.hit('KeyF')) showFps(); if (input.hit('KeyM')) mute(); if (state !== 'replay' && input.hit('Enter')) { if (state === 'menu') { if (part === 'wagen') closeGarage(); else if (part !== 'home' && !lobby.open && !botPanel.open) launch(); } else if (state === 'done') $('pgo').click(); else if (state === 'pause') pause(); }
+  if (state !== 'replay' && (input.hit('KeyP') || input.hit('Escape'))) { if (state === 'menu') { if (!lobby.open) goBack(); } else pause(); } if (input.hit('KeyC')) nextView(); if (input.hit('KeyF')) showFps(); if (input.hit('KeyM')) mute(); if (state !== 'replay' && input.hit('Enter')) { if (state === 'menu') { if (part === 'wagen') closeGarage(); else if (part !== 'home' && !lobby.open && !botPanel.open) launch(); } else if (state === 'done') $('pgo').click(); else if (state === 'pause') pause(); }
   if (state === 'pause' && !live()) return 0; const sd = state === 'replay' ? runReplay(dt) : runRace(dt), p = race.player;
   if (state !== 'replay' && !race.net) race.windy = q.gale !== false; // in een kamer beslist de host
   weather.update(sd, q.storm !== false && !wet(), scene, say); // in de regen stuift er niets
