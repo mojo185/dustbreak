@@ -118,8 +118,8 @@ export class Life {
       this.thing(['tonnen', 'kratten', 'banden'][q], at[0], at[1], yaw, 0.7, P);
     }
     // houten poorten over de baan: raak je een poot, dan komt alles naar beneden
-    for (let t = 0, n = 0; t < 900 && n < 3; t++) {
-      const R = w.main, i = (r() * R.n) | 0, half = R.w[i] + 1.1; if (Math.abs(R.k[i]) > 0.006 || !this.free(R, i, 22)) continue; const a = this.side(R, i, half), b = this.side(R, i, -half); if (![a, b].every(([x, z]) => w.edgeAt(x, z) > 0.4 && w.edgeAt(x, z) < 2 && Math.abs(w.height(x, z) - R.y[i]) < 1.6 && this.clear(x, z, 1.2)) || this.things.some((o) => Math.hypot(o.x - R.x[i], o.z - R.z[i]) < half + 8)) continue;
+    for (let t = 0, n = 0; t < (n ? 900 : 5000) && n < 3; t++) {
+      const R = w.main, i = (r() * R.n) | 0, half = R.w[i] + 1.1, tight = !n && t > 900; /* nergens plek: dan mag het krapper */ if (Math.abs(R.k[i]) > (tight ? 0.009 : 0.006) || !this.free(R, i, tight ? 12 : 22)) continue; const a = this.side(R, i, half), b = this.side(R, i, -half); if (![a, b].every(([x, z]) => w.edgeAt(x, z) > 0.4 && w.edgeAt(x, z) < 2 && Math.abs(w.height(x, z) - R.y[i]) < 1.6 && this.clear(x, z, 1.2)) || this.things.some((o) => Math.hypot(o.x - R.x[i], o.z - R.z[i]) < half + 8)) continue;
       n++; this.busy.push([R, i, 40]); const P = [], c = PAINT[n % 4]; for (const s of [-1, 1]) { for (const f of [-0.45, 0.45]) P.push({ g: PLANK, s: [0.26, 6.9, 0.26], at: [s * half, 3.0, f], c: wood(), ground: true }); for (const h of [1.6, 3.6, 5.4]) P.push({ g: PLANK, s: [0.12, 0.2, 1.15], at: [s * half, h, 0], c: wood(), ground: true }); }
       for (let k = 0; k < 6; k++) { const l = (k - 2.5) * (half * 2 + 0.6) / 6, len = (half * 2 + 0.6) / 6; P.push({ g: PLANK, s: [len, 0.26, 0.26], at: [l, 6.0, -0.45], c: wood() }, { g: PLANK, s: [len, 0.26, 0.26], at: [l, 6.0, 0.45], c: wood() }, { g: PLANK, s: [len * 0.97, 1.05, 0.07], at: [l, 5.35, -0.62], c: k & 1 ? c : 0xded0b4 }); }
       this.thing('poort', R.x[i], R.z[i], face(R, i), half, P, [[-half, -half], [half, half]]);
