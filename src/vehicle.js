@@ -278,9 +278,10 @@ export class Car {
     const { p, f, spec: s } = this;
     for (const k of this.world.rocksNear(p[0], p[2])) for (const o of [-1, 0, 1]) {
       const cx = p[0] + f[0] * o * s.box[2] * 0.62, cy = p[1] + 0.1 + f[1] * o * s.box[2] * 0.62, cz = p[2] + f[2] * o * s.box[2] * 0.62;
-      const dx = cx - k.x, dy = cy - k.y, dz = cz - k.z, rr = k.r * 0.9 + s.box[0] * 0.85, d2 = dx * dx + dy * dy + dz * dz; if (d2 >= rr * rr) continue;
+      if (k.dik && (cy > k.top || cy < k.y - 2.5)) continue; // een stam is een paal: even dik over de hele hoogte, dus je schuift er niet overheen
+      const dx = cx - k.x, dy = k.dik ? 0 : cy - k.y, dz = cz - k.z, rr = (k.dik || k.r * 0.9) + s.box[0] * 0.85, d2 = dx * dx + dy * dy + dz * dz; if (d2 >= rr * rr) continue;
       const d = Math.sqrt(d2) || 1; let nx = dx / d, ny = dy / d, nz = dz / d; if (k.r < 0.7) { ny += 0.8; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l; }
-      this.contact(cx - nx * s.box[0] * 0.8 - p[0], cy - ny * 0.4 - p[1], cz - nz * s.box[0] * 0.8 - p[2], nx, ny, nz, rr - d, 0.2, 0.3, k.r < 0.7 ? 1e9 : s.mass > 3000 ? 21 : 16, 'rots');
+      this.contact(cx - nx * s.box[0] * 0.8 - p[0], cy - ny * 0.4 - p[1], cz - nz * s.box[0] * 0.8 - p[2], nx, ny, nz, rr - d, 0.2, 0.3, k.r < 0.7 ? 1e9 : (s.mass > 3000 ? 21 : 16) * (k.dik < 0.2 ? 1.5 : 1), k.dik ? 'boom' : 'rots');
     }
   }
 }

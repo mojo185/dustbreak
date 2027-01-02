@@ -15,8 +15,8 @@ const KIND = {
   droog: (K) => ({ near: tuft(K, 'droog', 0.60, 0.38, 5, 1.7), max: 120, r: 2, lie: 1 }), helm: (K) => ({ near: tuft(K, 'helm', 0.70, 0.48, 5, 1.8), max: 130, r: 2.1, lie: 1 }), alp: (K) => ({ near: tuft(K, 'alp', 0.52, 0.25, 7, 1.8), max: 95, r: 2, lie: 1 }),
   rooi: (K) => ({ ...K.bush('rooi', 2.1, 21, 1.35), max: 150, r: 1.5 }), rooi2: (K) => ({ ...K.bush('rooi2', 2.4, 22, 1.35), max: 140, r: 1.4 }),
   sears: (K) => ({ ...K.bush('sears', 1.05, 23, 1.3), max: 210, r: 2.6 }), sears2: (K) => ({ ...K.bush('sears2', 1.15, 24, 1.3), max: 170, r: 1.8 }),
-  vetblad: (K) => ({ ...K.grown('vetblad', 1.15), max: 110, r: 1.1 }), koker: (K) => ({ ...K.grown('koker', 2.3), max: 380, r: 6.6, cast: true, steep: 0.86, turn: 1 }), koker2: (K) => ({ ...K.grown('koker2', 1.5), max: 190, r: 2.4, steep: 0.84, turn: 1 }),
-  spar: (K) => ({ tree: ['spar2', 0.76, 0.84], max: 320, r: 6.5, steep: 0.72 }),
+  vetblad: (K) => ({ ...K.grown('vetblad', 1.15), max: 110, r: 1.1 }), koker: (K) => ({ ...K.grown('koker', 2.3), max: 380, r: 6.6, stam: 0.25, hoog: 5.5, cast: true, steep: 0.86, turn: 1 }), koker2: (K) => ({ ...K.grown('koker2', 1.5), max: 190, r: 2.4, stam: 0.13, hoog: 2, steep: 0.84, turn: 1 }),
+  spar: (K) => ({ tree: ['spar2', 0.76, 0.84], max: 320, r: 6.5, stam: 0.2, hoog: 5.5, steep: 0.72 }),
 };
 const own = (world, x, z) => world.isle !== undefined && world.height(x, z) < world.isle + 1.2;
 
@@ -31,7 +31,7 @@ export function buildWild(world, scene, q, photos) {
       if (!S.lie && S.r > 1.2 && (world.rocksNear?.(x, z) ?? []).some?.((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.6)) continue;
       const s = size * (0.62 + r() * 0.7), k = S.turn ? 0.15 : S.lie ?? 0.6; d.position.set(x, world.height(x, z) - 0.05 * s, z); d.rotation.set(nn[2] * k, r() * TAU, -nn[0] * k); d.scale.set(s, s * (0.82 + r() * 0.34), s); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: S.r * s });
     }
-    if (!l.length) continue; const V = q.view;
+    if (!l.length) continue; const V = q.view; if (S.stam) world.plant(l.map(({ m: { elements: e }, r }) => ({ x: e[12], y: e[13], z: e[14], dik: S.stam * r / S.r, hoog: S.hoog * r / S.r })));
     if (S.tree) { const [name, sx, sy] = S.tree; tall ??= leafMaterial(K, false, { snow }); far ??= farTree(K, { snow }); fields.push(new Field(scene, l, { geo: K.scan(name, sx, sy, 77, !q.high, { tuft: 1.05, open: 0.45, lift: 0.75, stem: 0.16 }), lod: K.billboard(name, sx, sy), lodMat: far, lodAt: q.high ? 60 : 28, mat: tall, max: () => S.max * V, sort: true })); continue; }
     fields.push(new Field(scene, l, { geo: S.near(), lod: S.far?.() ?? null, lodAt: (q.high ? 34 : q.fine ? 20 : 13) * (S.r > 5 ? 2 : 1), mat: low, max: () => S.max * V, sort: true, cast: !!S.cast && q.high }));
   }

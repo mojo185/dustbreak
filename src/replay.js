@@ -65,7 +65,7 @@ export class Recorder {
 }
 
 // ---------- de mooiste momenten ----------
-const WHY = { oververhit: 'Motor ontploft', geramd: 'Van de baan geramd', 'door jou': 'Door jou uitgeschakeld', dak: 'Op zijn dak', val: 'Gevallen', geplet: 'Geplet', steen: 'Geraakt door een rots', wand: 'Vol op de wand', rots: 'Tegen de rotsen', lava: 'Verbrand in de lava', container: 'Tegen een container', boot: 'Tegen een boot' };
+const WHY = { oververhit: 'Motor ontploft', geramd: 'Van de baan geramd', 'door jou': 'Door jou uitgeschakeld', dak: 'Op zijn dak', val: 'Gevallen', geplet: 'Geplet', steen: 'Geraakt door een rots', wand: 'Vol op de wand', rots: 'Tegen de rotsen', lava: 'Verbrand in de lava', container: 'Tegen een container', boot: 'Tegen een boot', boom: 'Tegen een boom' };
 export function highlights(rec, max = 6) {
   const { race, events } = rec, me = race.player.id, all = [], speed = (id, t) => Math.hypot(...rec.at(id, Math.max(rec.start, t)).v), next = (id, t, k) => events.find((x) => x.id === id && x.T > t && x.e.t === k)?.T ?? 1e9, who = (x) => `${race.cars[x.id].name}, ronde ${clamp(x.lap + 1, 1, race.laps)}`;
   for (const x of events) {

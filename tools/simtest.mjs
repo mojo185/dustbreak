@@ -257,4 +257,10 @@ for (const w of worlds.filter((o) => !only || o.id === only)) for (const seed of
   const ok = r.finishOrder.length === 8; if (!ok) bad++;
   console.log(w.id, 'race', seed, ok ? 'ok' : 'FOUT', r.finishOrder.map((c) => `${c.name}(${c.type}) ${c.finished.toFixed(0)}`).join(' '), '| crashes', JSON.stringify(wr), 'herstarts', JSON.stringify(st), '| vmax', maxv.toFixed(1), 'lucht', air.toFixed(2), '| ms/stap', ((Date.now() - t0) / t).toFixed(3)); if (verbose) console.log(wh);
 }
+{ // bomen: geen enkele stam laat een wagen door, ook niet ver van de weg
+  for (const id of ['jungle', 'sneeuw', 'vulkaan']) { const w = buildWorld(id), T = w.trees.length ? w.trees : w.stumps; let n = 0, door = 0;
+    for (const t of T) { if (n >= 25) break; if (w.edgeAt(t.x, t.z) < 15 || [-14, -10, -6, -3, 3].some((u) => Math.abs(w.height(t.x, t.z + u) - t.y) > 1.2 || (u && w.rocksNear(t.x, t.z + u).some((k) => k.x !== t.x && Math.hypot(k.x - t.x, k.z - t.z - u) < k.r + 2)))) continue;
+      n++; const c = new Car(n % 2 ? 'pickup' : 'monster', w); c.place(t.x, t.z - 13, 0, 1); c.v = [0, 0, 14]; c.input.gas = 1; for (let i = 0; i < 260; i++) { c.step(1 / 120); if (c.p[2] > t.z) { if (Math.abs(c.p[0] - t.x) < c.spec.box[0] * 0.5) door++; break; } } }
+    check(`je rijdt niet door bomen heen (${id}, ${n} stammen)`, n > 8 && door === 0); }
+}
 process.exit(bad ? 1 : 0);
