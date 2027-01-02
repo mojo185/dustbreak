@@ -103,12 +103,12 @@ export class Sound {
   }
   play(name, { v = 1, rate = 1, at = null, echo = 0, ui = false, wait = 0 } = {}) {
     if (this.hall && !ui) echo = Math.max(echo, this.hall * 0.75); // in de grot kaatst alles terug
-    if (!this.ok || !this.buf[name]) return; const s = at ? this.spot(...at) : null; if (s) v *= s.v; if (v < 0.012 || (this.live > 26 && v < 0.5)) return;
+    if (!this.ok || !this.buf[name]) return; const s = at ? this.spot(...at) : null; if (s) v *= s.v; if (v < 0.012 || (this.live > 26 && v < 0.5 && !ui)) return;
     const c = this.ctx, n = c.createBufferSource(), g = c.createGain(), t = c.currentTime + wait; n.buffer = this.buf[name]; n.playbackRate.value = rate * (ui ? 1 : this.tp) * (ui ? 1 : 0.94 + Math.random() * 0.12); g.gain.value = v; let out = n;
     if (s && s.d > 25) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(700, 14000 * Math.exp(-(s.d - 25) / 45)); n.connect(f); out = f; } out.connect(g); let off = () => g.disconnect(); if (s) { const p = new Spot(this, s.pan, s.back); g.connect(p.in); off = () => { g.disconnect(); p.off(); }; } else g.connect(ui ? this.ui : this.world);
     if (echo) { const e = c.createGain(); e.gain.value = echo; g.connect(e); e.connect(this.echo); n.onended = () => { this.live--; off(); e.disconnect(); }; } else n.onended = () => { this.live--; off(); }; this.live++; n.start(t);
   }
-  beep(f, len = 0.18, vol = 0.09) { if (!this.ok) return; const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = 'triangle'; /* een blokgolf snerpt */ o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g); g.connect(this.ui); o.start(); o.stop(t + len); }
+  alarm(k) { this.play(k > 0.5 ? 'alarm1' : 'alarm0', { v: 0.4 + 0.18 * k, ui: true }); } // boost te heet, k = 0 tot 1: hoe dicht bij ontploffen
   land(c, air) { const v = Math.min(1, air * 0.75) * (c.isPlayer ? 0.95 : 0.6), at = [...c.p]; this.play('land' + pick(2), { v, at, rate: c.spec.thud }); if (air > 1) this.play('tik' + pick(3), { v: v * 0.3, at, rate: 0.8 }); }
   hit(c, e) { const at = [e.x, e.y, e.z], k = clamp(e.a / 14), r = c.spec.tone; if (e.a < 6) this.play('tik' + pick(3), { v: 0.25 + k * 0.7, at, rate: r }); else { this.play('klap' + pick(3), { v: 0.45 + k * 0.55, at, rate: r * (1.15 - k * 0.2), echo: k * 0.4 }); if (e.a > 11) this.play('glas', { v: 0.4 * k, at, wait: 0.03 }); } }
   // total loss: knal, glas, en daarna plaatwerk dat om je heen neerkomt (in speltijd, dus traag in slow motion)
