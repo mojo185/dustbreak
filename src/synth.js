@@ -171,6 +171,8 @@ export const SHOTS = {
   doof: () => { const o = noise(buf(0.7).length, 625); sweep(o, (t) => 140 + 900 * Math.exp(-t / 0.09), 0.8); env(o, (t) => Math.min(1, t / 0.012) * Math.exp(-t / 0.11)); toPeak(o, 0.9); mix(o, env(filt(noise(o.length, 626), 'bp', 5000, 0.6), (t) => Math.min(1, t / 0.02) * Math.exp(-t / 0.14)), 0.18); return fadeOut(toPeak(o, 0.8), 0.2); },
   // de tijd vertraagt: alles zakt weg
   zak: () => { const o = boomSine(1.8, 170, 24, 0.42, 0.7), w = noise(o.length, 631); sweep(w, (t) => 90 + 1600 * Math.exp(-t / 0.3), 0.6); mix(o, env(w, (t) => Math.min(1, t / 0.05) * Math.exp(-t / 0.5)), 0.8); return fadeOut(toPeak(drive(o, 1.6), 0.85), 0.3); },
+  // alarm als de boost te heet wordt: een lage, rauwe zoemer uit een cockpit met een dreun eronder. Steeds dezelfde toon, dus geen vrolijk piepje en geen sirene; de tweede is de laatste waarschuwing
+  alarm0: () => buzzer(0), alarm1: () => buzzer(1),
   start: () => horn(1), aftel: () => horn(0), klik: () => fadeOut(toPeak(mix(hitNoise(0.1, 641, 2400, 1.2, 0.012), boomSine(0.1, 330, 190, 0.02, 0.025), 0.6), 0.6)),
 };
 function clatter(s) { const o = buf(1.3), r = rng(s * 5); let t = 0, g = 0.4 + r() * 0.12, a = 0.9; for (let k = 0; k < 6 && t < 1; k++) { mix(o, modal(0.4, s * 100 + (k % 3), { n: 13, lo: 420, hi: 5200, dec: 0.07, tilt: 0.35 }), a * 0.3, t); mix(o, hitNoise(0.06, s * 60 + k, 2600, 0.7, 0.007), a * 0.8, t); t += g; g *= 0.62; a *= 0.72; } return fadeOut(toPeak(o, 0.85), 0.1); }
@@ -184,5 +186,11 @@ function boulder(s) { const o = boomSine(0.8, 105 + s * 12, 38, 0.05, 0.14), r =
 function timber(s) { const o = buf(1.0), r = rng(s * 23); for (let k = 0, t = 0; k < 9 && t < 0.7; k++) { mix(o, modal(0.25, s * 50 + k, { n: 9, lo: 230, hi: 2400, dec: 0.022, tilt: 0.35 }), 0.32 * (1 - t), t); mix(o, hitNoise(0.08, s * 70 + k, 1300 + r() * 1700, 0.7, 0.007), 1.3 * (1 - t), t); t += 0.02 + r() * 0.11; } mix(o, boomSine(0.3, 170, 70, 0.02, 0.05), 0.7); return fadeOut(toPeak(drive(o, 1.5), 0.92), 0.1); }
 function landing(s) { const o = boomSine(0.7, 125, 41, 0.05, 0.13); mix(o, hitNoise(0.3, s * 9 + 800, 340, 0.6, 0.05), 2.6); mix(o, modal(0.5, s * 13 + 810, { n: 12, lo: 190, hi: 1900, dec: 0.05, tilt: 0.6 }), 0.16, 0.012); mix(o, hitNoise(0.5, s + 820, 1900, 0.5, 0.11), 0.5, 0.03); drive(o, 1.7); return fadeOut(toPeak(o, 0.9), 0.1); }
 function backfire(s) { const o = buf(0.4), r = rng(s * 3); for (let k = 0, t = 0; k < s; k++) { mix(o, hitNoise(0.2, s * 40 + k + 900, 700 + r() * 500, 0.5, 0.018), 2.6, t); mix(o, boomSine(0.2, 210, 70, 0.012, 0.03), 0.9, t); t += 0.045 + r() * 0.05; } return fadeOut(toPeak(drive(o, 2.6), 0.9), 0.05); }
+// Tonen die tegen elkaar schuren (kleine secunde en tritonus) geven de spanning; hard aan en hard uit geeft de haast.
+function buzzer(hi) {
+  const len = 0.15, o = buf(len), r = rng(661); for (const [f, a] of [[233, 1], [247, 0.8], [330, hi ? 0.9 : 0.55], ...(hi ? [[466, 0.5], [494, 0.5]] : [])]) { let ph = r(); for (let i = 0; i < o.length; i++) { ph += f / SR; o[i] += a * ((ph % 1) * 2 - 1); } }
+  toPeak(o, 1); drive(o, hi ? 4 : 2.6); filt(o, 'pk', 1150, 1.1, { db: hi ? 9 : 7 }); filt(o, 'lp', hi ? 4200 : 3000); filt(o, 'hp', 150); env(o, (t) => Math.min(1, t / 0.003) * smooth(0.112, 0.095, t)); toPeak(o, 0.9);
+  mix(o, boomSine(len, 130, 58, 0.03, 0.05), 0.9); drive(o, 1.3); return fadeOut(toPeak(o, 0.9), 0.02);
+}
 // luchthoorn: aftellen laag, start hoog
 function horn(hi) { const len = hi ? 0.95 : 0.3, o = buf(len); for (const [f, a] of hi ? [[370, 1], [466, 0.8], [554, 0.6]] : [[277, 1], [349, 0.7]]) { let ph = 0; for (let i = 0; i < o.length; i++) { const t = i / SR; ph += (f * (1 - 0.05 * Math.exp(-t / 0.02))) / SR; const x = ph % 1; o[i] += a * (x < 0.32 ? 1 : -0.47) * Math.min(1, t / 0.008); } } filt(o, 'lp', 3400); filt(o, 'pk', 1100, 1.2, { db: 8 }); drive(o, 0.9); filt(o, 'hp', 60); env(o, (t) => clamp((len - t) / 0.09)); return toPeak(o, 0.8); }
