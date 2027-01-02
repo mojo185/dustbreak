@@ -54,7 +54,7 @@ export class Tracks {
     t.mud = smooth(0.05, 0.6, w.carry); t.slip = smooth(1.2, 6, w.slip); t.has = !jump;
     const hw = c.spec.tread ?? 0.18, b = wide(hw) / l, nx = dz * b, nz = -dx * b, draw = had && !jump && (a > 0 || was > 0), e = t.e, i = base + t.k, o = i * 12, O = i * 16;
     if (draw) for (let q = 0; q < 6; q++) P[o + q] = e[q];
-    for (let s = -1, q = 0; s < 2; s += 2, q += 3) { const x = w.px + nx * s, z = w.pz + nz * s; e[q] = x; e[q + 1] = world.top(x, z) + 0.035; e[q + 2] = z; }
+    for (let s = -1, q = 0; s < 2; s += 2, q += 3) { const x = w.px + nx * s, z = w.pz + nz * s; e[q] = x; e[q + 1] = world.floor(x, z, w.py) + 0.035; e[q + 2] = z; }
     if (!draw) return;
     for (let q = 0; q < 6; q++) P[o + 6 + q] = e[q];
     const ang = Math.atan2(dx, dz);

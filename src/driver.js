@@ -84,7 +84,7 @@ export class Driver {
       for (const [lat, w, wide] of near) { const g = Math.abs(lane - lat); if (g < wide) cost += w * (1.3 - g / wide); }
       for (const [[Q, j], d] of spots) {
         const x = Q.x[j] + Q.tz[j] * lane, z = Q.z[j] - Q.tx[j] * lane;
-        for (const s of race.world.rocksNear(x, z)) if (Math.hypot(s.x - x, s.z - z) < s.r + half + 0.5) cost += (s.r < 0.7 ? 1.5 : 7) * (1 - d / 60);
+        for (const s of race.world.rocksNear(x, z)) if (!(Q.dek && s.y < Q.y[j] - 1.5) && Math.hypot(s.x - x, s.z - z) < s.r + half + 0.5) cost += (s.r < 0.7 ? 1.5 : 7) * (1 - d / 60);
         const loose = race.world.life?.near(x, z, half + 0.7); if (loose) cost += (loose < 0.7 ? 1.5 : 8) * (1 - d / 60);
       }
       if (cargo) for (const [[Q, j], d] of cargo) if (race.world.life.cargo.near(Q.x[j] + Q.tz[j] * lane, Q.z[j] - Q.tx[j] * lane, half + 0.9)) cost += 9 * (1 - d / 150);
