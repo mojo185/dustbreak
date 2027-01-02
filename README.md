@@ -70,6 +70,7 @@ Op Android installeer je het spel met `Installeer als app` in het menu. Het draa
 - `src/winter.js`: de sneeuwbaan in beeld: sparren, ijspegels, ijsboog, berghutten, stoeltjeslift en vallende sneeuw (`flakes` per beeldkwaliteit in `src/main.js`). Waar bomen en hutten staan, bepalen `src/jungle.js` en `src/world.js`. `look.snow` kiest de sneeuwversie van de shaders, `land.slick` het gripverlies op ijs
 - `src/world.js`: maakt van die gegevens een wereld: routes, hoogtekaart, schansen, modder en vooraf berekend zonlicht
   Rotsruggen die afsnijden voorkomen staan in `ridges`. Droge paden staan per baan in `paths` in `src/tracks.js`: welk modderstuk, aan welke kant en hoe ver van de baan. `node tools/paths.mjs` meet per pad hoeveel seconden elk voertuig er wint of verliest
+- `src/gear.js`: lijf en kleding van alle bestuurders: pak, beschermers, helm met bril, handschoenen, laarzen en rugzak. `kit()` kiest de kleuren: een donker pak met banen in de kleur van de rijder. Stof, krassen en vuil zitten in `carMaterial` in `src/shading.js`. Hoe ze bewegen staat in `src/crew.js`
 - `src/axles.js`: draagarmen, assen, veerpoten en naven die de wielen zichtbaar aan het voertuig vasthouden (alleen beeld)
 - `src/vehicle.js`: rijgedrag, vering, botsingen en de eigenschappen per voertuig (`SPECS`)
   Een nieuw voertuig heeft een regel in `SPECS` nodig, een vorm in `shapes` en `PART` (`src/carmodels.js`) en een motorklank in `ENGINES` (`src/synth.js`)
