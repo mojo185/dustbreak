@@ -2,7 +2,7 @@
 // Een klein eigen 2D-doek achter de cijfers. Het vuur is een rooster waarin hitte omhoog schuift en onderweg dooft; stoom, druppels en vonken zijn losse deeltjes.
 import { clamp, lerp, smooth } from './noise.js';
 
-export const HOT = 0.66; // vanaf hier piept de motor en staat de hele balk in brand
+export const HOT = 0.66; // vanaf hier klinkt het alarm en staat de hele balk in brand
 const L = 24, TOP = 66, BAR = 14, LOW = 30, CELL = 2, MAX = 90; // randen rond de balk in schermpunten; CELL = grootte van een vuurvakje
 const STEAM = 0, DROP = 1, SPARK = 2;
 
