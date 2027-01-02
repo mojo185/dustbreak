@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices, toCreasedNormals } from '../vendor/BufferGeometryUtils.js';
 import { SPECS } from './vehicle.js';
-import { carMaterial, carDepth, glassMaterial, U, BAKE_UV, SOIL } from './shading.js';
+import { carMaterial, carDepth, glassMaterial, metalMaterial, U, BAKE_UV, SOIL } from './shading.js';
 import { Rig, crewParts, BAR } from './crew.js';
 import { Dents, dentable, refine, slice, force } from './dents.js';
 import { HALF } from './world.js';
@@ -393,10 +393,10 @@ export class Fleet {
   constructor(scene, cars, q) {
     this.q = q; const N = Math.max(8, cars.length), mk = (g, n, m, sh) => { const o = new THREE.InstancedMesh(g, m, n); if (!m.transparent) o.renderOrder = FIRST; o.frustumCulled = false; o.receiveShadow = sh; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(o); return o; };
     const rub = carMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.1 }, { key: 'rubber', instanced: true }); this.w = [cache.wh ??= mergeVertices(wheel(true), 1e-4), cache.wl ??= mergeVertices(wheel(false), 1e-4)].map((g, i) => { g = g.clone(); const a = new THREE.InstancedBufferAttribute(new Float32Array(N * 36), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aDirt', a); const o = mk(g, N * 9, rub, !i); o.dirt = a; return o; });
-    this.arms = mk(cache.arm ??= clean(new THREE.CylinderGeometry(1, 1.1, 1, 8).rotateX(Math.PI / 2)), N * MOST, new THREE.MeshStandardMaterial({ metalness: 0.4, roughness: 0.5 }), false); this.arms.setColorAt(0, new THREE.Color()); this.c = COLORS.map((c) => new THREE.Color(c));
-    this.coils = mk(cache.coil ??= coil(), N * 4, new THREE.MeshStandardMaterial({ color: 0xc78a12, metalness: 0.2, roughness: 0.45 }), false); this.arms.castShadow = true; this.cine = false; // cine = van dichtbij gefilmd, dus eerder de fijne vorm
+    this.arms = mk(cache.arm ??= clean(new THREE.CylinderGeometry(1, 1.1, 1, 8).rotateX(Math.PI / 2)), N * MOST, metalMaterial({ metalness: 0.4, roughness: 0.5 }), false); this.arms.setColorAt(0, new THREE.Color()); this.c = COLORS.map((c) => new THREE.Color(c));
+    this.coils = mk(cache.coil ??= coil(), N * 4, metalMaterial({ color: 0xc78a12, metalness: 0.2, roughness: 0.45 }), false); this.arms.castShadow = true; this.cine = false; // cine = van dichtbij gefilmd, dus eerder de fijne vorm
     this.ws = caster(mk(this.w[1].geometry, N * 5, shadowMats, false), this.w[1].geometry); // schaduw van de wielen
-    this.pan = mk(cache.pan ??= new THREE.BoxGeometry(1, 1, 1), 180, new THREE.MeshStandardMaterial({ metalness: 0.3, roughness: 0.5 }), false); this.pan.setColorAt(0, new THREE.Color());
+    this.pan = mk(cache.pan ??= new THREE.BoxGeometry(1, 1, 1), 180, metalMaterial({ metalness: 0.3, roughness: 0.5 }), false); this.pan.setColorAt(0, new THREE.Color());
     // zachte schaduw onder de auto, ook waar geen zon komt
     // een netje dat de hoogte van de grond volgt, met donkere plekken waar de banden staan
     const bm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: U, vertexShader: `varying vec2 u; varying vec2 k; uniform sampler2D tGround,tSoil,tSoilIx; ${BAKE_UV} ${SOIL}
