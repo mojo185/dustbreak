@@ -28,10 +28,17 @@ export class Culler {
   dist2(x, z) { return (x - this.x) ** 2 + (z - this.z) ** 2; }
   hidden(lo, hi) { return this.side > 0 ? hi < this.lid[0] - 2 : this.side < 0 && lo > this.lid[1] + 3; }
   inView(x, y, z, r) { if (this.side && this.hidden(y - r, y + r)) return false; const p = this.p; for (let i = 0; i < 24; i += 4) if (p[i] * x + p[i + 1] * y + p[i + 2] * z + p[i + 3] < -r) return false; return true; }
+  // Hele bol tegelijk: 0 = buiten beeld, 1 = op de rand, 2 = helemaal in beeld
+  inBall(x, y, z, r) { const p = this.p; let all = 2; for (let i = 0; i < 24; i += 4) { const d = p[i] * x + p[i + 1] * y + p[i + 2] * z + p[i + 3]; if (d < -r) return 0; if (d < r) all = 1; } return all; }
   // vast decorstuk dat als geheel aan of uit gaat
   prop(m, max) { m.geometry.computeBoundingSphere(); const s = m.geometry.boundingSphere, c = s.center.clone(); m.updateMatrixWorld(); c.applyMatrix4(m.matrixWorld); this.props.push({ m, x: c.x, y: c.y, z: c.z, r: s.radius + 1, c: chunkOf(c.x, c.z), max }); }
 }
 
+// Bol om alles in een blok heen
+function ball(l) {
+  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const o of l) [o.x, o.y, o.z].forEach((v, i) => { lo[i] = Math.min(lo[i], v); hi[i] = Math.max(hi[i], v); });
+  const c = lo.map((v, i) => (v + hi[i]) / 2); return [...c, Math.max(...l.map((o) => Math.hypot(o.x - c[0], o.y - c[1], o.z - c[2]) + o.r * 1.4))];
+}
 // Veel gelijke voorwerpen: een tekenopdracht per detailniveau, met elk frame alleen de zichtbare exemplaren erin.
 export class Field {
   constructor(scene, items, { geo, mat, lod = null, lodMat = mat, lodAt = 0, max, cast = false, sort = false }) { // sort: dichtbij eerst tekenen, zodat voorste bladeren de achterste afdekken
@@ -40,16 +47,17 @@ export class Field {
     const mk = (g, n, sh, mt = mat) => { const im = new THREE.InstancedMesh(g, mt, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = sh; im.receiveShadow = sh || !lod; im.count = 0; scene.add(im); return im; };
     this.near = mk(geo, items.length, cast); this.far = lod ? mk(lod, items.length, false, lodMat) : null; this.biggest = Math.max(...items.map((i) => max(i.r)));
     // vaste lijst met het midden van elk blok, zodat er per beeld niets wordt aangemaakt
-    this.order = [...this.cells].map(([c, l]) => ({ c, l, x: ((c % C) + 0.5) * Q * CELL - HALF, z: (((c / C) | 0) + 0.5) * Q * CELL - HALF, d: 0 })); this.live = []; this.drawn = [this.near, this.far].filter(Boolean);
+    this.order = [...this.cells].map(([c, l]) => ({ c, l, x: ((c % C) + 0.5) * Q * CELL - HALF, z: (((c / C) | 0) + 0.5) * Q * CELL - HALF, d: 0, ball: ball(l) })); this.live = []; this.drawn = [this.near, this.far].filter(Boolean);
   }
   hide() { this.near.visible = false; if (this.far) this.far.visible = false; }
   update(cu) {
     let n = 0, f = 0; const A = this.near.instanceMatrix.array, B = this.far?.instanceMatrix.array, far1 = cu.reach, reach = this.biggest * far1 + 46;
     // eerst de zichtbare blokken, en alleen die op afstand zetten: invoegen, want het zijn er weinig
     const list = this.live, all = this.order; let k = 0; for (let i = 0; i < all.length; i++) { const e = all[i]; e.d = cu.dist2(e.x, e.z); if (e.d > reach * reach || !cu.sees(e.c)) continue; let j = k++; if (this.sort) for (; j > 0 && list[j - 1].d > e.d; j--) list[j] = list[j - 1]; list[j] = e; }
-    for (let i = 0; i < k; i++) { const l = list[i].l;
+    for (let i = 0; i < k; i++) { const l = list[i].l, b = list[i].ball, ins = cu.inBall(b[0], b[1], b[2], b[3]), dark = this.near.castShadow && cu.dist2(b[0], b[2]) < (b[3] + 20) ** 2; // eerst het hele blok: ligt dat buiten beeld, dan hoeft geen enkele plant meer bekeken te worden
+      if (!ins && !dark) continue; const sure = ins === 2 && !cu.side;
       for (let j = 0; j < l.length; j++) { const o = l[j];
-        const d2 = cu.dist2(o.x, o.z); const max = o.max * far1; if (d2 > max * max) continue; if (!cu.inView(o.x, o.y, o.z, o.r * 1.4) && !(this.near.castShadow && d2 < 400)) continue;
+        const d2 = cu.dist2(o.x, o.z); const max = o.max * far1; if (d2 > max * max) continue; if (!sure && !cu.inView(o.x, o.y, o.z, o.r * 1.4) && !(this.near.castShadow && d2 < 400)) continue;
         const d = Math.sqrt(d2), k = Math.min(1, (max - d) / (max * 0.15)), far = B && d > this.lodAt, T = far ? B : A, q = (far ? f++ : n++) * 16; for (let i = 0; i < 12; i++) T[q + i] = o.e[i] * k; T[q + 12] = o.e[12]; T[q + 13] = o.e[13]; T[q + 14] = o.e[14]; T[q + 15] = 1;
       }
     }

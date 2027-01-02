@@ -6,7 +6,7 @@ import { Calm } from './calm.js';
 const VS = 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.0,1.0); }';
 export class Post {
   // wat er in de shaders vastligt; verandert dit, dan moet er een nieuwe Post komen
-  static kind(q) { return [q.msaa, q.edge, q.taa, q.blur === 2 || q.ao || q.light].join(); }
+  static kind(q) { return [q.msaa, q.edge, q.taa, q.blur === 2 || q.ao || q.light, q.light].join(); }
   constructor(renderer, q) {
     const FILM = q.blur === 2 || q.ao || q.light || q.taa; this.made = Post.kind(q); this.k = 1; this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.black.needsUpdate = true;
     this.r = renderer; this.q = q; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.scene = new THREE.Scene(); this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad);
@@ -15,7 +15,7 @@ export class Post {
     const o = { type: ty, format: fmt, depthBuffer: false }; this.main = new THREE.WebGLRenderTarget(4, 4, { type: ty, format: fmt, samples: q.msaa }); this.mips = Array.from({ length: this.n }, () => new THREE.WebGLRenderTarget(4, 4, o)); this.ups = Array.from({ length: this.n - 1 }, () => new THREE.WebGLRenderTarget(4, 4, o)); this.ray = new THREE.WebGLRenderTarget(4, 4, o);
     // stof en rook: aparte laag op halve resolutie, met de diepte van het hoofdbeeld. Een kwart van de beeldpunten, dus ruimte voor dikkere wolken.
     this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); this.soft = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }); this.softScene = new THREE.Scene(); renderer.setClearColor(0x000000, 0);
-    this.film = FILM ? new Film(this.main.depthTexture, q.lite) : null; this.calm = q.taa ? new Calm(this.main.depthTexture, this.film) : null;
+    this.film = FILM ? new Film(this.main.depthTexture, q.lite, Number(q.light) || 1) : null; this.calm = q.taa ? new Calm(this.main.depthTexture, this.film) : null;
     const M = (fragmentShader, u) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: 'varying vec2 v;\n' + fragmentShader, uniforms: Object.fromEntries(Object.entries(u).map(([k, x]) => [k, { value: x }])), depthTest: false, depthWrite: false });
     this.down = M(`uniform sampler2D t,tD; uniform vec2 px; uniform float first; vec3 s(vec2 o){ return min(texture2D(t,v+o*px).rgb,vec3(24.0)); } void main(){ vec3 c=s(vec2(0))*4.0+s(vec2(1,1))+s(vec2(-1,1))+s(vec2(1,-1))+s(vec2(-1,-1)); c/=8.0; if(first>0.5){ vec4 d=texture2D(tD,v); c=c*(1.0-d.a)+d.rgb; float l=max(c.r,max(c.g,c.b)); c*=smoothstep(0.9,2.6,l); } gl_FragColor=vec4(c,1.0); }`, { t: null, tD: this.soft.texture, px: new THREE.Vector2(), first: 0 });
     this.up = M(`uniform sampler2D t,t2; uniform vec2 px; vec3 s(vec2 o){ return texture2D(t,v+o*px).rgb; } void main(){ vec3 c=(s(vec2(-2,0))+s(vec2(2,0))+s(vec2(0,2))+s(vec2(0,-2))+2.0*(s(vec2(1,1))+s(vec2(-1,1))+s(vec2(1,-1))+s(vec2(-1,-1))))/12.0; gl_FragColor=vec4(c*0.9+texture2D(t2,v).rgb,1.0); }`, { t: null, t2: null, px: new THREE.Vector2() });

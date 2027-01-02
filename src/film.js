@@ -19,13 +19,13 @@ export const filmMain = (n) => /* glsl */ `if(film.x+film.y>0.5){ vec4 A=texture
   if(film.z>0.5){ vec4 V=texture2D(tV,uv); c=c*(1.0-V.a)+V.rgb; }`;
 
 export class Film {
-  constructor(depth, lite) {
+  constructor(depth, lite, rays = 1) { // rays = hoe fijn het licht in de lucht is: 1 zuinig, 2 gewoon, 3 fijn
     const rt = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }), m4 = () => Array.from({ length: CARS }, () => new THREE.Matrix4());
     this.on = { blur: true, ao: true, light: true };
     this.raw = rt(); this.aux = rt(); this.fog = rt(); this.vol = rt(); this.now = m4(); this.old = m4(); this.who = new Array(CARS).fill(null); this.vp = new THREE.Matrix4(); this.eye = new THREE.Vector3(); this.fresh = true;
     const u = (this.u = { tZ: { value: depth }, iVP: { value: new THREE.Matrix4() }, VP: { value: this.vp }, pVP: { value: new THREE.Matrix4() }, eye: { value: this.eye }, res: { value: new THREE.Vector2() }, shut: { value: 0 }, shade: { value: 1 }, inv: { value: m4() }, prv: { value: m4() }, ext: { value: Array.from({ length: CARS }, () => new THREE.Vector4()) } });
     const mk = (f, x = {}) => new THREE.ShaderMaterial({ vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.0,1.0); }', fragmentShader: 'varying vec2 v;\n' + f, uniforms: { ...u, ...x }, depthTest: false, depthWrite: false });
-    const AO = lite ? 7 : 11, ST = lite ? 10 : 18;
+    const AO = lite ? 7 : 11, ST = [6, 10, 18][rays - 1];
     this.mAux = mk(`${VIEW} uniform mat4 VP,pVP,inv[${CARS}],prv[${CARS}]; uniform vec4 ext[${CARS}]; uniform float shut,shade;
       void main(){ vec3 p=wp(v), q=p; float dist=distance(p,eye);
         if(dist<160.0) for(int i=0;i<${CARS};i++){ vec3 l=(inv[i]*vec4(p,1.0)).xyz; if(abs(l.x)<ext[i].x&&l.y>-ext[i].w&&l.y<ext[i].y&&abs(l.z)<ext[i].z){ q=(prv[i]*vec4(l,1.0)).xyz; break; } }

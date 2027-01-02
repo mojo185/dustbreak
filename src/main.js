@@ -14,6 +14,7 @@ import { bakeBounce } from './bounce.js';
 import { makeTextures, bakeTextures, bakeMix, makeSky, lightNow, setLook, setReal, sunDir, flushSoil, U } from './shading.js';
 import { buildLandscape } from './landscape.js';
 import { Fleet } from './carmodels.js';
+import { shed } from './reduce.js';
 import { Particles, DUST, MUD, FIRE, SPARK, SMOKE, WATER, SHEET, SILT, MIST, CLOUD, BLUE, SOFT } from './effects.js';
 import { Tracks } from './treads.js';
 import { Spectacle } from './spectacle.js';
@@ -128,7 +129,7 @@ function fail(m) { $('loadmsg').textContent = m; document.querySelector('.bar').
 
 // Oude materialen gaan pas weg als de nieuwe wagens er staan, anders gooit three.js de shaders weg en moet hij ze meteen opnieuw vertalen
 const worn = [], toss = () => { const live = new Set(); carGroup.traverse((o) => live.add(o.material)); for (const m of worn.splice(0)) if (!live.has(m)) m.dispose(); };
-function scrap(group, f) { group.traverse((o) => { if (o.isMesh) worn.push(o.material); if (o.isInstancedMesh) o.dispose(); }); for (const o of [...f.w, f.jets.mesh]) o.geometry.dispose(); }
+function scrap(group, f) { group.traverse((o) => { if (o.isMesh) worn.push(o.material); if (o.isInstancedMesh) o.dispose(); }); for (const o of [...f.w, f.jets.mesh]) o.geometry.dispose(); for (const v of f.views) v.free(); shed(f.ws.geometry); }
 function clearCars() { scene.remove(carGroup); scrap(carGroup, fleet); tracks.g.dispose(); carGroup = null; }
 function newRace() {
   if (replay) endReplay(false); document.body.classList.remove('cine'); shot = null; stopIntro(); if (carGroup) clearCars();
