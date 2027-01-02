@@ -26,7 +26,7 @@ export function buildWild(world, scene, q, photos) {
     const S = KIND[kind](K), l = [], want = n * (S.r > 2.2 ? Math.max(m, 0.7) : m);
     for (let t = 0; t < want * 12 && l.length < want; t++) {
       const R = world.routes[r() < 0.82 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + from + r() ** pow * reach), x = R.x[i] - R.tz[i] * side + (r() - 0.5) * 2, z = R.z[i] + R.tx[i] * side + (r() - 0.5) * 2;
-      if (Math.abs(x) > 490 || Math.abs(z) > 490 || world.edgeAt(x, z) < from || world.decks?.low(x, z, world.height(x, z)) || world.mudAt(x, z) > 0.3 || vnoise(x * 0.06 + seed, z * 0.06) < patch || world.waterAt(x, z) > 0.02 || own(world, x, z)) continue;
+      if (Math.abs(x) > 490 || Math.abs(z) > 490 || world.edgeAt(x, z) < from || world.decks?.low(x, z, world.height(x, z)) || world.mudAt(x, z) > 0.3 || vnoise(x * 0.06 + seed, z * 0.06) < patch || world.waterAt(x, z) > 0.02 || own(world, x, z) || (world.shift && world.bare(x, z, 0.5))) continue;
       if (world.coast && world.coast.d(x, z) < 42) continue; if (world.hotAt && world.hotAt(x, z) < 4) continue; if (world.normal(x, z, nn)[1] < (S.steep ?? 0.78)) continue;
       if (!S.lie && S.r > 1.2 && (world.rocksNear?.(x, z) ?? []).some?.((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.6)) continue;
       const s = size * (0.62 + r() * 0.7), k = S.turn ? 0.15 : S.lie ?? 0.6; d.position.set(x, world.height(x, z) - 0.05 * s, z); d.rotation.set(nn[2] * k, r() * TAU, -nn[0] * k); d.scale.set(s, s * (0.82 + r() * 0.34), s); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: S.r * s });

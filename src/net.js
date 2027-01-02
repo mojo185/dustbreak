@@ -13,7 +13,7 @@ import { cleanLight } from './light.js';
 import { cleanModel } from './garage.js';
 import { clamp } from './noise.js';
 
-export const PROTO = 22, MAX = MAX_RACERS, RATE = 20; // PROTO ophogen zodra berichten of rijgedrag veranderen: oud en nieuw kunnen niet samen rijden
+export const PROTO = 23, MAX = MAX_RACERS, RATE = 20; // PROTO ophogen zodra berichten of rijgedrag veranderen: oud en nieuw kunnen niet samen rijden
 export const CODE = 8; // letters in een kamercode
 const SIZE = 46,  LOST = 1.2, WHY = ['', 'oververhit', 'geramd', 'dak', 'val', 'geplet', 'steen', 'wand', 'rots', 'door jou', 'lava', 'container', 'boot', 'boom'];
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // zonder I en O, die lijken op 1 en 0
@@ -151,6 +151,7 @@ export class Play {
       if (!c.finished && Math.hypot(c.p[0] - by.p[0], c.p[1] - by.p[1], c.p[2] - by.p[2]) < 14) { c.wreck(why); if (c.wrecked) { c.by = by; c.ai.wreckedBy(by); } }
     } else if (m.t === 'rots') { const z = this.life?.zones[m.z]; if (!z || z.done) return; this.rawDrop.call(this.life, z); if (host) this.room.all({ t: 'rots', z: m.z }, from); }
     else if (m.t === 'vuur' && !host) { const f = this.life?.fury; if (!f || !Number.isFinite(m.at) || Math.abs(m.at - race.time) > 20) return; if (m.k === -1) f.start(m.at); else if (f.sites[m.k]) { if (f.t0 === null) f.start(race.time - WAKE); f.launch(f.sites[m.k], m.at); } } // de host beslist over de uitbarsting
+    else if (m.t === 'ketel' && !host) { const s = this.life?.shift; if (s && Number.isFinite(m.at) && Math.abs(m.at - race.time) < 20) { if (m.k === -1) s.start(m.at); else s.burst(m.at); } } // en over het meer en de grote geiser op Ketelvallei
     else if (m.t === 'goed' && !host) { const s = this.life?.cargo?.items[m.k]; if (s && Number.isFinite(m.at) && Math.abs(m.at - race.time) < 20) this.life.cargo.launch(s, m.at); } // en over wat de orkaan op het strand gooit
     else if (m.t === 'over' && !host) { const c = race.cars[m.car]; if (c && c.remote && c.human) { c.own = 'host'; this.room.on.left?.(c.name); } }
   }

@@ -15,10 +15,11 @@ import { buildCascades } from './cascade.js';
 import { buildSummit } from './summit.js';
 import { buildClouds } from './clouds.js';
 import { buildDecks } from './walkway.js';
+import { buildSprings } from './geysers.js';
 
 export class Terrain {
   constructor(world, scene, scale, lite) {
-    this.scale = scale; this.group = new THREE.Group(); scene.add(this.group); this.lite = lite; this.near = terrainMaterial(false, lite); this.far = terrainMaterial(true); const H = world.seen?.H ?? world.H; this.chunks = [];
+    this.scale = scale; this.group = new THREE.Group(); scene.add(this.group); this.lite = lite; this.near = terrainMaterial(false, lite); this.far = terrainMaterial(true); const H = world.seen?.H ?? world.H, sh = world.shift; this.chunks = [];
     const g = (i, j) => H[clamp(j, 0, N) * W + clamp(i, 0, N)];
     const idx = [1, 2, 4, 8].map((s) => {
       const n = Q / s, r = n + 1, a = [];
@@ -28,16 +29,23 @@ export class Terrain {
       e.forEach((l, k) => { for (let i = 0; i < n; i++) { const p = l[i], q = l[i + 1], P = base + k * r + i, S = P + 1; if (k === 0 || k === 3) a.push(p, q, P, q, S, P); else a.push(p, P, q, q, P, S); } });
       return { e, r, attr: new THREE.BufferAttribute(new Uint16Array(a), 1) };
     });
+    // Grond die na de klap zakt: per punt hoeveel en wanneer, en hoe de helling dan verandert. Blokken waar niets zakt krijgen dit niet en lezen nul
+    const sink = (b, P, Nn) => {
+      const n = P.length / 3, S = new Float32Array(n * 2), M = new Int8Array(n * 4), at = (a, i, j) => a[clamp(j, 0, N) * W + clamp(i, 0, N)], A = sh.after; let any = false, deep = 0;
+      for (let o = 0; o < n; o++) { const i = Math.round((P[o * 3] + HALF) / CELL), j = Math.round((P[o * 3 + 2] + HALF) / CELL); let late = at(sh.late, i, j); const d = at(sh.D, i, j); if (!d) for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) late = Math.max(late, at(sh.late, i + a, j + c));
+        const nx = at(A, i - 1, j) - at(A, i + 1, j), nz = at(A, i, j - 1) - at(A, i, j + 1), ny = 2 * CELL, l = Math.hypot(nx, ny, nz); S[o * 2] = d; S[o * 2 + 1] = late; deep = Math.min(deep, d); [nx, ny, nz].forEach((v, k) => { const m = (M[o * 4 + k] = Math.round(((v / l) * 127 - Nn[o * 4 + k]) / 2)); if (m) any = any || Math.abs(m) > 1; }); }
+      if (deep < 0 || any) { b.setAttribute('aS', new THREE.BufferAttribute(S, 2)); b.setAttribute('aSN', new THREE.BufferAttribute(M, 4, true)); b.boundingSphere.radius -= deep; b.userData.deep = deep; }
+    };
     for (let cj = 0; cj < C; cj++) for (let ci = 0; ci < C; ci++) {
       const lods = [1, 2, 4, 8].map((s, L) => {
         const n = Q / s, { r, e, attr } = idx[L], P = new Float32Array((r * r + 4 * r) * 3), Nn = new Int8Array((r * r + 4 * r) * 4);
         const put = (o, i, j, dy) => { const h = g(i, j), nx = g(i - 1, j) - g(i + 1, j), nz = g(i, j - 1) - g(i, j + 1), ny = 2 * CELL, l = Math.hypot(nx, ny, nz); P[o * 3] = i * CELL - HALF; P[o * 3 + 1] = h - dy; P[o * 3 + 2] = j * CELL - HALF; Nn[o * 4] = (nx / l) * 127; Nn[o * 4 + 1] = (ny / l) * 127; Nn[o * 4 + 2] = (nz / l) * 127; };
         for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) put(j * r + i, ci * Q + i * s, cj * Q + j * s, 0);
         e.forEach((l, k) => l.forEach((o, i) => put(r * r + k * r + i, ci * Q + (o % r) * s, cj * Q + ((o / r) | 0) * s, 1 + s * 0.8)));
-        const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(P, 3)); b.setAttribute('normal', new THREE.BufferAttribute(Nn, 4, true)); b.setIndex(attr); b.computeBoundingSphere(); return b;
+        const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(P, 3)); b.setAttribute('normal', new THREE.BufferAttribute(Nn, 4, true)); b.setIndex(attr); b.computeBoundingSphere(); if (sh) sink(b, P, Nn); return b;
       });
       const m = new THREE.Mesh(lods[2], this.far); m.matrixAutoUpdate = false; this.group.add(m);
-      { let lo = 1e9, hi = -1e9; const P = lods[0].attributes.position.array; for (let k = 1; k < (Q + 1) * (Q + 1) * 3; k += 3) { lo = Math.min(lo, P[k]); hi = Math.max(hi, P[k]); } lods.lo = lo; lods.hi = hi; }
+      { let lo = 1e9, hi = -1e9; const P = lods[0].attributes.position.array; for (let k = 1; k < (Q + 1) * (Q + 1) * 3; k += 3) { lo = Math.min(lo, P[k]); hi = Math.max(hi, P[k]); } lo += lods[0].userData.deep || 0; lods.lo = lo; lods.hi = hi; }
       this.chunks.push({ m, lods, lo: lods.lo, hi: lods.hi, x: (ci + 0.5) * Q * CELL - HALF, z: (cj + 0.5) * Q * CELL - HALF });
     }
   }
@@ -106,7 +114,7 @@ export function buildLandscape(world, root, q, scan = null, plants = null) { // 
     }
     l.forEach((a, k) => fields.push(new Field(scene, a, { geo: (world.track.look.lava ? columnGeo : slabGeo)(21 + k, true), lod: (world.track.look.lava ? columnGeo : slabGeo)(21 + k, false), tall: true, lodAt: q.high ? 90 : 45, mat: sm, max: (r) => (130 + r * 34) * q.view }))); }
   // kiezels en brokken langs de rand
-  { const n = (q.high ? 6000 : 2500) * (world.trees.length ? 0.4 : 1), l = []; for (let t = 0; t < n * 12 && l.length < n; t++) { const R = world.routes[r() < 0.8 ? 0 : 1], i = (r() * R.n) | 0, s = (r() < 0.5 ? -1 : 1) * (R.w[i] - 2.5 + Math.pow(r(), 1.6) * 16), x = R.x[i] - R.tz[i] * s + r() * 2, z = R.z[i] + R.tx[i] * s + r() * 2; if (world.edgeAt(x, z) < -2.5 || (world.coast && world.coast.d(x, z) < 66)) continue; const sc = 0.07 + 0.3 * r() ** 3; d.position.set(x, world.height(x, z), z); d.rotation.set(r() * 6, r() * 6, r() * 6); d.scale.set(sc, sc * 0.7, sc * 0.9); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: sc }); } fields.push(new Field(scene, l, { geo: rockGeo(5, 0), mat: rm, max: (r) => (26 + r * 190) * q.view })); }
+  { const n = (q.high ? 6000 : 2500) * (world.trees.length ? 0.4 : 1), l = []; for (let t = 0; t < n * 12 && l.length < n; t++) { const R = world.routes[r() < 0.8 ? 0 : 1], i = (r() * R.n) | 0, s = (r() < 0.5 ? -1 : 1) * (R.w[i] - 2.5 + Math.pow(r(), 1.6) * 16), x = R.x[i] - R.tz[i] * s + r() * 2, z = R.z[i] + R.tx[i] * s + r() * 2; if (world.edgeAt(x, z) < -2.5 || world.shift?.moves(x, z, 2) || (world.coast && world.coast.d(x, z) < 66)) continue; const sc = 0.07 + 0.3 * r() ** 3; d.position.set(x, world.height(x, z), z); d.rotation.set(r() * 6, r() * 6, r() * 6); d.scale.set(sc, sc * 0.7, sc * 0.9); d.updateMatrix(); l.push({ m: d.matrix.clone(), r: sc }); } fields.push(new Field(scene, l, { geo: rockGeo(5, 0), mat: rm, max: (r) => (26 + r * 190) * q.view })); }
   // --- natuurlijke boog ---
   if (world.arch) { const A = world.arch, seg = 72, ring = 28, P = [], I = [], hgt = 17, half = A.half + 3; const c = (t) => { const a = Math.PI * t; return [-Math.cos(a) * half * (1 + 0.12 * Math.sin(a)), Math.pow(Math.sin(a), 0.62) * hgt]; };
     for (let i = 0; i <= seg; i++) { const t = i / seg, [cx, cy] = c(t), [ax, ay] = c(Math.max(0, t - 0.01)), [bx, by] = c(Math.min(1, t + 0.01)); let tx = bx - ax, ty = by - ay; const l = Math.hypot(tx, ty); tx /= l; ty /= l; const rad = 3.1 + 3.4 * Math.pow(Math.abs(t - 0.5) * 2, 2.2);
@@ -136,7 +144,7 @@ export function buildLandscape(world, root, q, scan = null, plants = null) { // 
   // --- water in de doorwaadbare plassen ---
   const wm = waterMaterial(); for (const f of world.fords) { const g = new THREE.PlaneGeometry(f.w * 2, f.l * 2, f.dry ? Math.ceil(f.w * 2) : 1, f.dry ? Math.ceil(f.l * 2) : 1).rotateX(-Math.PI / 2); if (f.dry) { const P = g.attributes.position, I = [...g.index.array], a = Math.atan2(f.tx, f.tz), c = Math.cos(a), s = Math.sin(a), off = Array.from({ length: P.count }, (_, i) => f.dry(f.x + P.getX(i) * c + P.getZ(i) * s, f.z - P.getX(i) * s + P.getZ(i) * c)); g.setIndex(I.filter((_, i) => { const k = i - (i % 3); return !(off[I[k]] && off[I[k + 1]] && off[I[k + 2]]); })); } const m = new THREE.Mesh(g, wm); m.position.set(f.x, f.y, f.z); m.rotation.y = Math.atan2(f.tx, f.tz); m.renderOrder = 3; scene.add(m); culler.prop(m, 420); }
   buildProps(world, scene, r, culler); if (world.coast) fields.push(...buildCoast(world, scene, q, culler)); if (world.trees.length) fields.push(...(world.track.land.wood === 'spar' ? buildWinter : buildJungle)(world, scene, q, culler, plants));
-  if (world.track.look.lava) fields.push(...buildVolcano(world, scene, q, culler, wild)); if (world.cascades.length) fields.push(...buildCascades(world, scene, q, culler)); if (world.abyss !== undefined) fields.push(...buildSummit(world, scene, q, culler)); const lid = world.flight ? buildClouds(world, scene, q, culler) : null; if (lid) fields.push(lid);
+  if (world.track.look.lava) fields.push(...buildVolcano(world, scene, q, culler, wild)); if (world.geysers) fields.push(...buildSprings(world, scene, q, culler)); if (world.cascades.length) fields.push(...buildCascades(world, scene, q, culler)); if (world.abyss !== undefined) fields.push(...buildSummit(world, scene, q, culler)); const lid = world.flight ? buildClouds(world, scene, q, culler) : null; if (lid) fields.push(lid);
   scene.updateMatrixWorld(true); scene.traverse((o) => { o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; });
   const drop = (k) => scene.traverse((o) => { if (k === 'geometry') { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); } else if (o.material) { o.material.map?.dispose(); o.material.userData.own?.forEach((t) => t.dispose()); o.material.dispose(); } });
   // opruimen in twee stappen: vormen eerst, materialen pas als de volgende baan er staat, dan hoeven de shaders niet opnieuw vertaald te worden
@@ -164,12 +172,12 @@ function buildProps(world, scene, r, culler) {
   // per groepje samengevoegd: een tekenopdracht, en samen aan of uit
   const fm = propMaterial({ side: THREE.DoubleSide, vertexColors: true }, { key: 'flag', vpars: 'attribute vec2 aF; varying vec2 vF; uniform vec3 uGale;', pars: 'varying vec2 vF;', vert: 'vF = aF; transformed.xz += uGale.z*aF.x*(vec2(-0.25,-0.32)+vec2(0.11,0.15)*sin(uTime*19.0+position.y*2.3-aF.x*6.0+position.x)); transformed.xz += vec2(0.6,0.8)*sin(uTime*7.0+position.y*1.6-aF.x*4.0+position.x)*0.16*aF.x;', color: 'float st = step(0.5,fract(vF.y*0.6)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85,0.75,0.6), st*step(3.2,vF.y)); extra = diffuseColor.rgb*vec3(1.0,0.75,0.5)*0.75*bake.r;' });
   const col = [0xb3200d, 0xd9890f, 0x1d5c63, 0xded0b4], fl = [], po = [];
-  const flush = () => { const f = new THREE.Mesh(mergeGeometries(fl), fm), p = new THREE.Mesh(mergeGeometries(po), steel.material); f.castShadow = true; scene.add(f, p); culler.prop(f, 330); culler.prop(p, 200); fl.length = po.length = 0; };
-  spots.forEach(([R, k, s], n) => { const x = R.x[k] - R.tz[k] * s, z = R.z[k] + R.tx[k] * s, h = world.height(x, z), g = fg.clone(), c = new THREE.Color(col[n % 4]), P = g.attributes.position, cs = new Float32Array(P.count * 3), aF = new Float32Array(P.count * 2); for (let q = 0; q < P.count; q++) { cs.set([c.r, c.g, c.b], q * 3); aF.set([P.getX(q) * 1.2, P.getY(q)], q * 2); } g.setAttribute('color', new THREE.BufferAttribute(cs, 3)); g.setAttribute('aF', new THREE.BufferAttribute(aF, 2)); d.position.set(x, h, z); d.rotation.set(0, Math.atan2(-R.tx[k], -R.tz[k]) + 1.2 + r() * 0.4, 0); d.scale.set(1, 1, 1); d.updateMatrix(); fl.push(g.applyMatrix4(d.matrix)); po.push(new THREE.CylinderGeometry(0.025, 0.035, 4.8, 5).translate(x, h + 2.35, z)); if (fl.length === (n < 30 ? 10 : 4)) flush(); }); if (fl.length) flush();
+  const flush = (when) => { const f = new THREE.Mesh(mergeGeometries(fl), fm), p = new THREE.Mesh(mergeGeometries(po), steel.material); f.castShadow = true; scene.add(f, p); culler.prop(f, 330, when); culler.prop(p, 200, when); fl.length = po.length = 0; };
+  spots.forEach(([R, k, s], n) => { const x = R.x[k] - R.tz[k] * s, z = R.z[k] + R.tx[k] * s, w = world.shift?.when(R, x, z) ?? 0, h = w === 2 ? world.shift.later(x, z) : world.height(x, z), g = fg.clone(), c = new THREE.Color(col[n % 4]), P = g.attributes.position, cs = new Float32Array(P.count * 3), aF = new Float32Array(P.count * 2); for (let q = 0; q < P.count; q++) { cs.set([c.r, c.g, c.b], q * 3); aF.set([P.getX(q) * 1.2, P.getY(q)], q * 2); } g.setAttribute('color', new THREE.BufferAttribute(cs, 3)); g.setAttribute('aF', new THREE.BufferAttribute(aF, 2)); d.position.set(x, h, z); d.rotation.set(0, Math.atan2(-R.tx[k], -R.tz[k]) + 1.2 + r() * 0.4, 0); d.scale.set(1, 1, 1); d.updateMatrix(); fl.push(g.applyMatrix4(d.matrix)); po.push(new THREE.CylinderGeometry(0.025, 0.035, 4.8, 5).translate(x, h + 2.35, z)); if (fl.length === (n < 30 ? 10 : 4)) flush(w); }); if (fl.length) flush();
   // pijlborden in bochten
   const ac = document.createElement('canvas'); ac.width = 256; ac.height = 128; const a = ac.getContext('2d'); a.fillStyle = '#14100d'; a.fillRect(0, 0, 256, 128); a.fillStyle = '#f0a21a'; for (let k = 0; k < 3; k++) { a.beginPath(); const o = 22 + k * 74; a.moveTo(o, 14); a.lineTo(o + 30, 14); a.lineTo(o + 66, 64); a.lineTo(o + 30, 114); a.lineTo(o, 114); a.lineTo(o + 36, 64); a.fill(); } const at = new THREE.CanvasTexture(ac); at.colorSpace = THREE.SRGBColorSpace; const am = propMaterial({ map: at, roughness: 0.7, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: at, emissiveIntensity: 0.18 });
-  const bg = new Map(); for (const R of world.routes) for (let k = 0; k < R.n; k += 7) { if (Math.abs(R.k[k]) < 0.0125) continue; const s = R.k[k] > 0 ? 1 : -1, off = -s * (R.w[k] + 0.4), x = R.x[k] - R.tz[k] * off, z = R.z[k] + R.tx[k] * off; if (world.edgeAt(x, z) < 0) continue; const h = world.height(x, z), g = new THREE.PlaneGeometry(2.3, 1.15); if (s < 0) { const u = g.attributes.uv; for (let q = 0; q < u.count; q++) u.setX(q, 1 - u.getX(q)); } d.position.set(x, h + 1.45, z); d.rotation.set(0, Math.atan2(-R.tx[k], -R.tz[k]) - s * 0.35, 0); d.updateMatrix(); const key = Math.round(x / 60) + '_' + Math.round(z / 60), e = bg.get(key) || bg.set(key, [[], []]).get(key); e[0].push(g.applyMatrix4(d.matrix)); e[1].push(new THREE.CylinderGeometry(0.05, 0.05, 2, 5).translate(x, h + 0.6, z)); }
-  for (const [b, l] of bg.values()) { const m = new THREE.Mesh(mergeGeometries(b), am), n = new THREE.Mesh(mergeGeometries(l), steel.material); scene.add(m, n); culler.prop(m, 320); culler.prop(n, 140); }
+  const bg = new Map(); for (const R of world.routes) for (let k = 0; k < R.n; k += 7) { if (Math.abs(R.k[k]) < 0.0125) continue; const s = R.k[k] > 0 ? 1 : -1, off = -s * (R.w[k] + 0.4), x = R.x[k] - R.tz[k] * off, z = R.z[k] + R.tx[k] * off; const w = world.shift?.when(R, x, z) ?? 0; if ((w === 2 ? world.edgeLater(x, z) : world.edgeAt(x, z)) < 0) continue; const h = w === 2 ? world.shift.later(x, z) : world.height(x, z), g = new THREE.PlaneGeometry(2.3, 1.15); if (s < 0) { const u = g.attributes.uv; for (let q = 0; q < u.count; q++) u.setX(q, 1 - u.getX(q)); } d.position.set(x, h + 1.45, z); d.rotation.set(0, Math.atan2(-R.tx[k], -R.tz[k]) - s * 0.35, 0); d.updateMatrix(); const key = Math.round(x / 60) + '_' + Math.round(z / 60) + '_' + w, e = bg.get(key) || bg.set(key, [[], [], w]).get(key); e[0].push(g.applyMatrix4(d.matrix)); e[1].push(new THREE.CylinderGeometry(0.05, 0.05, 2, 5).translate(x, h + 0.6, z)); }
+  for (const [b, l, w] of bg.values()) { const m = new THREE.Mesh(mergeGeometries(b), am), n = new THREE.Mesh(mergeGeometries(l), steel.material); scene.add(m, n); culler.prop(m, 320, w); culler.prop(n, 140, w); }
   buildSigns(world, scene, culler, steel); buildDecks(world, scene, culler);
 }
 
@@ -182,16 +190,16 @@ function buildSigns(world, scene, culler, steel) {
     if (k) { c.translate(512, 0); c.scale(-1, 1); } c.beginPath(); for (const [x, y] of [[90, 158], [330, 158], [330, 126], [430, 182], [330, 238], [330, 206], [90, 206]]) c.lineTo(x, y); c.fill(); c.restore();
   }
   const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const mat = propMaterial({ map, roughness: 0.7, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.3 }); return mat; };
-  for (const B of world.paths) {
-    const text = B.bord || (world.slick ? 'VASTE GROND' : 'DROOG PAD'), mat = (made[text] ??= paint(text));
+  for (const B of world.shift ? [...world.paths, world.shift.neu] : world.paths) {
+    const fresh = B === world.shift?.neu, edgeAt = fresh ? world.edgeLater : world.edgeAt, text = fresh ? 'NIEUWE WEG' : B.bord || (world.slick ? 'VASTE GROND' : 'DROOG PAD'), mat = (made[text] ??= paint(text));
     const m = M.at(B.from + 24), side = Math.sign((B.x[24] - M.x[m]) * -M.tz[m] + (B.z[24] - M.z[m]) * M.tx[m]); // 1 = het pad ligt rechts
-    const at = [], a = M.at(B.from - 4); for (const e of [1.6, 1.0, 2.4]) { const u = side * (M.w[a] + e), x = M.x[a] - M.tz[a] * u, z = M.z[a] + M.tx[a] * u; if (world.edgeAt(x, z) > 0.4) { at.push([x, z, M, a]); break; } }
-    for (let i = 20; i < B.n / 2; i++) { const u = -side * (B.w[i] + 1.6), x = B.x[i] - B.tz[i] * u, z = B.z[i] + B.tx[i] * u; if (world.edgeAt(x, z) > 1.3) { at.push([x, z, B, i]); break; } }
+    const at = [], a = M.at(B.from - 4); for (const e of [1.6, 1.0, 2.4]) { const u = side * (M.w[a] + e), x = M.x[a] - M.tz[a] * u, z = M.z[a] + M.tx[a] * u; if (edgeAt(x, z) > 0.4) { at.push([x, z, M, a]); break; } }
+    for (let i = 20; i < B.n / 2; i++) { const u = -side * (B.w[i] + 1.6), x = B.x[i] - B.tz[i] * u, z = B.z[i] + B.tx[i] * u; if (edgeAt(x, z) > 1.3) { at.push([x, z, B, i]); break; } }
     const boards = [], posts = []; for (const [x, z, R, i] of at) {
-      const h = world.height(x, z), g = new THREE.PlaneGeometry(4, 2), uv = g.attributes.uv; for (let q = 0; q < uv.count; q++) uv.setY(q, uv.getY(q) * 0.5 + (side > 0 ? 0.5 : 0)); // de kaart staat op zijn kop: boven = 0,5 tot 1
+      const h = fresh ? world.shift.later(x, z) : world.height(x, z), g = new THREE.PlaneGeometry(4, 2), uv = g.attributes.uv; for (let q = 0; q < uv.count; q++) uv.setY(q, uv.getY(q) * 0.5 + (side > 0 ? 0.5 : 0)); // de kaart staat op zijn kop: boven = 0,5 tot 1
       d.position.set(x, h + 2.7, z); d.rotation.set(0, Math.atan2(-R.tx[i], -R.tz[i]), 0); d.updateMatrix(); boards.push(g.applyMatrix4(d.matrix)); for (const s of [-1.5, 1.5]) posts.push(new THREE.CylinderGeometry(0.06, 0.06, 3.4, 5).translate(x - R.tz[i] * s - R.tx[i] * -0.06, h + 1.3, z + R.tx[i] * s - R.tz[i] * -0.06));
     }
-    if (!boards.length) continue; const b = new THREE.Mesh(mergeGeometries(boards), mat), p = new THREE.Mesh(mergeGeometries(posts), steel.material); scene.add(b, p); culler.prop(b, 320); culler.prop(p, 140);
+    if (!boards.length) continue; const b = new THREE.Mesh(mergeGeometries(boards), mat), p = new THREE.Mesh(mergeGeometries(posts), steel.material); scene.add(b, p); culler.prop(b, 320, fresh ? 2 : 0); culler.prop(p, 140, fresh ? 2 : 0);
   }
 }
 

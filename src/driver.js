@@ -77,6 +77,7 @@ export class Driver {
     // orkaan: waar is de waterhoos als ik daar ben? En liever niet door het diepste water
     const storm = race.world.gale > 0.4 ? [15, 35, 60, 90].map((d) => [conv(Math.round(d / step)), spoutAt(race.world.clock + d / Math.max(12, c.speed), race.world.gale)]) : null;
     const cargo = race.world.life?.cargo?.live ? [50, 66, 84, 104].map((d) => [conv(Math.round(d / step)), d]) : null; // containers en boten op het strand zijn groot en je komt er hard aan: verder vooruit kijken
+    const hot = race.world.geysers ? [14, 24, 36, 50, 66].map((d) => [conv(Math.round(d / step)), d, race.world.clock + d / Math.max(12, c.speed)]) : null; // spuit daar een geiser als ik er ben?
     let best = this.plan, bc = 1e9;
     for (let i = 0; i < LANES; i++) {
       const lane = lerp(-lim, lim, i / (LANES - 1)); let cost = Math.abs(lane - want) * 0.45 + Math.abs(lane - this.plan) * 0.3;
@@ -88,6 +89,7 @@ export class Driver {
         const loose = race.world.life?.near(x, z, half + 0.7); if (loose) cost += (loose < 0.7 ? 1.5 : 8) * (1 - d / 60);
       }
       if (cargo) for (const [[Q, j], d] of cargo) if (race.world.life.cargo.near(Q.x[j] + Q.tz[j] * lane, Q.z[j] - Q.tx[j] * lane, half + 0.9)) cost += 9 * (1 - d / 150);
+      if (hot) for (const [[Q, j], d, t] of hot) if (race.world.geysers.risk(Q.x[j] + Q.tz[j] * lane, Q.z[j] - Q.tx[j] * lane, half + 0.8, t)) cost += 8 * (1 - d / 90);
       if (storm) for (const [[Q, j], [sx, sz]] of storm) { const x = Q.x[j] + Q.tz[j] * lane, z = Q.z[j] - Q.tx[j] * lane; cost += 14 * Math.max(0, 1 - Math.hypot(x - sx, z - sz) / (PULL * 0.7)) + Math.min(2, race.world.waterAt(x, z) * 5); }
       if (cost < bc) { bc = cost; best = lane; }
     }
@@ -144,8 +146,8 @@ export class Driver {
     const { c, d, race, level: L } = this, inp = c.input, { main, branches } = race.world; this.t += dt;
     let R = c.route, base = c.idx;
     // routekeuze vlak voor elke splitsing, elke ronde opnieuw; at = plek op de hoofdbaan, ook vanaf het eind van een zijroute
-    const at = R === main ? base : R.to - (R.n - base), B = branches.find((b) => b !== R && at > b.from - 60 && at < b.from + 26) || null;
-    if (B !== this.next) { this.next = B; this.go = false; if (B && at < B.from - 8) this.chooseRoute(B); }
+    const at = R === main ? base : R.to - (R.n - base), S = race.world.shift, B = branches.find((b) => b !== R && (b !== S?.neu || S.open) && at > b.from - 60 && at < b.from + 26) || null;
+    if (B !== this.next) { this.next = B; this.go = false; if (B && at < B.from - 8) this.chooseRoute(B); } if (B && B === S?.neu) this.go = true; // de oude weg is weg, zie shift.js
     const turn = B && this.go ? B : null;
     if (turn && R === main && base > turn.from - 22) { let bd = 1e9; for (let q = 0; q < 50; q++) { const e = (turn.x[q] - c.p[0]) ** 2 + (turn.z[q] - c.p[2]) ** 2; if (e < bd) { bd = e; base = q; } } if (bd < 500) R = turn; else base = c.idx; }
     const fork = turn && R === main && base <= turn.from; // de afslag vast in de blik nemen

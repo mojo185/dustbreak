@@ -21,7 +21,7 @@ export class Culler {
     this.x = camera.position.x; this.y = camera.position.y; this.z = camera.position.z;
     const R = car.route, off = car.dist > R.w[car.idx] + 5 || this.y > this.world.height(this.x, this.z) + 7.5;
     this.row = this.bits && this.on && !off ? this.base.get(R) + Math.floor(car.idx / PVS_STEP) : -1;
-    for (const o of this.props) o.m.visible = o.c.some(this.seen) && this.inView(o.x, o.y, o.z, o.r) && this.dist2(o.x, o.z) < o.max * o.max;
+    for (const o of this.props) o.m.visible = (!o.when || (o.when === 2) === this.world.shift.open) && o.c.some(this.seen) && this.inView(o.x, o.y, o.z, o.r) && this.dist2(o.x, o.z) < o.max * o.max;
   }
   sees(c) { if (this.row < 0) return true; const o = this.row * C * C + c; return (this.bits[o >> 3] >> (o & 7)) & 1; }
   seesAt(x, z) { return this.sees(chunkOf(x, z)); }
@@ -31,7 +31,7 @@ export class Culler {
   // Hele bol tegelijk: 0 = buiten beeld, 1 = op de rand, 2 = helemaal in beeld
   inBall(x, y, z, r) { const p = this.p; let all = 2; for (let i = 0; i < 24; i += 4) { const d = p[i] * x + p[i + 1] * y + p[i + 2] * z + p[i + 3]; if (d < -r) return 0; if (d < r) all = 1; } return all; }
   // vast decorstuk dat als geheel aan of uit gaat
-  prop(m, max) { m.geometry.computeBoundingSphere(); const s = m.geometry.boundingSphere, c = s.center.clone(); m.updateMatrixWorld(); c.applyMatrix4(m.matrixWorld); const e = s.radius + 12, on = new Set(); for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) on.add(chunkOf(c.x + a * e, c.z + b * e)); /* alle blokken waar het in staat, met wat ruimte: hoge dingen steken boven een rand uit */ this.props.push({ m, x: c.x, y: c.y, z: c.z, r: s.radius + 1, c: [...on], max: max * 1.5 }); }
+  prop(m, max, when = 0) { m.geometry.computeBoundingSphere(); const s = m.geometry.boundingSphere, c = s.center.clone(); m.updateMatrixWorld(); c.applyMatrix4(m.matrixWorld); const e = s.radius + 12, on = new Set(); for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) on.add(chunkOf(c.x + a * e, c.z + b * e)); /* alle blokken waar het in staat, met wat ruimte: hoge dingen steken boven een rand uit */ this.props.push({ m, x: c.x, y: c.y, z: c.z, r: s.radius + 1, c: [...on], max: max * 1.5, when }); }
 }
 
 // Bol om alles in een blok heen

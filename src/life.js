@@ -16,11 +16,12 @@ function spin(q, w, dt) { const h = dt * 0.5, [a, b, c, d] = q; q[0] += h * (w[0
 export class Life {
   // w = de wereld in aanbouw; stevige dingen (tenten, busjes) komen als onzichtbare steen in w.rocks
   constructor(w) {
-    this.w = w; this.r = rng(1717); this.crowd = []; this.camp = []; this.things = []; this.zones = []; this.boulders = []; this.events = []; this.n3 = [0, 1, 0]; this.active = false; this.fury = null; /* de uitbarsting, zie eruption.js */ this.cargo = null; /* lading uit zee, zie cargo.js */
+    this.w = w; this.r = rng(1717); this.crowd = []; this.camp = []; this.things = []; this.zones = []; this.boulders = []; this.events = []; this.n3 = [0, 1, 0]; this.active = false; this.fury = null; /* de uitbarsting, zie eruption.js */ this.shift = null; /* het meer dat ontploft, zie shift.js */ this.cargo = null; /* lading uit zee, zie cargo.js */
     this.busy = []; // plekken langs de baan die al bezet zijn: [route, index, meters]
     const M = w.main; this.busy.push([M, 0, 75], [M, M.at(-Math.round(70 / M.step)), 75]); /* de aanloop blijft vrij voor de filmische start */ for (const j of w.jumps) this.busy.push([j.R, j.i, 34]); for (const f of w.fords) this.busy.push([f.R, f.i, 24]); for (const b of w.bridges || []) this.busy.push([b.R, b.i, 34]); for (const b of w.branches) if (b.path) this.busy.push([M, b.from + 14, 40], [M, b.to - 8, 34]); /* monding van een pad vrijhouden */ for (const o of [w.arch, w.belt, w.ruin, w.log, w.lift, w.pier]) if (o) this.busy.push([M, this.index(M, o.x, o.z), 26]);
     if (w.gap) this.busy.push([M, M.at(w.gap.i + Math.round(w.gap.len / M.step)), w.gap.len + 75]); // aanloop en landing van de grote sprong blijven vrij
     if (w.flight) { const F = w.flight, a = F.up.i - Math.round(90 / M.step), n = F.span(a, F.down.land) + Math.round(110 / M.step); this.busy.push([M, M.at(a + (n >> 1)), (n * M.step) / 2]); } // en alles op de bergrug
+    if (w.shift) for (const [R, a, b] of [[M, w.shift.a - 12, w.shift.b + 12], [w.shift.neu, 0, w.shift.neu.n - 1]]) this.busy.push([R, (a + b) >> 1, ((b - a) * R.step) / 2 + 8]); // geen publiek of spullen op wegen die komen en gaan
     if (w.cave) this.busy.push([M, M.at(w.cave.i0 + (w.cave.n >> 1)), w.cave.len / 2 + 30]); /* geen publiek, spullen of vallende rotsen in de grot */ this.planRocks(); this.planCrowd(); this.planThings(); this.heli = Array.from({ length: HELIS[w.id] || 0 }, (_, k) => new Heli(w, k)); this.reset(1);
   }
   index(R, x, z) { let b = 0, bd = 1e9; for (let i = 0; i < R.n; i++) { const d = (R.x[i] - x) ** 2 + (R.z[i] - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; }
@@ -77,7 +78,7 @@ export class Life {
 
   // ---------- publiek ----------
   planCrowd() {
-    const { w, r } = this, M = w.main, spots = [[M, M.at(-14), 46, 1.7], [M, M.at(22), 30, 1]]; for (const j of w.jumps) spots.push([j.R, j.R.at(j.i + 4), 20, j.R === M ? 0.8 : 0.45]);
+    const { w, r } = this, M = w.main, spots = [[M, M.at(-14), 46, 1.7], [M, M.at(22), 30, 1]]; for (const j of w.jumps) if (j.R !== w.shift?.neu) spots.push([j.R, j.R.at(j.i + 4), 20, j.R === M ? 0.8 : 0.45]);
     for (const o of [w.arch, w.belt, w.ruin]) if (o) spots.push([M, this.index(M, o.x, o.z), 24, 0.6]); for (const f of w.fords) spots.push([f.R, f.i, 20, 0.6]);
     const grid = new Map(), key = (x, z) => Math.floor(x) * 4096 + Math.floor(z), nn = [0, 1, 0]; this.spots = [];
     const ok = (x, z, y0, lo, hi, flat) => { const e = w.edgeAt(x, z); return e > lo && e < hi && Math.abs(x) < 480 && Math.abs(z) < 480 && Math.abs(w.height(x, z) - y0) < 11 && w.normal(x, z, nn)[1] > flat && !w.waterAt(x, z) && w.mudAt(x, z) < 0.3; };
@@ -130,7 +131,7 @@ export class Life {
   // Nieuwe race: alles staat weer overeind
   reset(seed) {
     this.rr = rng(seed * 7919 + 3); this.events.length = 0; this.active = false; for (const z of this.zones) { z.done = false; z.seen = -1; } this.boulders = this.zones.flatMap((z) => z.stones.map((s) => this.stone(s, z)));
-    for (const o of this.things) this.stand(o); for (const h of this.heli) h.new = true; this.fury?.reset(seed); this.cargo?.reset(seed);
+    for (const o of this.things) this.stand(o); for (const h of this.heli) h.new = true; this.fury?.reset(seed); this.cargo?.reset(seed); this.shift?.reset();
   }
   stand(o) { o.broken = false; o.awake = 0; for (const p of o.pieces) { p.p = [...p.home]; p.q = [...p.hq]; p.v = [0, 0, 0]; p.w = [0, 0, 0]; p.awake = false; } } // weer overeind
   smash(o, c) {
@@ -150,7 +151,7 @@ export class Life {
     const pl = race.player;
     // rotsen: los zodra de speler er precies op tijd bij is. Per keer dat hij langskomt een kans, en elke plek hooguit een keer per race.
     if (race.time > 5 && !pl.wrecked && !pl.finished) for (const z of this.zones) if (!z.done && z.seen !== pl.lap && pl.route === z.R && pl.speed > 9) { const d = ((z.i - pl.idx + z.R.n) % z.R.n) * z.R.step; if (d > 25 && d < 160 && d / pl.speed < z.time + 0.75) { z.seen = pl.lap; if (d / pl.speed > z.time * 0.6 && this.rr() < 0.62) this.drop(z); } }
-    this.fury?.step(dt, race); this.cargo?.step(dt, race);
+    this.fury?.step(dt, race); this.cargo?.step(dt, race); this.shift?.step(dt, race);
     if (this.active) for (let i = this.boulders.length; i--; ) {
       const b = this.boulders[i]; if (!b) continue; if (b.wait > 0 && (b.wait -= dt) <= 0) this.push(b, b.zone, this.rr()); if (!b.on || b.fly) continue; if (!b.still) { this.roll(b, dt); if (b.still) { this.crumble(b); continue; } }
       for (const c of race.cars) this.bump(c, b);

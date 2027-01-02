@@ -12,6 +12,7 @@ const w = buildWorld(id), H = w.H, over = w.trees.length ? 13 : w.coast ? 9 : 3;
 // hoogste punt per deelvak van 6x6 cellen: dat moet achter een rand verborgen zijn
 const top = new Float32Array(B * B), tx = new Float32Array(B * B), tz = new Float32Array(B * B);
 for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { let m = -1e9; for (let b = 0; b <= S; b++) for (let a = 0; a <= S; a++) { const d = w.decks?.over((i * S + a) * CELL - HALF, (j * S + b) * CELL - HALF, 1), h = Math.max(H[(j * S + b) * W + i * S + a], d ? d.y + 1 : -1e9); if (h > m) { m = h; tx[j * B + i] = (i * S + a) * CELL - HALF; tz[j * B + i] = (j * S + b) * CELL - HALF; } } top[j * B + i] = m; }
+if (w.shift) w.shift.t = 1e6; // tellen wat zichtbaar is na de klap: dan blokkeert er minder, en `top` is nog van ervoor
 const clear = (x, y, z, X, Y, Z) => { const dx = X - x, dz = Z - z, d = Math.hypot(dx, dz), n = Math.ceil(d / 2.2); for (let k = 2; k < n - 1; k++) { const t = k / n; if (w.height(x + dx * t, z + dz * t) > y + (Y - y) * t) return false; } return true; };
 const cells = []; for (const R of w.routes) for (let i = 0; i < R.n; i += STEP) cells.push([R, i]);
 const raw = cells.map(([R, i0]) => {

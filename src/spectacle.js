@@ -6,7 +6,8 @@ import { clamp, smooth } from './noise.js';
 import { propMaterial, U } from './shading.js';
 import { Field } from './culling.js';
 import { rockGeo } from './landscape.js';
-import { DUST, SMOKE } from './effects.js';
+import { DUST, MIST, SHEET, SMOKE, WATER } from './effects.js';
+import { WAVE } from './shift.js';
 import { chopper } from './chopper.js';
 import { Craters } from './craters.js';
 import { Wreckage } from './wreckage.js';
@@ -81,7 +82,7 @@ export class Spectacle {
     const sm = propMaterial({ map: signTexture() }, { key: 'bord' }); this.pools = [PLANK, BARREL, TYRE, CRATE, SIGN].map((g) => new Pool(scene, G[g] || new THREE.BoxGeometry(1, 1, 1), g === SIGN ? sm : pm, max[g], { color: g !== SIGN, cast }));
     for (const o of L.things) for (const p of o.pieces) { this.col.set(p.c); p.rgb = [this.col.r, this.col.g, this.col.b]; }
     // rotsblokken: de tekening zit vast aan de steen en rolt dus mee
-    const lush = world.track.look.snow ? 'vec3(0.42,0.66,0.84)' : world.track.look.lush ? 'vec3(0.17,0.16,0.13)' : world.track.look.lava ? 'vec3(0.20,0.18,0.17)' : 'vec3(0.50,0.255,0.150)', bm = propMaterial({}, { tone: true, key: 'blok' + (world.track.look.lush || 0) + (world.track.look.lava || 0), color: `vec3 an = abs(normalize(vLP)); vec2 bu = an.y > max(an.x,an.z) ? vLP.xz : an.x > an.z ? vLP.zy : vLP.xy; vec4 b1 = texture2D(tCliff, bu*0.34), b2 = texture2D(tRock, bu*0.8+0.3); diffuseColor.rgb = ${lush}*(0.30+0.85*b1.b)*(0.45+1.05*b2.b);${world.track.look.lava ? ' extra = vec3(3.4,0.55,0.03)*smoothstep(0.40,0.24,b2.b);' : ''}` });
+    const lush = world.track.look.snow ? 'vec3(0.42,0.66,0.84)' : world.track.look.lush ? 'vec3(0.17,0.16,0.13)' : world.track.look.spring ? 'vec3(0.56,0.52,0.45)' : world.track.look.lava ? 'vec3(0.20,0.18,0.17)' : 'vec3(0.50,0.255,0.150)', bm = propMaterial({}, { tone: true, key: 'blok' + (world.track.look.lush || 0) + (world.track.look.lava || 0) + (world.track.look.spring ? 'w' : ''), color: `vec3 an = abs(normalize(vLP)); vec2 bu = an.y > max(an.x,an.z) ? vLP.xz : an.x > an.z ? vLP.zy : vLP.xy; vec4 b1 = texture2D(tCliff, bu*0.34), b2 = texture2D(tRock, bu*0.8+0.3); diffuseColor.rgb = ${lush}*(0.30+0.85*b1.b)*(0.45+1.05*b2.b);${world.track.look.lava ? ' extra = vec3(3.4,0.55,0.03)*smoothstep(0.40,0.24,b2.b);' : ''}` });
     this.rocks = [0, 1, 2].map((v) => new Pool(scene, rockGeo(61 + v, 2), bm, 48, { cast }));
     this.craters = L.fury ? new Craters(world, scene) : null; this.wreckage = L.cargo ? new Wreckage(world, scene, cast) : null; this.warm = 3; // de eerste beelden tekent de lading een keer mee, zodat de shaders klaarstaan
     this.heli = L.heli.map((h) => ({ h, g: chopper(scene) }));
@@ -104,6 +105,10 @@ export class Spectacle {
       if (e.t === 'gerommel') { sound.play('rommel', { v: 0.9, rate: 0.55, echo: 0.4 }); shake = Math.max(shake, 0.45); say('De vulkaan rommelt', 1.8); }
       if (e.t === 'uitbarsting') { sound.play('knal0', { v: 1.1, rate: 0.45, echo: 0.9 }); sound.play('rommel', { v: 1.2, rate: 0.5, wait: 0.25, echo: 0.6 }); shake = Math.max(shake, 1); say('Uitbarsting, pas op voor inslagen', 2.4); }
       if (e.t === 'inslag') { sound.play('knal1', { v: 1.3, at, rate: 0.7, echo: 0.8 }); if (d < 260) { bang({ p: [e.x, e.y + 0.8, e.z], v: [0, 0, 0] }, 1.2); this.craters.impact(e, parts, rate); } if (d < 120) shake = Math.max(shake, 0.9 * (1 - d / 120)); }
+      // het hete meer: eerst gerommel en kokend water, dan de klap waarna er een andere weg is
+      if (e.t === 'ketel' && !e.n) { sound.play('rommel', { v: 1.0, rate: 0.5, echo: 0.5 }); shake = Math.max(shake, 0.4); say('Het meer kookt over', 2.2); }
+      if (e.t === 'ketel' && e.n) { sound.play('knal0', { v: 1.15, rate: 0.42, echo: 0.9 }); sound.play('sis', { v: 1.0, rate: 0.5, wait: 0.15, echo: 0.6 }); sound.play('rommel', { v: 1.2, rate: 0.45, wait: 0.5, echo: 0.6 }); shake = Math.max(shake, 1); say('Weg ingestort, rij door het meer', 2.4); }
+      if (e.t === 'stoomknal') { sound.play('knal1', { v: 1.1, at, rate: 0.6, echo: 0.7 }); sound.play('sis', { v: 0.9, at, rate: 0.7 }); if (d < 220) { shake = Math.max(shake, 0.6 * (1 - d / 220)); say('Pas op, vallende stenen', 1.5); } for (let i = 0, n = 34 * rate; i < n; i++) { const a = Math.random() * 6.28, f = 2 + Math.random() * 6; parts.add(i % 3 ? WATER : DUST, e.x + R() * 3, e.y + 0.5, e.z + R() * 3, Math.cos(a) * f, 10 + Math.random() * 16, Math.sin(a) * f, 1.6 + Math.random() * 1.4, 1.0, 4.6); } }
       // de orkaan smijt iets het strand op
       if (e.t === 'lading') { if (e.first) say({ container: 'Pas op, een container!', kotter: 'Pas op, een vissersboot!', sloep: 'Pas op, een sloep!' }[e.kind], 1.8); sound.play('rommel', { v: 0.5, at, rate: 1.5, echo: 0.3 }); }
       if (e.t === 'smak') { const k = e.k * (e.kind === 'sloep' ? 0.6 : 1); if (d < 260) this.wreckage?.impact(e, parts, rate); sound.play('land0', { v: 1.2 * k, at, rate: 0.5, echo: 0.3 }); if (e.kind === 'container') { sound.play('klap' + ((Math.random() * 3) | 0), { v: 0.95 * k, at, rate: 0.5, echo: 0.5 }); if (!e.n) sound.later.push({ t: 0.12, n: 'kletter1', o: { v: 0.5, at, rate: 0.7 } }); } else sound.play('hout' + ((Math.random() * 2) | 0), { v: 1.1 * k, at, rate: 0.55, echo: 0.35 }); if (!e.n) sound.play('rommel', { v: 0.9 * k, at, rate: 0.7, echo: 0.3 }); if (d < 130) shake = Math.max(shake, 0.75 * k * (1 - d / 130)); }
@@ -116,6 +121,7 @@ export class Spectacle {
       }
     }
     if (L.fury && L.fury.t0 !== null) { this.craters.smoke(dt, race.time, L.boulders, cp, parts, rate); const a = race.time - L.fury.t0; if (dt && a > 0 && a < 16) shake = Math.max(shake, 0.16 * L.fury.power(race.time)); }
+    if (L.shift && dt) this.springs(dt, race, parts, sound, cp, rate, (v) => { shake = Math.max(shake, v); });
     if (L.cargo?.live && dt) this.wreckage.smoke(dt, race.time, cp, parts, rate);
     L.events.length = 0; const dust = this.world.track.land.dust ?? 1;
     // stofsliert achter rollende stenen
@@ -123,6 +129,12 @@ export class Spectacle {
     // neerwaartse wind van een laag vliegende helikopter
     for (const { h } of this.heli) { const g = this.world.height(h.p[0], h.p[2]), a = h.p[1] - g, d = Math.hypot(h.p[0] - cp.x, h.p[2] - cp.z); if (a < 22 && d < 90 && Math.random() < dt * 22 * rate * dust * (1 - smooth(12, 22, a))) { const t = Math.random() * 6.28, m = 3 + Math.random() * 5; parts.add(DUST, h.p[0] + Math.cos(t) * m, g + 0.3, h.p[2] + Math.sin(t) * m, Math.cos(t) * 7, 0.5, Math.sin(t) * 7, 1.5 + Math.random(), 0.6, 2.8); } }
     return shake;
+  }
+  // Geisers vlakbij: spetters rond de mond. En stof langs de oude weg terwijl die achter elkaar instort
+  springs(dt, race, parts, sound, cp, rate, shake) {
+    const s = this.life.shift, G = this.world.geysers, T = race.time, R = () => Math.random() - 0.5;
+    for (const g of G.list) { const d = Math.hypot(g.x - cp.x, g.z - cp.z); if (d > 75) continue; const p = G.power(g, T); if (p > 0.1) for (let k = 0, n = dt * 38 * rate * p * (1 - d / 110); k < n; k++) if (Math.random() < n - k) { const a = Math.random() * 6.28, f = 1.5 + Math.random() * 3.5; parts.add(k % 4 ? SHEET : MIST, g.x + Math.cos(a) * g.r * 0.6, g.y + 0.5, g.z + Math.sin(a) * g.r * 0.6, Math.cos(a) * f, 5 + Math.random() * 8, Math.sin(a) * f, 0.9 + Math.random() * 0.6, 0.08, 0.28); } }
+    if (s.t > 0.6 && s.t < s.end) { const M = s.old, i = s.a + Math.round(((s.t - 0.9) * WAVE) / M.step); if (i >= s.a && i <= s.b) { const d = Math.hypot(M.x[i] - cp.x, M.z[i] - cp.z); if (d < 190) for (let k = 0, n = dt * 60 * rate; k < n; k++) if (Math.random() < n - k) { const u = R() * 2 * M.w[i] * 1.2, j = Math.min(s.b, Math.max(s.a, i + Math.round(R() * 9))); parts.add(DUST, M.x[j] - M.tz[j] * u, M.y[j], M.z[j] + M.tx[j] * u, R() * 5, 1 + Math.random() * 4, R() * 5, 1.6 + Math.random() * 1.6, 1.0, 5.0); } if (d < 90) shake(0.4 * (1 - d / 90)); if ((this.crash = (this.crash || 0) - dt) < 0) { this.crash = 0.55; sound.play('steen' + ((Math.random() * 2) | 0), { v: 1.0, at: [M.x[i], M.y[i], M.z[i]], rate: 0.5 + Math.random() * 0.2, echo: 0.4 }); } } }
   }
   // Dichtstbijzijnde groep toeschouwers, voor het gejuich
   cheer(cam) { let best = null, b = 1e9; for (const s of this.life.spots) { const d = Math.hypot(s.x - cam.x, s.z - cam.z) - Math.sqrt(s.n) * 1.2; if (d < b) { b = d; best = s; } } return best && b < 110 ? { s: best, d: Math.max(0, b) } : null; }

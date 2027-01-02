@@ -19,4 +19,4 @@ export const LIGHTS = {
 export const cleanLight = (k) => (typeof k === 'string' && Object.hasOwn(LIGHTS, k) ? k : 'dag');
 export const lightName = (k, track) => (k === 'onweer' && track?.look.snow ? 'Sneeuwstorm' : LIGHTS[k].name);
 export const covered = (k) => k === 'onweer' || k === 'nacht'; // op Hemelvlucht hangt dan een dicht wolkendek; bij mooi weer alleen losse wolken
-export const sunOf = (k, track) => { const v = (k === 'nacht' && track?.sky?.moon) || LIGHTS[k].sun, l = Math.hypot(...v); return v.map((x) => x / l); };
+export const sunOf = (k, track) => { const v = (k === 'nacht' && track?.sky?.moon) || LIGHTS[k].sun, l = Math.hypot(...v), a = track?.zon || 0, c = Math.cos(a), s = Math.sin(a); return [v[0] * c - v[2] * s, v[1], v[0] * s + v[2] * c].map((x) => x / l); }; // zon = zoveel draait de zon op deze baan om je heen

@@ -89,12 +89,19 @@ export class Car {
   // Uit balans door een harde klap: even geen rijhulp, dus de auto kan omslaan
   topple(k) { if (!this.wrecked && this.ghost <= 0) this.tumble = Math.max(this.tumble, Math.min(1.5, k)); }
   // De orkaan: rukwinden van zee, die je in de lucht harder raken, en de waterhoos, die je naar zich toe trekt en in zijn kern optilt en weggooit
+  // Dwars door een spuitende geiser: recht omhoog, zonder dat hij omrolt. Een lichte wagen gaat hoger
+  steam(dt) {
+    const { p, v, world } = this; this.level(dt); if (this.swept > 0 || this.wrecked || this.ghost > 0 || this.remote) return; const g = world.geysers.under(p[0], p[1], p[2], world.clock); if (!g) return;
+    this.swept = 2.4; v[1] = Math.max(v[1], 0) + LIFT * 0.8 * lerp(1, light(this.spec.mass), 0.6); this.heat = Math.min(0.97, this.heat + 0.16); this.events.push({ t: 'geiser', x: g.x, y: g.y, z: g.z });
+  }
+  level(dt) { // hij blijft rechtop en komt op zijn wielen neer
+    const { w, f, u } = this; if (!(this.swept > 0)) return;
+    this.swept -= dt; if (this.air > 0) { this.fling = 0; this.roll = 0; const r = w[0] * f[0] + w[1] * f[1] + w[2] * f[2], x = w[0] * this.x[0] + w[1] * this.x[1] + w[2] * this.x[2], k = dt * 5; for (let i = 0; i < 3; i++) w[i] -= (f[i] * r + this.x[i] * x) * k; w[0] -= u[2] * 14 * dt; w[2] += u[0] * 14 * dt; }
+  }
   blow(dt) {
     const { p, v, w, u, f, world } = this, g = world.gale, L = light(this.spec.mass); this.wind = 0;
     const blast = full(g) * gust(world.clock); if (blast > 0.01) { const a = (this.wind = blast * (1 - shelter(world, ...p))) * GUST * L * (this.air > 0.1 ? 0.9 : 1) * dt; v[0] += BLOWS[0] * a; v[2] += BLOWS[1] * a; }
-    if (this.swept > 0) { // hij blijft rechtop en komt op zijn wielen neer
-      this.swept -= dt; if (this.air > 0) { this.fling = 0; this.roll = 0; const r = w[0] * f[0] + w[1] * f[1] + w[2] * f[2], x = w[0] * this.x[0] + w[1] * this.x[1] + w[2] * this.x[2], k = dt * 5; for (let i = 0; i < 3; i++) w[i] -= (f[i] * r + this.x[i] * x) * k; w[0] -= u[2] * 14 * dt; w[2] += u[0] * 14 * dt; }
-    }
+    this.level(dt);
     const [sx, sz] = spoutAt(world.clock, g), dx = sx - p[0], dz = sz - p[2], d = Math.hypot(dx, dz) || 1; if (d > PULL || g < 0.5) return;
     const k = (1 - d / PULL) * smooth(0.5, 0.9, g) * L * dt, a = 9 * k, b = 6 * k; v[0] += (dx * a - dz * b) / d; v[2] += (dz * a + dx * b) / d;
     if (d > CORE || this.swept > 0 || this.wrecked || this.ghost > 0 || this.remote) return;
@@ -115,7 +122,7 @@ export class Car {
     this.axes();
     if (this.ghost > 0) this.ghost -= dt;
     if (this.wrecked) this.wrecked += dt;
-    v[1] -= G * dt; if (world.gale > 0) this.blow(dt); if (world.flight) world.flight.watch(this);
+    v[1] -= G * dt; if (world.gale > 0) this.blow(dt); if (world.geysers) this.steam(dt); if (world.flight) world.flight.watch(this);
     const vf = v[0] * f[0] + v[1] * f[1] + v[2] * f[2]; this.speed = vf;
     const spd = Math.hypot(v[0], v[1], v[2]);
     const alive = !this.wrecked;
@@ -127,7 +134,7 @@ export class Car {
     // boost en motorhitte
     this.boosting = alive && input.boost && input.gas > 0.1;
     const spray = world.sprayAt ? world.sprayAt(p[0], p[2]) : 0, rain = Math.max((this.world.rain || 0) * (world.flight && p[1] > world.flight.lid(p[0], p[2]) ? 0 : 1) * (world.cave ? 1 - world.cave.cover(p[0], p[2]) : 1), this.rain, Math.min(1, spray)); // regen koelt de motor, ook tijdens de boost: die houdt het een kwart langer vol. Hangt aan het gekozen weer en niet aan de beeldinstelling, zodat het voor iedereen gelijk is
-    const near = this.near = world.heatAt ? world.heatAt(p[0], p[2]) : 0; // bij lava loopt de hitte sneller op en koelt de motor trager af; water blijft gewoon koelen
+    const near = this.near = world.heatAt ? world.heatAt(p[0], p[2]) : world.geysers ? world.geysers.heat(p[0], p[2], world.clock) : 0; // bij lava loopt de hitte sneller op en koelt de motor trager af; water blijft gewoon koelen
     const wet = Math.max(this.inWater, spray - 2); // hoe diep in het water, of hoe vol onder een waterval
     if (this.boosting) this.heat += dt * (0.2 - 0.04 * rain) * (1 + LAVA.boost * near) * (1 - clamp(wet * 4)); /* boosten in het water: opwarmen en koelen heffen elkaar op, de meter blijft staan. Een randje water telt voor een deel */ else this.heat -= dt * ((0.115 + rain * 0.115 + this.inMud * 0.22 + (this.air > 0.25 ? 0.12 : 0)) * (1 - LAVA.cool * near) + wet * 0.75);
     this.heat += dt * LAVA.touch * this.inLava;

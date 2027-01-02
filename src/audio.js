@@ -40,7 +40,7 @@ class Voice {
 // Doorlopende klank. wide: hetzelfde geruis speelt links en rechts vanaf een ander punt, dus echt stereo zonder extra geheugen. back: hoeveel ervan achter je klinkt bij 5.1.
 const LOOP = {
   grind: { wide: 0.6, back: 0.3 }, schuif: { wide: 0.5, back: 0.35 }, modder: { wide: 0.7, back: 0.3 }, water: { wide: 0.8, back: 0.35 }, wind: { wide: 0.9, back: 0.5 }, regen: { wide: 1, back: 0.5 }, oerwoud: { wide: 1, back: 0.5 }, publiek: { wide: 0.5 }, branding: { wide: 0.7, back: 0.25 },
-  boost: { wide: 0.55, back: 0.2 }, brander: { wide: 0.4, back: 0.2 }, stoom: { wide: 0.7, back: 0.3 }, vlam: { buf: 'boost' }, waterval: { buf: 'water', wide: 0.6 }, schraap: {}, vuur: { wide: 0.3 }, rotor: {},
+  boost: { wide: 0.55, back: 0.2 }, brander: { wide: 0.4, back: 0.2 }, stoom: { wide: 0.7, back: 0.3 }, geiser: { buf: 'stoom', wide: 0.5 }, vlam: { buf: 'boost' }, waterval: { buf: 'water', wide: 0.6 }, schraap: {}, vuur: { wide: 0.3 }, rotor: {},
 };
 class Loop {
   constructor(S, k, t) {
@@ -172,7 +172,7 @@ export class Sound {
       if (p.boosting && !this.boosted) this.play('ontsteek', { v: 0.55 * by, echo: 0.15 }); if (!p.boosting && this.boosted && !p.wrecked) this.play('doof', { v: 0.4 * by }); this.boosted = p.boosting; }
     { // afkoelen: stoom van heet metaal. Water op een hete motor sist fel, rijwind geeft alleen een zacht gesis na
       const sd = dt * slow, fall = sd > 0.001 ? clamp(((this.heat ?? p.heat) - p.heat) / sd, 0, 2) : 0; if (sd > 0.001) { this.heat = p.heat; this.fall = lerp(this.fall || 0, fall, 1 - Math.exp(-sd * 10)); } const douse = Math.max(wet, smooth(0.15, 0.6, this.fall || 0), p.boosting ? 0 : clamp(p.inMud) * 0.35), glow = p.wrecked ? 0 : smooth(0.03, 0.5, p.heat);
-      if (douse > 0.3 && !this.doused && glow > 0.1 && !((this.sisT || 0) > t)) { this.sisT = t + 1.2; this.play('sis', { v: (0.25 + 0.55 * glow) * by * Math.min(1, douse * 1.5) }); } this.doused = douse > 0.2; loop('stoom', by * glow * (0.42 * douse + (p.boosting ? 0 : 0.045)), 0.86 + 0.2 * p.heat); }
+      if (douse > 0.3 && !this.doused && glow > 0.1 && !((this.sisT || 0) > t)) { this.sisT = t + 1.2; this.play('sis', { v: (0.25 + 0.55 * glow) * by * Math.min(1, douse * 1.5) }); } this.doused = douse > 0.2; { /* de dichtstbijzijnde geiser die spuit */ let v = 0, q = null; for (const g of race.world.geysers?.list || []) { const d = Math.hypot(g.x - cam.position.x, g.z - cam.position.z); if (d > 190) continue; const a = this.spot(g.x, g.y + 3, g.z), w = (0.25 + 0.75 * race.world.geysers.power(g, race.time)) * a.v * (d < 190 ? 1 - d / 200 : 0) * (race.world.geysers.power(g, race.time) > 0.02 ? 1 : 0.25); if (w > v) { v = w; q = a; } } loop('geiser', v * 0.55, 0.72, q ? q.pan : 0, q ? q.back : 0); } loop('stoom', by * glow * (0.42 * douse + (p.boosting ? 0 : 0.045)), 0.86 + 0.2 * p.heat); }
     // tikken en dreunen van de vering over losse hobbels
     this.bumpT = (this.bumpT || 0) - dt * slow; if (e.comp && dt > 0) { let b = 0; p.wheels.forEach((w, i) => { if (w.ground) b = Math.max(b, (w.comp - e.comp[i]) / Math.max(dt * slow, 0.004)); }); if (play && b > 1.5 && this.bumpT <= 0 && !p.wrecked) { this.play('land' + pick(2), { v: Math.min(0.3, (b - 1.5) * 0.11), rate: 1.45 * big }); this.bumpT = 0.11; } } e.comp = p.wheels.map((w) => w.comp);
     // een wagen die het water in duikt; brand en schurend staal van het dichtstbijzijnde wrak

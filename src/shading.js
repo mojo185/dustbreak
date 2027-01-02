@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { LIGHTS, covered, sunOf } from './light.js';
 import { SUN, W, CELL, HALF } from './world.js';
-import { rng, clamp, lerp, smooth } from './noise.js';
+import { rng, clamp, lerp, smooth, fbm } from './noise.js';
+import { FALL } from './shift.js';
 import { TILE, S, CELLS, LO, SPAN, THICK, SOIL_SLOPE } from './soil.js';
 import { BW } from './bounce.js';
 import { SURF, RUN, UP } from './coast.js';
@@ -11,7 +12,7 @@ import { AIR, airHaze, lowSun } from './air.js';
 export const LAMPS = 8; // zoveel koplampen verlichten hooguit tegelijk de weg
 export const SHAFT = 4; // zoveel stofwolken achter wagens tellen mee in het zonlicht in de lucht
 export const sunDir = new THREE.Vector3(...SUN);
-export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tStorm: { value: null }, /* zie sand.js */ tSand: { value: null }, tTrack: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, tPhoto: { value: null }, tPhotoN: { value: null }, tBounce: { value: null }, uSun: { value: sunDir }, uLean: { value: new THREE.Vector2() }, /* zoveel meter schuift de gebakken schaduw op per meter hoogte */ uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uSnow: { value: 0 }, uLava: { value: 0 }, uFury: { value: 0 }, /* kracht van de uitbarsting, zie eruption.js */ uSea: { value: new THREE.Vector4(0, 1, 0, 0) }, /* klok van de golven, details aan, orkaan, hoe hoog de golven oplopen (0 = geen kust) */ uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) }, fogNear: { value: 0 }, fogFar: { value: 0 },
+export const U = { uTime: { value: 0 }, tBake: { value: null }, tGround: { value: null }, tRock: { value: null }, tStorm: { value: null }, /* zie sand.js */ tSand: { value: null }, tTrack: { value: null }, tCliff: { value: null }, tMix: { value: null }, tSky: { value: null }, tSoil: { value: null }, tSoilIx: { value: null }, tPhoto: { value: null }, tPhotoN: { value: null }, tBounce: { value: null }, uSun: { value: sunDir }, uLean: { value: new THREE.Vector2() }, /* zoveel meter schuift de gebakken schaduw op per meter hoogte */ uTone: { value: new THREE.Vector4(1, 1, 1, 0) }, uLush: { value: 0 }, uSnow: { value: 0 }, uLava: { value: 0 }, uSpring: { value: 0 }, uShift: { value: -1e3 }, tSpring: { value: null }, /* hete bronnen: aan, seconden na de klap van het meer en de kleurkaart, zie geysers.js */ uFury: { value: 0 }, /* kracht van de uitbarsting, zie eruption.js */ uSea: { value: new THREE.Vector4(0, 1, 0, 0) }, /* klok van de golven, details aan, orkaan, hoe hoog de golven oplopen (0 = geen kust) */ uPush: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uDust: { value: new THREE.Vector3(1, 1, 1) }, fogColor: { value: new THREE.Color(1, 1, 1) }, fogNear: { value: 0 }, fogFar: { value: 0 },
   // spiegelbeeld: het vorige beeld met de afstand in alfa, de camera waarmee het gemaakt is, en (aan, stappen, groei per stap, lak). uFire: vuur dat licht geeft, plaats en sterkte, sterkste eerst (zie blast.js)
   tMir: { value: null }, uMirVP: { value: new THREE.Matrix4() }, uMirror: { value: new THREE.Vector4(0, 16, 1.6, 0) },
   // licht en weer, zie light.js: zon en hemel als verhouding tot de dag, nevel, nacht, regen, bliksem (richting en felheid) en koplampen (per lamp: plek en kracht, richting en bundel, dwarsrichting en halve afstand tussen de twee lampen)
@@ -22,7 +23,7 @@ let lit = false; // branden de koplampen in deze race?
 // Sfeer van een baan: kleurtoon van de grond, kleur van de nevel en van het stof. De nevelkleur loopt via scene.fog, dan krijgt elk materiaal hem vanzelf.
 export function setLook(track, scene, light = 'dag', scatter = true) {
   const look = track.look; ridge = track.sky || null; const top = upper(light); lid = ridge && covered(light) ? ridge.base : null; dusty = look.dust; above = false; white = [0, 0, 0, 0]; sunDir.set(...sunOf(light, track)); U.uLean.value.set(sunDir.x, sunDir.z).divideScalar(sunDir.y * LIGHTS[light].lift); U.uNight.value = LIGHTS[light].night; U.uRain.value = LIGHTS[light].rain; lit = LIGHTS[light].lamps > 0; peak = look.peak || (ridge && lid === null ? 400 : 0);
-  air = (peak || ridge) && scatter ? lowSun(sunDir.toArray(), top) && airHaze(sunDir.toArray(), top) : null; dark = 0; grey = false; U.uHaze.value.set([0, 0, 1, 0], 28); shine(light); U.uTone.value.set(...look.tone); U.uLush.value = look.lush || 0; U.uSnow.value = look.snow || 0; U.uLava.value = look.lava || 0; U.uSea.value.w = look.sea || 0; U.uDust.value.set(...look.dust); U.fogColor.value.setRGB(...look.haze); scene.fog.color.copy(U.fogColor.value); }
+  air = (peak || ridge) && scatter ? lowSun(sunDir.toArray(), top) && airHaze(sunDir.toArray(), top) : null; dark = 0; grey = false; U.uHaze.value.set([0, 0, 1, 0], 28); shine(light); U.uTone.value.set(...look.tone); U.uLush.value = look.lush || 0; U.uSnow.value = look.snow || 0; U.uLava.value = look.lava || 0; U.uSpring.value = look.spring || 0; U.uShift.value = -1e3; U.uSea.value.w = look.sea || 0; U.uDust.value.set(...look.dust); U.fogColor.value.setRGB(...look.haze); scene.fog.color.copy(U.fogColor.value); }
 
 // Boven een onweersdek is het gewoon een stralende dag
 const upper = (light) => (ridge && light === 'onweer' ? 'dag' : light);
@@ -201,22 +202,55 @@ function soften(A) {
   for (const s of [1, W, 1, W]) { const O = A.slice(), e = s === 1 ? 2 : 2 * W; for (let o = e; o < A.length - e; o++) if (A[o] || A[o - 2 * s] || A[o + 2 * s]) O[o] = (A[o - 2 * s] + A[o - s] + A[o] + A[o + s] + A[o + 2 * s]) / 5; A = O; }
   return A;
 }
+let states = null; // op een baan die verandert: [kaarten van ervoor, kaarten van erna]
 export function bakeTextures(world) {
-  const soft = LIGHTS[world.light].soft, wet = soften(world.mud), seen = world.seen || world; // seen: onder een brug zie je de geul, de auto's voelen het dek
-  const d = new Uint8Array(W * W * 4), hgt = new Uint16Array(W * W * 4), half = THREE.DataUtils.toHalfFloat; // hoogte, soort ondergrond, plek dwars op de baan, afstand tot de rand
-  for (let o = 0; o < W * W; o++) {
-    d[o * 4] = (world.sun[o] + (1 - world.sun[o]) * soft) * 255; d[o * 4 + 1] = world.ao[o] * 255; d[o * 4 + 2] = wet[o] * 255; d[o * 4 + 3] = clamp((world.edge[o] + 16) / 40) * 255; hgt[o * 4] = half(seen.H[o]); hgt[o * 4 + 1] = half(seen.kind[o]); hgt[o * 4 + 2] = half(clamp(world.side[o], -60, 60)); hgt[o * 4 + 3] = half(Math.min(60, world.edge[o]));
-  }
-  U.tBake.value?.dispose(); U.tGround.value?.dispose();
-  const mk = (a, f, ty) => { const t = new THREE.DataTexture(a, W, W, f, ty); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
-  for (const k of ['tBake', 'tGround', 'tSoil', 'tSoilIx']) U[k].value?.dispose();
-  U.tBake.value = mk(d, THREE.RGBAFormat, THREE.UnsignedByteType); U.tGround.value = mk(hgt, THREE.RGBAFormat, THREE.HalfFloatType);
+  const soft = LIGHTS[world.light].soft, wet = soften(world.mud), seen = world.seen || world, sh = world.shift; // seen: onder een brug zie je de geul, de auto's voelen het dek
+  const mk = (a, f, ty, n = W) => { const t = new THREE.DataTexture(a, n, n, f, ty); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+  const maps = (H, edge, side, sun, ao) => { const d = new Uint8Array(W * W * 4), hgt = new Uint16Array(W * W * 4), half = THREE.DataUtils.toHalfFloat; // hoogte, soort ondergrond, plek dwars op de baan, afstand tot de rand
+    for (let o = 0; o < W * W; o++) {
+      d[o * 4] = (sun[o] + (1 - sun[o]) * soft) * 255; d[o * 4 + 1] = ao[o] * 255; d[o * 4 + 2] = wet[o] * 255; d[o * 4 + 3] = clamp((edge[o] + 16) / 40) * 255; hgt[o * 4] = half(H[o]); hgt[o * 4 + 1] = half(seen.kind[o]); hgt[o * 4 + 2] = half(clamp(side[o], -60, 60)); hgt[o * 4 + 3] = half(Math.min(60, edge[o]));
+    }
+    return [mk(d, THREE.RGBAFormat, THREE.UnsignedByteType), mk(hgt, THREE.RGBAFormat, THREE.HalfFloatType)]; };
+  for (const k of ['tBake', 'tGround', 'tSoil', 'tSoilIx', 'tSpring']) { U[k].value?.dispose(); U[k].value = null; } for (const t of states?.flat() || []) t.dispose();
+  states = sh ? [maps(sh.H, sh.edge0, sh.side0, world.sun, world.ao), maps(sh.after, sh.edge1, sh.side1, sh.sun, sh.ao)] : null; [U.tBake.value, U.tGround.value] = states ? states[0] : maps(seen.H, world.edge, world.side, world.sun, world.ao);
+  if (world.track.look.spring) U.tSpring.value = mk(springMap(world), THREE.RGBAFormat, THREE.UnsignedByteType, SN);
   // modderlaag: alle tegels in een plaat, plus een kleine kaart die zegt welke tegel waar ligt
   const s = world.soil, ix = new Uint8Array(s.n * s.n * 4); s.index.forEach((k, o) => { if (k < 0) return; const [x, y] = s.slot(k); ix[o * 4] = x / S; ix[o * 4 + 1] = y / S; ix[o * 4 + 2] = 255; });
   U.tSoil.value = new THREE.DataTexture(s.px, s.w, s.hgt); U.tSoil.value.magFilter = U.tSoil.value.minFilter = THREE.LinearFilter; U.tSoil.value.needsUpdate = true; soilV = s.version;
   U.tSoilIx.value = new THREE.DataTexture(ix, s.n, s.n); U.tSoilIx.value.needsUpdate = true;
 }
 let soilV = 0;
+// Na de klap de andere kaarten laten zien. Gebeurt achter de stoom, als de meeste grond al gezakt is
+export function showState(after) { if (states) [U.tBake.value, U.tGround.value] = states[after ? 1 : 0]; }
+export const upload = (renderer) => { for (const t of states?.flat() || []) renderer.initTexture(t); }; // alvast naar de grafische chip, zodat het wisselen niet hapert
+
+// ---------- hete bronnen ----------
+// Kleurkaart van twee meter per punt: rood = hoe dicht bij heet water (1 = erin), groen = kalk, blauw = bodem van het meer. De kleuren zelf staan in SPRING.
+const SN = 512;
+function springMap(world) {
+  const a = new Uint8Array(SN * SN * 4), sh = world.shift, T = world.track;
+  for (let j = 0; j < SN; j++) for (let i = 0; i < SN; i++) {
+    const x = ((i + 0.5) / SN) * HALF * 2 - HALF, z = ((j + 0.5) / SN) * HALF * 2 - HALF, o = (j * SN + i) * 4, n = fbm(x * 0.06 + 3, z * 0.06, 3) - 0.5; let heat = 0, lime = 0, bed = 0;
+    for (const g of world.geysers?.list || []) { const d = Math.hypot(x - g.x, z - g.z); lime = Math.max(lime, 0.85 * smooth(95, 30, d * (1 + n * 0.9))); /* rond een geiser ligt alles onder een korst van kalk */ if (d > g.r * 9) continue; heat = Math.max(heat, smooth(g.r * 6.4, g.r * 1.2, d * (1 + n * 0.9))); lime = Math.max(lime, smooth(g.r * 8.5, g.r * 4, d * (1 + n))); }
+    for (const [X, Z, r] of T.terras || []) { const d = Math.hypot(x - X, z - Z) / r; if (d < 1.3) lime = Math.max(lime, smooth(1.12, 0.82, d + n * 0.5)); }
+    for (const f of world.fords) { const d = Math.hypot(x - f.x, z - f.z); if (d < 34) heat = Math.max(heat, 0.8 * smooth(30, 12, d * (1 + n))); }
+    if (sh) { const q = sh.at(x, z); heat = Math.max(heat, smooth(1.34, 0.97, q + n * 0.06)); bed = smooth(1.03, 0.94, q); lime = Math.max(lime, 0.75 * smooth(1.5, 1.2, q)); }
+    a[o] = heat * 255; a[o + 1] = lime * 255; a[o + 2] = bed * 255; a[o + 3] = 255;
+  } return a;
+}
+const SPRING = /* glsl */ `{ vec4 sp = texture2D(tSpring,(vWP.xz+HALFW)/(2.0*HALFW)); if (sp.r+sp.g > 0.01) {
+  float n1 = texture2D(tRock,vWP.xz*0.043).b-0.5, n2 = texture2D(tSand,vWP.xz*0.19).b-0.5, up = smoothstep(0.55,0.85,vWN.y), road = smoothstep(1.0,-4.0,bake.a*40.0-16.0), lum = 0.72+0.75*dot(diffuseColor.rgb,vec3(0.6)), h = clamp(sp.r+n1*0.26+n2*0.10,0.0,1.0)*step(0.01,sp.r), crust = clamp(sp.g+n1*0.7+n2*0.3,0.0,1.0);
+  // kalk: wit, met roestige strepen waar het water langs de trappen loopt
+  vec3 lime = mix(vec3(0.72,0.72,0.69), vec3(0.50,0.29,0.13), (1.0-up)*smoothstep(-0.10,0.22,n1+n2*0.5)*0.75)*lum; diffuseColor.rgb = mix(diffuseColor.rgb, lime, smoothstep(0.25,0.75,crust)*(1.0-0.42*road)*(0.45+0.55*up));
+  // banden van bacterien rond heet water: roest, oranje, geel, wit
+  vec3 c = mix(vec3(0.30,0.105,0.030), vec3(0.62,0.215,0.030), smoothstep(0.16,0.42,h)); c = mix(c, vec3(0.70,0.47,0.075), smoothstep(0.42,0.62,h)); c = mix(c, vec3(0.66,0.68,0.50), smoothstep(0.66,0.84,h));
+  float al = smoothstep(0.08,0.26,h)*(1.0-0.55*road)*(1.0-sp.b); diffuseColor.rgb = mix(diffuseColor.rgb, c*lum, al*0.88);
+  // bodem van het meer: bleek, met groenblauwe natte plekken en gele randen
+  float wet = smoothstep(0.02,-0.16,n1+n2*0.35)*sp.b; vec3 b = mix(vec3(0.37,0.335,0.27), vec3(0.50,0.33,0.10), smoothstep(0.05,0.0,abs(n1+n2*0.35-0.05))*0.7); b = mix(b, vec3(0.07,0.25,0.26), wet*0.85); diffuseColor.rgb = mix(diffuseColor.rgb, b*lum, sp.b*(1.0-0.62*road));
+  // plat en vol water: blauwe badjes op de kalktrappen
+  float pool = smoothstep(0.965,0.992,vWN.y)*smoothstep(0.55,0.85,crust)*(1.0-road)*smoothstep(0.10,-0.06,n1)*(1.0-sp.b); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10,0.42,0.50)*(0.8+0.5*lum), pool*0.85);
+  float shine = max(pool, wet*(1.0-road*0.6)*0.7); if (shine > 0.02) { newN = normalize(mix(newN,vec3(n2*0.06,1.0,n1*0.06),shine*0.9)); vec3 V = normalize(vWP-cameraPosition), R = reflect(V,newN); R.y = max(R.y,0.03); extra += textureLod(tSky,vec2(atan(R.z,R.x)/6.2831853+0.5,asin(R.y)/3.14159265+0.5),3.0).rgb*shine*(0.04+0.6*pow(1.0-max(dot(-V,newN),0.0),5.0))*bake.g; }
+} }`.replaceAll('HALFW', HALF.toFixed(1));
 // Nieuwe sporen naar de grafische chip: alleen de rechthoekjes die veranderd zijn, hooguit max per beeld.
 export function flushSoil(renderer, soil, x, z, max) {
   const t = U.tSoil.value; if (soil.version !== soilV) { soilV = soil.version; t.needsUpdate = true; return; }
@@ -298,7 +332,7 @@ const FIRN = /* glsl */ `{ float up = normalize(vWN).y*0.55+newN.y*0.45, n1 = te
 // Op de bergrug boven de wolken is de grond kaal en grijs, in het dal groener
 const FIRN_LID = 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.98,1.0,1.06)*dot(diffuseColor.rgb,vec3(0.33,0.45,0.22))*0.92, smoothstep(44.0,60.0,vWP.y)*0.9);\n{ float e = bake.a*40.0-16.0+(texture2D(tRock,vWP.xz*0.06).b-0.5)*1.8; diffuseColor.rgb *= mix(vec3(0.60,0.66,0.56),vec3(1.16,1.10,1.00),1.0-smoothstep(-0.9,0.5,e)); } // de weg is lichter dan de berm, met een duidelijke rand\n';
 export function patchFast(mat, { tone = false, pars = '', color = '', vpars = '', vert = '', vary = '', uniforms = {}, key = '', normal = true } = {}) {
-  const snow = U.uSnow.value > 0, lava = U.uLava.value > 0, sea = U.uSea.value.w > 0, high = (peak > 0 || !!ridge) && tone, rain = !snow && U.uRain.value > 0, no = noLamps(), real = realDefs(), rk = realKey(); // sneeuw is een eigen versie van de shader, zodat de andere banen er niets van merken
+  const snow = U.uSnow.value > 0, lava = U.uLava.value > 0, sea = U.uSea.value.w > 0, high = (peak > 0 || !!ridge) && tone, hot = U.uSpring.value > 0 && tone, rain = !snow && U.uRain.value > 0, no = noLamps(), real = realDefs(), rk = realKey(); // sneeuw is een eigen versie van de shader, zodat de andere banen er niets van merken
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, uniforms); vpars += vary; pars = vary + pars; vary = '';
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uTime; varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${vpars}`)
@@ -309,13 +343,13 @@ export function patchFast(mat, { tone = false, pars = '', color = '', vpars = ''
           wq = instanceMatrix*wq; wn = mat3(instanceMatrix)*wn;
         #endif
         vWP = (modelMatrix*wq).xyz; vWN = mat3(modelMatrix)*wn;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${snow ? '#define SNOW' : ''}\n${rain ? '#define RAIN' : ''}\n${lava ? '#define LAVA' : ''}\n${sea ? `#define COAST\n#define RUNT ${RUN.toFixed(3)}\n#define UPT ${UP.toFixed(3)}\n${SURF}` : ''}\n${real}\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tCliff,tGround,tTrack,tMix,tSky,tSoil,tSoilIx; uniform vec3 uSun,uDust; uniform float uLush; uniform vec4 uTone; vec3 groundTone(vec3 c, float mud){ float l=dot(c,vec3(0.35,0.5,0.15)); return mix(c,uTone.rgb*(l/(l+0.2))*mix(vec3(1.0),vec3(0.40,0.36,0.33),mud),uTone.a); } varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${no}${FIRELIGHT}\n${MIRROR}\n${rain ? RINGS : ''}\nuniform float uNight,uRain;\n${pars}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); vec3 extra = vec3(0.0); float puddle = 0.0;\n${color}\n${tone ? 'diffuseColor.rgb *= 1.0+(1.0-bake.r)*clamp(dot(newN-normalize(vWN),vec3(uSun.x,0.0,uSun.z))*0.9,-0.45,0.5); /* ook schaduw krijgt licht van een kant, zo blijft er structuur */ diffuseColor.rgb = groundTone(diffuseColor.rgb, smoothstep(0.25,0.7,bake.b));' : ''}\n${high ? (ridge ? FIRN_LID : '') + FIRN.replace(ridge ? 'smoothstep(1.5,5.0,e+(n2-0.5)*6.0)' : '\0', 'smoothstep(mix(1.5,-0.5,smoothstep(54.0,66.0,vWP.y)),mix(5.0,0.9,smoothstep(54.0,66.0,vWP.y)),e+(n2-0.5)*6.0)*smoothstep(0.55,0.75,abs(normalize(cross(dFdx(vWP),dFdy(vWP))).y))') : ''}\n${rain ? WETNESS : sea ? 'diffuseColor.rgb *= 1.0-0.45*uRain*smoothstep(-0.3,0.7,vWN.y); extra += hazeColor(vec3(0.0,1.0,0.0))*uRain*0.05*smoothstep(0.3,0.9,vWN.y)*bake.g; // nat van de orkaan' : ''}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${snow ? '#define SNOW' : ''}\n${rain ? '#define RAIN' : ''}\n${lava ? '#define LAVA' : ''}\n${sea ? `#define COAST\n#define RUNT ${RUN.toFixed(3)}\n#define UPT ${UP.toFixed(3)}\n${SURF}` : ''}\n${real}\nuniform float uTime; uniform sampler2D tBake,tRock,tSand,tCliff,tGround,tTrack,tMix,tSky,tSoil,tSoilIx; uniform vec3 uSun,uDust; uniform float uLush; uniform vec4 uTone; vec3 groundTone(vec3 c, float mud){ float l=dot(c,vec3(0.35,0.5,0.15)); return mix(c,uTone.rgb*(l/(l+0.2))*mix(vec3(1.0),vec3(0.40,0.36,0.33),mud),uTone.a); } varying vec3 vWP; varying vec3 vWN; varying vec3 vLP;\n${BAKE_UV}\n${AMBIENT}\n${no}${FIRELIGHT}\n${MIRROR}\n${rain ? RINGS : ''}\nuniform float uNight,uRain;\n${hot ? 'uniform sampler2D tSpring;' : ''}\n${pars}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec4 bake = texture2D(tBake, bakeUv(vWP.xz)); vec3 newN = normalize(vWN); vec3 extra = vec3(0.0); float puddle = 0.0;\n${color}\n${tone ? 'diffuseColor.rgb *= 1.0+(1.0-bake.r)*clamp(dot(newN-normalize(vWN),vec3(uSun.x,0.0,uSun.z))*0.9,-0.45,0.5); /* ook schaduw krijgt licht van een kant, zo blijft er structuur */ diffuseColor.rgb = groundTone(diffuseColor.rgb, smoothstep(0.25,0.7,bake.b));' : ''}\n${hot ? SPRING : ''}\n${high ? (ridge ? FIRN_LID : '') + FIRN.replace(ridge ? 'smoothstep(1.5,5.0,e+(n2-0.5)*6.0)' : '\0', 'smoothstep(mix(1.5,-0.5,smoothstep(54.0,66.0,vWP.y)),mix(5.0,0.9,smoothstep(54.0,66.0,vWP.y)),e+(n2-0.5)*6.0)*smoothstep(0.55,0.75,abs(normalize(cross(dFdx(vWP),dFdy(vWP))).y))') : ''}\n${rain ? WETNESS : sea ? 'diffuseColor.rgb *= 1.0-0.45*uRain*smoothstep(-0.3,0.7,vWN.y); extra += hazeColor(vec3(0.0,1.0,0.0))*uRain*0.05*smoothstep(0.3,0.9,vWN.y)*bake.g; // nat van de orkaan' : ''}`)
       .replace('#include <normal_fragment_maps>', normal ? 'normal = normalize((viewMatrix*vec4(newN,0.0)).xyz);' : 'newN = normalize((vec4(normal,0.0)*viewMatrix).xyz);')
       .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= bake.r;')
       .replace('#include <lights_fragment_maps>', '').replace('#include <aomap_fragment>', `${snow ? `reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*vec3(0.27,0.39,0.56) + ${bounced ? 'bounceAt(vWP.xz)*0.45' : 'vec3(0.07,0.12,0.19)*uAmb*(1.0-bake.r)'})*mix(1.0,bake.g,0.85); totalEmissiveRadiance += extra+fireLight(vWP,newN)*diffuseColor.rgb*0.75; //` : ''}reflectedLight.indirectDiffuse = diffuseColor.rgb*(skyLight(newN)*0.35 + ${bounced ? 'bounceAt(vWP.xz)+uLush*vec3(0.10,0.125,0.065)*uAmb*(1.0-bake.r)' : 'mix(vec3(0.26,0.145,0.075)*uDust, vec3(0.20,0.25,0.13), uLush)*uAmb*(1.0-bake.r)'})*bake.g; totalEmissiveRadiance += extra+fireLight(vWP,newN)*diffuseColor.rgb;`);
   };
-  mat.customProgramCacheKey = () => (snow ? 'fs' : rain ? 'fr' : 'f') + (lava ? 'l' : '') + (sea ? 's' : '') + (high ? 'h' : '') + key + no + rk; return mat;
+  mat.customProgramCacheKey = () => (snow ? 'fs' : rain ? 'fr' : 'f') + (lava ? 'l' : '') + (sea ? 's' : '') + (high ? 'h' : '') + (hot ? 'w' : '') + key + no + rk; return mat;
 }
 
 const STRATA = /* glsl */ `
@@ -458,7 +492,9 @@ void mudLook(vec4 so, float k, vec3 N0, vec4 s1, vec4 dt, float mb, vec4 bake, i
 #endif`;
 
 export function terrainMaterial(far, lite = false) {
+  const moves = U.uSpring.value > 0; // grond die na de klap zakt: dezelfde som als Shift.drop
   return patchFast(new THREE.MeshLambertMaterial(), {
+    ...(moves ? { vpars: 'attribute vec2 aS; attribute vec4 aSN; uniform float uShift;', vert: `{ float k = smoothstep(0.0,${FALL.toFixed(2)},uShift-aS.y); transformed.y += aS.x*k; objectNormal = normalize(objectNormal+aSN.xyz*2.0*k); }` } : {}),
     tone: true, key: 'terrain' + far + lite, pars: earth(far) + MUD(false), color: /* glsl */ `
     float rk; vec4 m = texture2D(tMix, bakeUv(vWP.xz)); vec4 s1;
     float edge = bake.a*40.0-16.0; vec4 gd; hid = step(edge,-8.5);
@@ -708,14 +744,16 @@ export function carMaterial(opts, { dirt, wet, rinse, wh, liv, seam, pose, bones
 // Ondiep water: spiegelt de geschilderde lucht, bruin en doorzichtig aan de rand, met schuim en rimpels.
 export function waterMaterial() {
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: U, vertexShader: 'varying vec3 w; void main(){ vec4 p=modelMatrix*vec4(position,1.0); w=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }',
-    fragmentShader: /* glsl */ `varying vec3 w; uniform sampler2D tBake,tGround,tSand,tRock,tSky; uniform vec3 uSun,uSunC,uAmb; uniform float uTime,uLush,uSnow,uLava; ${BAKE_UV} ${HAZE} ${MIRROR}
+    fragmentShader: /* glsl */ `varying vec3 w; uniform sampler2D tBake,tGround,tSand,tRock,tSky; uniform vec3 uSun,uSunC,uAmb; uniform float uTime,uLush,uSnow,uLava,uSpring,uShift; ${BAKE_UV} ${HAZE} ${MIRROR}
 ${noLamps()}${FIRELIGHT}
     void main(){ vec2 b=bakeUv(w.xz); float dep=w.y-texture2D(tGround,b).r; if(dep<0.004) discard; vec4 bk=texture2D(tBake,b); vec3 v=w-cameraPosition; float ds=length(v); vec3 V=v/ds;
       vec4 n1=texture2D(tRock,w.xz*0.10+uTime*vec2(0.020,0.013)), n2=texture2D(tSand,w.xz*0.23-uTime*vec2(0.017,0.026)); vec2 rp=((n1.rg-0.5)*0.34+(n2.rg-0.5)*0.22)*mix(1.0,0.42,uMirror.x); vec3 N=normalize(vec3(rp.x,1.0,rp.y)); vec3 R=reflect(V,N); R.y=max(abs(R.y),0.03);
       float fr=mix(0.04,0.08,uMirror.x)+0.92*pow(1.0-max(dot(-V,N),0.0),mix(5.0,3.6,uMirror.x)); vec3 sk=textureLod(tSky,vec2(atan(R.z,R.x)/6.2831853+0.5,asin(R.y)/3.14159265+0.5),2.0).rgb;
       vec3 body=mix(vec3(0.30,0.19,0.11),vec3(0.075,0.085,0.065),smoothstep(0.0,0.5,dep))*(0.35*uAmb+1.5*bk.r*uSunC); body=mix(body,mix(vec3(0.13,0.095,0.045),vec3(0.030,0.060,0.040),smoothstep(0.0,0.45,dep))*(0.35*uAmb+1.2*bk.r*uSunC),uLush); body=mix(body,mix(vec3(0.13,0.24,0.28),vec3(0.018,0.065,0.085),smoothstep(0.0,0.45,dep))*(0.4*uAmb+1.2*bk.r*uSunC),uSnow); body=mix(body,mix(vec3(0.42,0.36,0.10),vec3(0.035,0.24,0.23),smoothstep(0.0,0.35,dep))*(0.4*uAmb+1.0*bk.r*uSunC),uLava); /* warme bron: turkoois met een gele zwavelrand */ sk*=1.0-0.62*uLush; // in het oerwoud spiegelt vooral het bladerdak
+      if(uSpring>0.5){ /* hete bron: diep blauw in het midden, dan turkoois, groen, geel en oranje naar de kant */ float e=dep+(n1.b-0.5)*0.25; vec3 hb=mix(vec3(0.60,0.24,0.035),vec3(0.62,0.50,0.10),smoothstep(0.02,0.16,e)); hb=mix(hb,vec3(0.16,0.50,0.34),smoothstep(0.16,0.45,e)); hb=mix(hb,vec3(0.035,0.42,0.52),smoothstep(0.45,1.3,e)); hb=mix(hb,vec3(0.010,0.15,0.42),smoothstep(1.8,5.5,e)); body=hb*(0.45*uAmb+1.25*bk.r*uSunC);
+        float boil=smoothstep(-3.4,-0.2,uShift)*(1.0-smoothstep(3.0,7.0,uShift)); if(boil>0.0){ float q=texture2D(tRock,w.xz*0.05+uTime*vec2(0.07,-0.05)).b*0.6+texture2D(tSand,w.xz*0.16-uTime*vec2(0.10,0.06)).b*0.5; body=mix(body,vec3(0.80,0.88,0.90)*(0.4*uAmb+1.1*bk.r*uSunC),smoothstep(0.72-0.40*boil,0.80-0.25*boil,q)*boil); } }
       float foam=smoothstep(0.10,0.0,dep)*smoothstep(0.45,0.62,n1.b*0.6+n2.b*0.4+0.10*sin(uTime*1.3+w.x)); 
-      sk*=0.30+0.42*bk.g; if(ds<160.0){ vec4 mi=mirror(w,R); sk=mix(sk,mi.rgb,mi.a); }
+      sk*=(0.30+0.42*bk.g)*(1.0-0.45*uSpring); if(ds<160.0){ vec4 mi=mirror(w,R); sk=mix(sk,mi.rgb,mi.a); }
       vec3 c=mix(body,sk,fr)+fireLight(w,N)*(body+0.05)+vec3(1.0,0.76,0.48)*uSunC*pow(max(dot(R,uSun),0.0),260.0)*9.0*bk.r; c=mix(c,vec3(0.85,0.74,0.62)*(0.3*uAmb+0.9*bk.r*uSunC),foam*0.55);
       float a=clamp(smoothstep(0.0,0.16,dep)*0.80+fr*0.6+foam*0.4,0.0,0.96)*smoothstep(0.0,0.03,dep); c=mix(c,hazeColor(V),hazeAmount(v,cameraPosition.y)); gl_FragColor=vec4(c,a); }` });
 }

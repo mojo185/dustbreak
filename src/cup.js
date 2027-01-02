@@ -1,4 +1,4 @@
-// Kampioenschap: dertien races, elk met eigen regels, punten per plaats, een stand en prijzen. Geen beeld, zodat Node dit kan testen.
+// Kampioenschap: veertien races, elk met eigen regels, punten per plaats, een stand en prijzen. Geen beeld, zodat Node dit kan testen.
 import { DRIVERS, CUP_BOTS } from './driver.js';
 import { PRIZES } from './garage.js';
 import { rng } from './noise.js';
@@ -17,13 +17,14 @@ export const RACES = [
   { track: 'jungle', light: 'avond', name: 'Alleen monstertrucks', types: ['monster'] },
   { track: 'hemel', light: 'avond', name: 'Rallytrucks tegen buggy\'s', types: ['pickup', 'buggy'] },
   { track: 'vlucht', light: 'dag', name: 'Vrije keuze, door de wolken' },
+  { track: 'ketel', light: 'dag', name: 'Vrije keuze, langs het kokende meer' },
   { track: 'sneeuw', light: 'nacht', name: 'Finale, alles door elkaar' },
 ];
 export const ROUNDS = RACES.map((r) => r.track), POINTS = [10, 8, 6, 5, 4, 3, 2, 1], CUP_LAPS = 2;
 const NAMES = [...DRIVERS.slice(0, CUP_BOTS).map((d) => d.name), 'Jij'], LAST = RACES.length - 1;
 // Waar je voor rijdt is niet altijd bekend. bekend: het model staat erbij en je moet winnen. raadsel: er is iets te winnen, maar niet wat.
 // stil: er staat niets, en toch krijg je iets. Bij de laatste twee is een plek bij de eerste drie genoeg.
-const KINDS = ['bekend', 'bekend', 'raadsel', 'raadsel', 'raadsel', 'raadsel', 'stil', 'stil', 'stil', 'raadsel', 'raadsel', 'raadsel'], PLACE = { bekend: 1, raadsel: 3, stil: 3 };
+const KINDS = ['bekend', 'bekend', 'raadsel', 'raadsel', 'raadsel', 'raadsel', 'stil', 'stil', 'stil', 'raadsel', 'raadsel', 'raadsel', 'raadsel'], PLACE = { bekend: 1, raadsel: 3, stil: 3 };
 
 export class Cup {
   // log = per gereden race de namen in volgorde van aankomst, seed = bepaalt welke prijs waar ligt
