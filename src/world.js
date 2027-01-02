@@ -7,6 +7,7 @@ import { plantTrees, plantPalms, canopyShade, findFalls } from './jungle.js';
 import { Life } from './life.js';
 import { Coast } from './coast.js';
 import { Eruption, rise } from './eruption.js';
+import { Cargo, hasCargo } from './cargo.js';
 import { Sky } from './flight.js';
 import { Cave, River, LIP, bed, cliff } from './cave.js';
 
@@ -370,8 +371,9 @@ export function buildWorld(id = 'ravijn') {
   const falls = T.falls ? findFalls(fords, height) : null, trees = land.plants ? plantTrees({ routes, edgeAt: sampler(edge), height, normal, rocks, spots: [ruin, log, lift].filter(Boolean), fords, falls, lake, wood: land.wood, bare }, land.plants) : [];
   for (const t of trees) if (edge[clamp(Math.round((t.z + HALF) / CELL), 0, N) * W + clamp(Math.round((t.x + HALF) / CELL), 0, N)] < 14) rocks.push({ x: t.x, z: t.z, y: t.y + 0.9, r: Math.max(0.72, t.trunk * 1.25), hidden: true });
   // Publiek, breekbare spullen en losse rotsen. Tenten en busjes komen ook als onzichtbare steen in de lijst.
-  const life = new Life({ routes, main, branches, jumps, fords, bridges, waterAt: coast ? (x, z) => (coast.d(x, z) < 17 ? 1 : waterAt(x, z)) : waterAt, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, trees, arch, belt, ruin, log, lift, pier, falls, cave, gap, flight, bare, hotAt: hot ? sampler(hot) : null, isle: T.isle });
+  const life = new Life({ id, routes, main, branches, jumps, fords, bridges, waterAt: coast ? (x, z) => (coast.d(x, z) < 17 ? 1 : waterAt(x, z)) : waterAt, height, normal, mudAt: sampler(mud), edgeAt: sampler(edge), rocks, trees, arch, belt, ruin, log, lift, pier, falls, cave, gap, flight, bare, hotAt: hot ? sampler(hot) : null, isle: T.isle });
   if (T.cone) life.fury = new Eruption({ main, jumps, height, mudAt: sampler(mud), hotAt: sampler(hot), cone: T.cone }, life, bumps);
+  if (T.gale && hasCargo(id)) life.cargo = new Cargo({ main, height, coast }, life, id);
   const palms = land.palms ? plantPalms({ routes, edgeAt: sampler(edge), height, normal, rocks, coast, life, mudAt: sampler(mud), jumps }, land.palms) : []; for (const t of palms) if (sampler(edge)(t.x, t.z) < 14) rocks.push({ x: t.x, z: t.z, y: t.y + 0.9, r: 0.72, hidden: true });
   const grid = new Map(), key = (x, z) => (Math.floor(x / 8) + 200) * 1000 + Math.floor(z / 8) + 200;
   for (const k of rocks) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = key(k.x + a * 8, k.z + b * 8); (grid.get(q) || grid.set(q, []).get(q)).push(k); }

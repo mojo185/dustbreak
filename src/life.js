@@ -3,6 +3,7 @@
 import { rng, clamp, lerp, smooth } from './noise.js';
 import { G } from './vehicle.js';
 import { inFalls } from './jungle.js';
+import { HELIS, Heli } from './heli.js';
 
 export const PLANK = 0, BARREL = 1, TYRE = 2, CRATE = 3, SIGN = 4; // vormen van losse stukken
 const WOOD = [0x8a6a48, 0x9b7a54, 0x77593c, 0xa58a66], PAINT = [0xb3200d, 0xd9890f, 0x1d5c63, 0xded0b4], DRUM = [0x1d5c63, 0xb3200d, 0xc98a16, 0x4c5a3a];
@@ -15,12 +16,12 @@ function spin(q, w, dt) { const h = dt * 0.5, [a, b, c, d] = q; q[0] += h * (w[0
 export class Life {
   // w = de wereld in aanbouw; stevige dingen (tenten, busjes) komen als onzichtbare steen in w.rocks
   constructor(w) {
-    this.w = w; this.r = rng(1717); this.crowd = []; this.camp = []; this.things = []; this.zones = []; this.boulders = []; this.events = []; this.n3 = [0, 1, 0]; this.active = false; this.fury = null; /* de uitbarsting, zie eruption.js */
+    this.w = w; this.r = rng(1717); this.crowd = []; this.camp = []; this.things = []; this.zones = []; this.boulders = []; this.events = []; this.n3 = [0, 1, 0]; this.active = false; this.fury = null; /* de uitbarsting, zie eruption.js */ this.cargo = null; /* lading uit zee, zie cargo.js */
     this.busy = []; // plekken langs de baan die al bezet zijn: [route, index, meters]
     const M = w.main; this.busy.push([M, 0, 75], [M, M.at(-Math.round(70 / M.step)), 75]); /* de aanloop blijft vrij voor de filmische start */ for (const j of w.jumps) this.busy.push([j.R, j.i, 34]); for (const f of w.fords) this.busy.push([f.R, f.i, 24]); for (const b of w.bridges || []) this.busy.push([b.R, b.i, 34]); for (const b of w.branches) if (b.path) this.busy.push([M, b.from + 14, 40], [M, b.to - 8, 34]); /* monding van een pad vrijhouden */ for (const o of [w.arch, w.belt, w.ruin, w.log, w.lift, w.pier]) if (o) this.busy.push([M, this.index(M, o.x, o.z), 26]);
     if (w.gap) this.busy.push([M, M.at(w.gap.i + Math.round(w.gap.len / M.step)), w.gap.len + 75]); // aanloop en landing van de grote sprong blijven vrij
     if (w.flight) { const F = w.flight, a = F.up.i - Math.round(90 / M.step), n = F.span(a, F.down.land) + Math.round(110 / M.step); this.busy.push([M, M.at(a + (n >> 1)), (n * M.step) / 2]); } // en alles op de bergrug
-    if (w.cave) this.busy.push([M, M.at(w.cave.i0 + (w.cave.n >> 1)), w.cave.len / 2 + 30]); /* geen publiek, spullen of vallende rotsen in de grot */ this.planRocks(); this.planCrowd(); this.planThings(); this.heli = [0, 1].map((k) => ({ k, p: [0, 0, 0], v: [0, 0, 0], yaw: 0, pitch: 0, roll: 0, t: 0, new: true })); this.reset(1);
+    if (w.cave) this.busy.push([M, M.at(w.cave.i0 + (w.cave.n >> 1)), w.cave.len / 2 + 30]); /* geen publiek, spullen of vallende rotsen in de grot */ this.planRocks(); this.planCrowd(); this.planThings(); this.heli = Array.from({ length: HELIS[w.id] || 0 }, (_, k) => new Heli(w, k)); this.reset(1);
   }
   index(R, x, z) { let b = 0, bd = 1e9; for (let i = 0; i < R.n; i++) { const d = (R.x[i] - x) ** 2 + (R.z[i] - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; }
   gap(R, i, k) { const d = Math.abs(i - k); return (R.closed ? Math.min(d, R.n - d) : d) * R.step; }
@@ -72,7 +73,7 @@ export class Life {
     for (let k = 0; k < 3 && this.boulders.length < 70; k++) { const a = this.rr() * 6.28, o = this.stone({ x: b.p[0] + Math.cos(a) * b.r * 0.5, y: b.p[1], z: b.p[2] + Math.sin(a) * b.r * 0.5, r: b.r * (0.28 + this.rr() * 0.12), q: yawQ(a), v: k }, b.zone); o.on = true; o.v = [b.v[0] * 0.6 + Math.cos(a) * 3, 2 + this.rr() * 2, b.v[2] * 0.6 + Math.sin(a) * 3]; this.boulders.push(o); }
   }
   // Liggende en rollende stenen in de buurt, voor rijders die eromheen willen sturen
-  near(x, z, room) { let n = 0; if (this.active) for (const b of this.boulders) if (b.on && !b.fly && b.p[1] - this.w.height(b.p[0], b.p[2]) < 4 && (b.p[0] - x) ** 2 + (b.p[2] - z) ** 2 < (b.r + room) ** 2) n = Math.max(n, b.r); return this.fury ? Math.max(n, this.fury.near(x, z, room)) : n; }
+  near(x, z, room) { let n = 0; if (this.active) for (const b of this.boulders) if (b.on && !b.fly && b.p[1] - this.w.height(b.p[0], b.p[2]) < 4 && (b.p[0] - x) ** 2 + (b.p[2] - z) ** 2 < (b.r + room) ** 2) n = Math.max(n, b.r); if (this.cargo?.live) n = Math.max(n, this.cargo.near(x, z, room)); return this.fury ? Math.max(n, this.fury.near(x, z, room)) : n; }
 
   // ---------- publiek ----------
   planCrowd() {
@@ -129,7 +130,7 @@ export class Life {
   // Nieuwe race: alles staat weer overeind
   reset(seed) {
     this.rr = rng(seed * 7919 + 3); this.events.length = 0; this.active = false; for (const z of this.zones) { z.done = false; z.seen = -1; } this.boulders = this.zones.flatMap((z) => z.stones.map((s) => this.stone(s, z)));
-    for (const o of this.things) this.stand(o); for (const h of this.heli) h.new = true; this.fury?.reset(seed);
+    for (const o of this.things) this.stand(o); for (const h of this.heli) h.new = true; this.fury?.reset(seed); this.cargo?.reset(seed);
   }
   stand(o) { o.broken = false; o.awake = 0; for (const p of o.pieces) { p.p = [...p.home]; p.q = [...p.hq]; p.v = [0, 0, 0]; p.w = [0, 0, 0]; p.awake = false; } } // weer overeind
   smash(o, c) {
@@ -149,7 +150,7 @@ export class Life {
     const pl = race.player;
     // rotsen: los zodra de speler er precies op tijd bij is. Per keer dat hij langskomt een kans, en elke plek hooguit een keer per race.
     if (race.time > 5 && !pl.wrecked && !pl.finished) for (const z of this.zones) if (!z.done && z.seen !== pl.lap && pl.route === z.R && pl.speed > 9) { const d = ((z.i - pl.idx + z.R.n) % z.R.n) * z.R.step; if (d > 25 && d < 160 && d / pl.speed < z.time + 0.75) { z.seen = pl.lap; if (d / pl.speed > z.time * 0.6 && this.rr() < 0.62) this.drop(z); } }
-    this.fury?.step(dt, race);
+    this.fury?.step(dt, race); this.cargo?.step(dt, race);
     if (this.active) for (let i = this.boulders.length; i--; ) {
       const b = this.boulders[i]; if (!b) continue; if (b.wait > 0 && (b.wait -= dt) <= 0) this.push(b, b.zone, this.rr()); if (!b.on || b.fly) continue; if (!b.still) { this.roll(b, dt); if (b.still) { this.crumble(b); continue; } }
       for (const c of race.cars) this.bump(c, b);
@@ -173,15 +174,5 @@ export class Life {
   }
 
   // ---------- helikopters ----------
-  // De eerste hangt rond de speler en scheert soms over hem heen, de tweede volgt de koploper. Bij bouwwerken over de baan klimmen ze op tijd.
-  fly(dt, race) {
-    const { w } = this, high = w.trees.length ? 25 : 15; if (!(dt > 0)) return;
-    for (const h of this.heli) {
-      h.t += dt; const lead = race.order[0], c = h.k ? ((lead.isPlayer && race.order[1]) || lead) : race.player, R = c.route, off = h.k ? 30 + 26 * Math.sin(h.t * 0.17 + 2) : 32 + 46 * Math.sin(h.t * 0.23 + 0.6), sp = c.wrecked ? 0 : Math.max(0, c.speed), i = R.at(c.idx + Math.round((off + sp * 1.05) / R.step)), j = R.at(i + 6), lat = (h.k ? 9 : 6.5) * Math.sin(h.t * 0.31 + h.k * 3);
-      let y = R.y[i] + high + (h.k ? 9 : 0) + 2.5 * Math.sin(h.t * 0.4); for (const o of [w.arch, w.belt, w.ruin, w.log, w.lift, w.pier]) if (o) { const d = Math.hypot(o.x - h.p[0], o.z - h.p[2]); y = Math.max(y, lerp(o.y + 36, y, smooth(40, 95, d))); } if (w.cave && !w.cave.far(h.p[0], h.p[2], 95)) y = Math.max(y, w.cave.R.y[w.cave.i0] + w.cave.high + 14); { const g = w.main, d = Math.hypot(g.x[0] - h.p[0], g.z[0] - h.p[2]); y = Math.max(y, lerp(g.y[0] + 17, y, smooth(8, 40, d))); }
-      const T = [R.x[i] - R.tz[i] * lat, y, R.z[i] + R.tx[i] * lat], om = 1.9; if (h.new) { h.p = [...T]; h.v = [0, 0, 0]; h.yaw = Math.atan2(R.tx[i], R.tz[i]); h.pitch = h.roll = 0; h.new = false; }
-      const a = [0, 1, 2].map((k) => clamp((T[k] - h.p[k]) * om * om - 2 * om * h.v[k], -38, 38)); for (let k = 0; k < 3; k++) { h.v[k] += a[k] * dt; h.p[k] += h.v[k] * dt; } let g = -99; for (const q of [0, 0.5, 1]) g = Math.max(g, w.height(h.p[0] + h.v[0] * q, h.p[2] + h.v[2] * q)); if (h.p[1] < g + 9) { h.p[1] += (g + 9 - h.p[1]) * Math.min(1, dt * 4); h.v[1] = Math.max(h.v[1], 0); }
-      const vh = Math.hypot(h.v[0], h.v[2]), yaw = vh > 5 ? Math.atan2(h.v[0], h.v[2]) : Math.atan2(c.p[0] - h.p[0], c.p[2] - h.p[2]), d = Math.atan2(Math.sin(yaw - h.yaw), Math.cos(yaw - h.yaw)); h.yaw += clamp(d, -1.6, 1.6) * Math.min(1, dt * 1.8); const s = Math.sin(h.yaw), q = Math.cos(h.yaw), af = a[0] * s + a[2] * q, al = a[0] * q - a[2] * s, e = Math.min(1, dt * 3); h.pitch += (clamp(vh * 0.005 + af * 0.013, -0.35, 0.45) - h.pitch) * e; h.roll += (clamp(-al * 0.022, -0.5, 0.5) - h.roll) * e;
-    }
-  }
+  fly(dt, race) { for (const h of this.heli) h.fly(dt, race); }
 }

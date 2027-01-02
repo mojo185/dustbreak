@@ -65,7 +65,7 @@ export class Recorder {
 }
 
 // ---------- de mooiste momenten ----------
-const WHY = { oververhit: 'Motor ontploft', geramd: 'Van de baan geramd', 'door jou': 'Door jou uitgeschakeld', dak: 'Op zijn dak', val: 'Gevallen', geplet: 'Geplet', steen: 'Geraakt door een rots', wand: 'Vol op de wand', rots: 'Tegen de rotsen', lava: 'Verbrand in de lava' };
+const WHY = { oververhit: 'Motor ontploft', geramd: 'Van de baan geramd', 'door jou': 'Door jou uitgeschakeld', dak: 'Op zijn dak', val: 'Gevallen', geplet: 'Geplet', steen: 'Geraakt door een rots', wand: 'Vol op de wand', rots: 'Tegen de rotsen', lava: 'Verbrand in de lava', container: 'Tegen een container', boot: 'Tegen een boot' };
 export function highlights(rec, max = 6) {
   const { race, events } = rec, me = race.player.id, all = [], speed = (id, t) => Math.hypot(...rec.at(id, Math.max(rec.start, t)).v), next = (id, t, k) => events.find((x) => x.id === id && x.T > t && x.e.t === k)?.T ?? 1e9, who = (x) => `${race.cars[x.id].name}, ronde ${clamp(x.lap + 1, 1, race.laps)}`;
   for (const x of events) {
@@ -92,7 +92,7 @@ export function highlights(rec, max = 6) {
 export class Director {
   constructor(rec, clip, seed = 1) {
     this.rec = rec; this.clip = clip; this.w = rec.race.world; this.r = rng(seed * 131 + 7); this.big = Math.max(1, rec.race.cars[clip.id].spec.view.big * 0.92); this.end = Math.min(rec.end, clip.to + 0.3);
-    const p = rec.at(clip.id, clip.key).p, near = (l, m) => l.filter((o) => (o.x - p[0]) ** 2 + (o.z - p[2]) ** 2 < m * m), W = this.w; this.rocks = near(W.rocks, 110).filter((k) => k.r > 0.5); this.trees = near(W.trees, 110); this.folk = near(W.life?.crowd || [], 60); this.big3 = [W.arch, W.belt, W.ruin, W.log, W.lift].filter(Boolean); this.things = near(W.life?.things || [], 60);
+    const p = rec.at(clip.id, clip.key).p, near = (l, m) => l.filter((o) => (o.x - p[0]) ** 2 + (o.z - p[2]) ** 2 < m * m), W = this.w; this.rocks = near(W.rocks, 110).filter((k) => k.r > 0.5); for (const s of W.life?.cargo?.items || []) if (s.hit !== null && s.hit < clip.key + 1) for (const k of [-0.6, 0, 0.6]) this.rocks.push({ x: s.x + Math.sin(s.face) * s.half[2] * k, z: s.z + Math.cos(s.face) * s.half[2] * k, y: s.rest.p[1], r: 1.9 }); this.trees = near(W.trees, 110); this.folk = near(W.life?.crowd || [], 60); this.big3 = [W.arch, W.belt, W.ruin, W.log, W.lift].filter(Boolean); this.things = near(W.life?.things || [], 60);
     const cut = clip.kind === 'crash' ? clip.key - 0.8 : clip.up - 0.12, two = cut - clip.from > 0.7; this.shots = two ? [this.ride(clip.from, cut), this.stand(cut, clip.to)] : [this.stand(clip.from, clip.to)];
     this.shots = this.shots.map((s, i) => s || this.ride(...(two ? (i ? [cut, clip.to] : [clip.from, cut]) : [clip.from, clip.to])));
   }

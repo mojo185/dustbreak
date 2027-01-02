@@ -39,7 +39,7 @@ export class Race {
   respawn(c) {
     const R = c.route; let i = R.at(c.idx - 2), best = 0; const lava = this.world.lavaAt; if (lava) for (let k = 0; k < 30 && [0, 6, 14].some((d) => lava(R.x[R.at(i + d)], R.z[R.at(i + d)]) > 0.1); k++) i = R.at(i + 1); if (this.world.gap) { const g = this.world.gap, d = g.ahead(R, i); if (d < 55 && d > -g.len - 14) i = R.at(g.i + Math.round((g.len + 14) / R.step)); } /* niet voor of in het ravijn, maar aan de overkant: van stilstand haal je de sprong niet */ if (this.world.flight && R === this.world.main) i = c.idx = this.world.flight.back(i); // niet in de lava terugzetten, maar erachter
     // vrije plek kiezen
-    for (const s of [0, 3, -3, 5, -5]) { const x = R.x[i] + R.tz[i] * s, z = R.z[i] - R.tx[i] * s; if (!this.cars.some((o) => o !== c && Math.hypot(o.p[0] - x, o.p[2] - z) < 5) && !this.world.life?.near(x, z, 3)) { best = s; break; } }
+    for (const s of [0, 3, -3, 5, -5]) { const x = R.x[i] + R.tz[i] * s, z = R.z[i] - R.tx[i] * s; if (!this.cars.some((o) => o !== c && Math.hypot(o.p[0] - x, o.p[2] - z) < 5) && !(this.world.life && [0, 9, 18, 30].some((d) => (d === 0 || this.world.life.cargo?.live) && this.world.life.near(x + R.tx[i] * d, z + R.tz[i] * d, d ? 2 : 3)))) { best = s; break; } }
     c.place(R.x[i] + R.tz[i] * best, R.z[i] - R.tx[i] * best, R.tx[i], R.tz[i]);
     const s = 14; c.v = [R.tx[i] * s, 0, R.tz[i] * s]; c.ghost = 1.6; c.off = 0; c.lat = best; c.ai.reset(); c.respawns++; c.events.push({ t: 'respawn' });
   }
