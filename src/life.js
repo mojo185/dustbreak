@@ -43,7 +43,7 @@ export class Life {
       f.trees = w.trees.filter((t) => Math.hypot(t.x - f.x, t.z - f.z) < 42); f.stones = Array.from({ length: 5 }, (_, k) => { const a = (k - 2) * 2.1 + (r() - 0.5), size = [1.25, 0.95, 1.05, 0.55, 0.5][k], x = f.x + f.R.tx[f.i] * a, z = f.z + f.R.tz[f.i] * a; return { x, z, y: w.height(x, z) + size * 0.8, r: size * (0.9 + r() * 0.2), q: yawQ(r() * 6.28), v: k % 3 }; });
       // proef: hoeveel stenen halen de baan, en na hoeveel tijd?
       let first = 99, hits = 0, stay = 0; for (const o of f.stones) { const b = this.stone(o, f); this.push(b, f, 0.5); let on = false; for (let t = 0; t < 7 && !b.still; t += 1 / 60) { this.roll(b, 1 / 60); if (!on && w.edgeAt(b.p[0], b.p[2]) < -1) { on = true; hits++; first = Math.min(first, t); } } if (b.r >= 0.7 && w.edgeAt(b.p[0], b.p[2]) < 0) stay++; }
-      this.events.length = 0; if (hits < 2 || first > 5 || (w.gap && stay > 1)) continue; f.time = first; this.zones.push(f); this.busy.push([f.R, f.i, 30]);
+      this.events.length = 0; if (hits < 2 || first > 5 || (w.gap && stay > 1) || (stay && w.routes.some((R) => R.firm && R.x.some((x, k) => Math.hypot(x - f.x, R.z[k] - f.z) < 30)))) continue; /* naast een pad mag niets blijven liggen */ f.time = first; this.zones.push(f); this.busy.push([f.R, f.i, 30]);
     }
   }
   stone(o, zone) { return { p: [o.x, o.y, o.z], q: [...o.q], v: [0, 0, 0], w: [0, 0, 0], r: o.r, shape: o.v, zone, on: false, still: false, rest: 0, dust: 0, mass: 11000 * o.r ** 3 * (o.r < 0.7 ? 0.35 : 1) }; }

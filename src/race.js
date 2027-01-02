@@ -25,12 +25,13 @@ export class Race {
   track(c) {
     const { main, branches } = this.world, R = c.route;
     const look = (Q, from, lo, hi) => { let b = Q.at(from), bd = 1e9; for (let k = lo; k <= hi; k++) { const i = Q.at(from + k), d = (Q.x[i] - c.p[0]) ** 2 + (Q.z[i] - c.p[2]) ** 2; if (d < bd) { bd = d; b = i; } } return [b, bd]; };
+    const above = (Q, j) => Q.dek && j >= Q.dek[0] && j <= Q.dek[1] && Q.y[j] - main.y[look(main, Math.round(lerp(Q.from, Q.to, j / Q.n)), -25, 25)[0]] > 3.2; // ligt dit stuk als dek boven de weg?
     let [i, d] = look(R, c.idx, -5, 9);
     if (R === main) {
-      for (const branch of branches) if (i >= branch.from + 4 && i < branch.to - 4) { const [bi, bd] = look(branch, Math.round((i - branch.from) / (branch.to - branch.from) * branch.n), -60, 60); if (bd + 9 < d && bi > 8) { c.route = branch; i = bi; d = bd; } }
+      for (const branch of branches) if (i >= branch.from + 4 && i < branch.to - 4) { const [bi, bd] = look(branch, Math.round((i - branch.from) / (branch.to - branch.from) * branch.n), -60, 60); if (bd + 9 < d && bi > 8 && !(branch.dek && above(branch, bi) && c.p[1] < branch.y[bi] - 1)) { c.route = branch; i = bi; d = bd; } }
     } else {
       const [mi, md] = look(main, Math.round(lerp(R.from, R.to, i / R.n)), R.path ? -25 : -70, R.path ? 25 : 70);
-      if (i >= R.n - 3 || md + 9 < d) { c.route = main; i = mi; d = md; }
+      if (i >= R.n - 3 || (md + 9 < d && !(R.dek && c.p[1] > R.y[i] - 1 && d < (R.w[i] + 2) ** 2 && above(R, i)))) { c.route = main; i = mi; d = md; }
     }
     c.idx = i; c.dist = Math.sqrt(d); c.lat = (c.p[0] - c.route.x[i]) * c.route.tz[i] - (c.p[2] - c.route.z[i]) * c.route.tx[i]; // + = links van het midden
     const pr = c.route.prog[i]; if (c.prog > 0.8 && pr < 0.2) c.lap++; else if (c.prog < 0.2 && pr > 0.8) c.lap--; c.prog = pr; c.total = c.lap + pr;
@@ -39,8 +40,8 @@ export class Race {
   respawn(c) {
     const R = c.route; let i = R.at(c.idx - 2), best = 0; const lava = this.world.lavaAt; if (lava) for (let k = 0; k < 30 && [0, 6, 14].some((d) => lava(R.x[R.at(i + d)], R.z[R.at(i + d)]) > 0.1); k++) i = R.at(i + 1); if (this.world.gap) { const g = this.world.gap, d = g.ahead(R, i); if (d < 55 && d > -g.len - 14) i = R.at(g.i + Math.round((g.len + 14) / R.step)); } /* niet voor of in het ravijn, maar aan de overkant: van stilstand haal je de sprong niet */ if (this.world.flight && R === this.world.main) i = c.idx = this.world.flight.back(i); // niet in de lava terugzetten, maar erachter
     // vrije plek kiezen
-    for (const s of [0, 3, -3, 5, -5]) { const x = R.x[i] + R.tz[i] * s, z = R.z[i] - R.tx[i] * s; if (!this.cars.some((o) => o !== c && Math.hypot(o.p[0] - x, o.p[2] - z) < 5) && !this.world.life?.near(x, z, 3)) { best = s; break; } }
-    c.place(R.x[i] + R.tz[i] * best, R.z[i] - R.tx[i] * best, R.tx[i], R.tz[i]);
+    const dek = R.dek && i >= R.dek[0] && i <= R.dek[1]; for (const s of dek ? [0, 2, -2] : [0, 3, -3, 5, -5]) { const x = R.x[i] + R.tz[i] * s, z = R.z[i] - R.tx[i] * s; if (!this.cars.some((o) => o !== c && Math.hypot(o.p[0] - x, o.p[2] - z) < 5) && !this.world.life?.near(x, z, 3)) { best = s; break; } }
+    c.place(R.x[i] + R.tz[i] * best, R.z[i] - R.tx[i] * best, R.tx[i], R.tz[i], dek ? R.y[i] + 0.1 : null);
     const s = 14; c.v = [R.tx[i] * s, 0, R.tz[i] * s]; c.ghost = 1.6; c.off = 0; c.lat = best; c.ai.reset(); c.respawns++; c.events.push({ t: 'respawn' });
   }
   // De orkaan volgt de koploper. Hij komt en gaat rustig, en valt snel weg als je hem uitzet

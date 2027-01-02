@@ -21,7 +21,9 @@ export const TRACKS = {
       [0, [-330, 175], 2.6, 26, 7, 1], [0, [-246, -150], 2.2], [1, [35, 120], 2.2, 20, 6], [1, [-90, 28], 3.0, 22, 7, -1],
     ],
     mud: [[[215, 160], [245, 285]], [[-368, 95], [-330, -52]], [[-262, -285], [-190, -325]]],
-    paths: [{ mud: 0, side: -1, pre: 52, post: 52, off: 19 }, { mud: 2, side: 1, pre: 64, post: 52, off: 23, ease: 66 }],
+    paths: [
+      { mud: 0, side: 1, pre: 70, post: 120, bord: 'RICHEL', line: [[0, 0], [0.36, 27], [0.66, 19], [1, 0]], hoog: [[0, 0], [0.17, 0], [0.42, 8], [0.66, 7], [1, 6]], hops: [[0.66, 1.3, 20, 10, 6]] },
+      { mud: 2, side: 1, pre: 64, post: 64, bord: 'BULTEN', w: 5, line: [[0, 0], [0.30, 22], [0.70, 22], [1, 0]], hoog: [[0, 0], [0.2, 0.5], [0.32, 3], [0.68, 3], [0.9, 0], [1, 0]], hops: [[0.36, 1.9, 17, 9], [0.53, 2.1, 17, 9], [0.70, 1.9, 17, 9]] }],
     fords: [[[-95, -337]], [[248, 228], 15], [[-357, 5], 15]],
     arch: [318, -230],
     land: { mesa: 0, tall: 1, dune: 1, step: 11, rocks: 1250, bush: 1,
@@ -50,7 +52,9 @@ export const TRACKS = {
       [1, [148, -165], 2.4, 20, 6], [1, [180, -45], 2.6, 22, 7, 1],
     ],
     mud: [[[-70, 135], [45, 100]], [[-85, -302], [0, -312]], [[325, -60], [268, 10]]],
-    paths: [{ mud: 0, side: -1, ease: 66 }, { mud: 1, side: -1, pre: 52, post: 44 }],
+    paths: [
+      { mud: 0, side: -1, pre: 80, post: 66, bord: 'STEIGER', w: 5, dek: 'staal', line: [[0, 0], [0.24, 18], [0.40, 18], [0.74, -17], [0.80, -17], [1, 0]], hoog: [[0, 0], [0.17, 0], [0.38, 7.4], [0.68, 7.4], [0.86, 0.3], [1, 0]] },
+      { mud: 1, side: -1, pre: 52, post: 44 }],
     fords: [[[-300, 60], 13], [[15, 142], 14], [[290, 205], 16]],
     arch: null, belt: [-300, 268], // lopende band over de baan
     land: { mesa: 0.06, tall: 0.62, dune: 0.55, step: 7, rocks: 620, bush: 0.3,
@@ -74,8 +78,12 @@ export const TRACKS = {
       [0, [150, 333], 2.6, 28, 8], [0, [338, 180], 2.6, 26, 7, -1], [0, [195, 58], 3.0, 26, 7], [0, [-80, 60], 2.4], [0, [105, -58], 2.6, 24, 7, 1],
       [0, [330, -225], 2.6, 26, 7], [0, [-95, -172], 2.6, 24, 7], [0, [-345, -265], 2.6, 26, 7, 1], [0, [-245, 55], 2.4], [1, [246, -160], 2.2, 20, 6], [1, [90, -216], 2.2, 20, 7, -1],
     ],
-    mud: [[[125, 105], [70, 175]], [[-42, -3], [50, -52]], [[355, -130], [345, -190]], [[90, -312], [20, -262]], [[-366, -156], [-335, -75]], [[-290, 160], [-335, 230]]],
-    paths: [{ mud: 0, side: 1, pre: 42, post: 42, off: 23, ease: 66 }, { mud: 1, side: 1, pre: 65, post: 45, off: 18, ease: 90 }, { mud: 4, side: -1, pre: 48, post: 62, ease: 72 }, { mud: 5, side: -1, off: 23, ease: 66 }],
+    mud: [[[125, 105], [62, 177]], [[-42, -3], [50, -52]], [[355, -130], [345, -190]], [[90, -312], [20, -262]], [[-366, -156], [-335, -75]], [[-290, 160], [-335, 230]]],
+    paths: [
+      { mud: 0, side: -1, pre: 76, post: 78, bord: 'VLONDER', w: 5, dek: 'hout', line: [[0, 0], [0.264, 17.1], [0.31, 16.8], [0.69, -16.8], [0.73, -16.8], [1, 0]], hoog: [[0, 0], [0.17, 0], [0.325, 7.2], [0.667, 7.2], [0.916, 0.3], [1, 0]] },
+      { mud: 1, side: 1, pre: 65, post: 45, off: 18, ease: 90 },
+      { mud: 4, side: -1, pre: 62, post: 92, bord: 'RICHEL', line: [[0, 0], [0.26, 24], [0.56, 25], [0.94, 0]], hoog: [[0, 0], [0.17, 0], [0.42, 9], [0.70, 9], [1, 9]], hops: [[0.68, 1.6, 20, 8, 9]] },
+      { mud: 5, side: -1, bord: 'BEEK', w: 5.5, line: [[0, 0], [0.30, 23], [0.70, 23], [1, 0]], hoog: [[0, 0], [0.3, 0.9], [0.7, 0.9], [1, 0]], plas: [[0.38, 11], [0.64, 11]] }],
     fords: [[[15, 187], 17], [[245, -312], 16], [[-262, -285], 16], [[-262, 330], 17]],
     arch: null, log: [-78, 30], ruin: [302, 82], falls: true, // omgevallen woudreus en tempelpoort over de baan, waterval bij de plas met de hoogste oever
     // plants: aantal bomen; erode: hoe diep regen de hellingen uitslijt; kinds: hoe sterk de ondergrond wisselt; dust: hoeveel er stuift; lush: 1 = begroeid, met groene grond en bemoste rots
@@ -102,7 +110,10 @@ export const TRACKS = {
       [0, [52, -250], 2.6, 26, 7], [0, [-136, -205], 2.4], [0, [-325, -100], 2.8, 26, 7, 1], [0, [-164, 70], 2.6, 26, 7], [1, [-328, 82], 2.0, 20, 6],
     ],
     mud: [[[196, 128], [92, 168]], [[300, -88], [356, -190]], [[-330, -320], [-388, -205]], [[-196, 132], [-272, 147]]], // langs de laatste modder loopt de hoge route
-    paths: [{ mud: 0, side: 1, off: 22, ease: 66 }, { mud: 1, side: -1, off: 22, ease: 66 }, { mud: 2, side: -1, off: 22, ease: 66 }],
+    paths: [
+      { mud: 0, side: 1, pre: 80, post: 110, bord: 'VLONDER', w: 5, dek: 'hout', line: [[0, 0], [0.268, 18.5], [0.383, 17.2], [0.576, 6], [0.732, 16.5], [0.782, 16.6], [1, 0]], hoog: [[0, 0], [0.17, 0], [0.354, 7.2], [0.716, 7.2], [0.967, 0], [1, 0]] },
+      { mud: 1, side: -1, off: 22, ease: 66 },
+      { mud: 2, side: 1, pre: 90, post: 64, bord: 'KLIFPAD', line: [[0, 0], [0.3, 19.3], [0.524, 17], [0.94, 0]], hoog: [[0, 0], [0.17, 0], [0.42, 10], [0.70, 10], [1, 10]], hops: [[0.70, 1.6, 20, 8, 10]] }],
     fords: [[[-60, -170], 14], [[-215, -27], 15]],
     arch: [298, -304], pier: [165, 334], tower: [432, 262], wreck: [-62, 356], // natuurlijke boog, pier over het strand, vuurtoren en een gestrand schip
     land: { mesa: 0.02, tall: 0.5, dune: 1.35, step: 8, rocks: 420, bush: 0.7, palms: 190, kinds: 0.5, dust: 0.8,
@@ -128,8 +139,12 @@ export const TRACKS = {
       [0, [235, 325], 2.6, 28, 8], [0, [322, 125], 2.6, 26, 7], [0, [343, -85], 3.0, 28, 8, 1], [0, [190, -360], 3.2, 28, 8], [0, [66, -158], 2.8, 26, 7, -1],
       [0, [-103, 75], 2.4], [0, [-140, -315], 2.6, 26, 7], [0, [-385, -175], 2.6, 26, 7, 1], [0, [-335, 160], 2.4], [1, [-149, -196], 2.0, 20, 6], [1, [-304, -196], 2.0, 22, 9, -1],
     ],
-    mud: [[[338, 260], [345, 160]], [[308, -188], [288, -272]], [[78, -306], [40, -196]], [[-95, -150], [-85, -235]], [[-345, -320], [-385, -245]], [[-220, 0], [-235, 85]]],
-    paths: [{ mud: 0, side: -1, post: 116 }, { mud: 1, side: 1, pre: 65, post: 65, off: 22, ease: 56 }, { mud: 2, side: -1, pre: 44, post: 104, off: 20, ease: 84 }, { mud: 5, side: 1, pre: 48, post: 52, ease: 66 }],
+    mud: [[[338, 260], [341, 149]], [[308, -188], [288, -272]], [[78, -306], [40, -196]], [[-95, -150], [-85, -235]], [[-345, -320], [-385, -245]], [[-220, 0], [-235, 85]]],
+    paths: [
+      { mud: 0, side: 1, w: 5.2, pre: 64, post: 116, bord: 'RICHEL', line: [[0, 0], [0.30, 21], [0.54, 18], [0.90, 0]], hoog: [[0, 0], [0.18, 0], [0.45, 7], [0.62, 7], [1, 7]], hops: [[0.62, 1.2, 18, 8, 7]] },
+      { mud: 1, side: 1, pre: 65, post: 65, off: 22, ease: 56 },
+      { mud: 2, side: -1, pre: 70, post: 95, bord: 'IJSGEUL', ijs: true, w: 5.2, line: [[0, 0], [0.34, 20], [0.672, 28], [1, 0]], hoog: [[0, 0], [0.17, 0], [0.30, -3.5], [0.62, -3.5], [0.82, 0], [1, 0]] },
+      { mud: 5, side: 1, pre: 78, post: 100, bord: 'HOUTEN BRUG', w: 5, dek: 'hout', line: [[0, 0], [0.291, 17.7], [0.443, 20.2], [0.736, -16.5], [0.786, -16.5], [1, 0]], hoog: [[0, 0], [0.17, 0], [0.375, 7.2], [0.69, 7.2], [0.89, 0.3], [1, 0]] }],
     fords: [[[125, -334], 14], [[-255, -352], 16], [[-352, 195], 15]],
     arch: [-91, -20], lift: [95, 334], // boog van ijs en een stoeltjeslift over de baan
     lake: [85, 62, 132, 104], // bevroren meer: midden en halve maten
@@ -156,7 +171,10 @@ export const TRACKS = {
       [0, [20, -386], 2.8, 30, 9], [0, [-345, -302], 2.6, 26, 7], [0, [-365, 95], 2.6, 26, 7, 1], [1, [-240, 74], 2.2, 20, 6],
     ],
     mud: [[[225, 338], [303, 262]], [[347, -128], [388, -190]], [[-322, 306], [-262, 350]]],
-    paths: [{ mud: 0, side: -1, off: 21 }, { mud: 1, side: 1 }, { mud: 2, side: -1, pre: 50, ease: 60 }],
+    paths: [
+      { mud: 0, side: -1, post: 69, pre: 84, bord: 'BULTEN', w: 5, line: [[0, 0], [0.368, 19.5], [0.695, 27], [1, 0]], hoog: [[0, 0], [0.18, 0.5], [0.32, 3], [0.70, 3], [0.9, 0], [1, 0]], hops: [[0.36, 1.9, 17, 9], [0.53, 2.1, 17, 9], [0.70, 1.9, 17, 9]] },
+      { mud: 1, side: 1 },
+      { mud: 2, side: -1, pre: 75, post: 71, bord: 'STALEN BRUG', w: 5, dek: 'staal', line: [[0, 0], [0.31, 18.6], [0.36, 18.6], [0.51, 11.5], [0.65, 18.6], [0.69, 18.6], [1, 0]], hoog: [[0, 0], [0.17, 0], [0.37, 7], [0.66, 7], [0.88, 0], [1, 0]] }],
     // warme bronnen: hier koelt de motor af, steeds kort na een stuk met lava
     fords: [[[332, -88], 15], [[-255, -345], 16], [[-347, 25], 15], [[-185, 360], 16]],
     // bruggen over de lavastromen: route en plek
@@ -193,8 +211,12 @@ export const TRACKS = {
       [0, [150, 340], 2.6, 28, 8], [0, [343, 170], 2.6, 26, 7, -1], [0, [366, -30], 2.8, 26, 7], [0, [275, -318], 2.4, 28, 8], [0, [150, 12], 2.4, 30, 9, 0, 1],
       [0, [-292, 66], 2.6, 26, 7], [0, [-296, -140], 2.4], [0, [-392, 62], 2.3, 26, 7], [0, [-285, 342], 2.6, 26, 7],
     ],
-    mud: [[[260, 305], [335, 215]], [[368, -100], [368, -234]], [[-272, 215], [-286, 105]], [[-393, 126], [-388, 252]]],
-    paths: [{ mud: 0, side: -1, off: 21, ease: 66 }, { mud: 1, side: 1, off: 21, ease: 66 }, { mud: 2, side: -1, off: 21, ease: 66, pre: 48, post: 50 }, { mud: 3, side: 1, off: 18, ease: 50 }],
+    mud: [[[260, 305], [342, 196]], [[368, -100], [368, -234]], [[-272, 215], [-286, 105]], [[-393, 126], [-388, 252]]],
+    paths: [
+      { mud: 0, side: -1, pre: 92, post: 130, bord: 'VLONDER', w: 5, dek: 'hout', line: [[0, 0], [0.25, 17.2], [0.30, 17], [0.48, 7.5], [0.66, 16.5], [0.83, 17], [1, 0]], hoog: [[0, 0], [0.17, 0], [0.34, 7.2], [0.66, 7.2], [0.84, 0.5], [1, 0]] },
+      { mud: 1, side: 1, pre: 66, post: 90, bord: 'RICHEL', line: [[0, 0], [0.24, 24], [0.60, 25], [0.94, 0]], hoog: [[0, 0], [0.17, 0], [0.42, 10], [0.72, 10], [1, 10]], hops: [[0.71, 1.6, 20, 8, 10]] },
+      { mud: 2, side: -1, off: 21, ease: 66, pre: 48, post: 50 },
+      { mud: 3, side: 1, post: 80, pre: 80, bord: 'BEEK', w: 5.5, line: [[0, 0], [0.285, 18], [0.711, 18.5], [1, 0]], hoog: [[0, 0], [0.3, 0.9], [0.7, 0.9], [1, 0]], plas: [[0.38, 11], [0.64, 11]] }],
     fords: [[[100, -232], 14], [[-164, 88], 10], [[-399, -18], 14]],
     arch: null,
     // grot langs de hoofdbaan, met een open raam achter de grote waterval. side: kant van het raam, zie cave.js
@@ -223,7 +245,10 @@ export const TRACKS = {
     // gap: de grote sprong. at = rand van de schans, len = hoe breed het ravijn daar is, head = hoe ver het naast de baan de berg in loopt, h en up = hoogte en oploop van de schans, drop = hoeveel lager je landt
     gap: { at: [-388, -62], len: 54, head: 46, h: 5, up: 36, drop: 4 },
     mud: [[[262, 310], [332, 232]], [[-198, 158], [-205, 48]], [[98, 72], [20, 152]]],
-    paths: [{ mud: 0, side: -1, off: 21, ease: 66 }, { mud: 1, side: -1, off: 21, ease: 66 }, { mud: 2, side: 1, off: 21, ease: 66 }],
+    paths: [
+      { mud: 0, side: -1, w: 5, line: [[0, 0], [0.29, 21], [0.71, 21], [1, 0]], hoog: [[0, 0], [0.17, 0], [0.35, 4], [0.65, 4], [0.9, 0], [1, 0]] },
+      { mud: 1, side: 1, pre: 66, post: 66, bord: 'GALERIJ', w: 5.5, dek: 'hout', line: [[0, 0], [0.27, 19], [0.73, 19], [1, 0]], hoog: [[0, 0], [0.22, 0.4], [0.40, 2.5], [0.60, 2.5], [0.78, 0.4], [1, 0]] },
+      { mud: 2, side: -1, pre: 66, post: 92, bord: 'RICHEL', line: [[0, 0], [0.25, 24], [0.58, 25], [0.94, 0]], hoog: [[0, 0], [0.17, 0], [0.42, 9], [0.70, 9], [1, 9]], hops: [[0.70, 1.6, 20, 8, 9]] }],
     fords: [[[225, -334], 14], [[-100, -92], 13]],
     arch: null, huts: [[60, 350], [-90, -360], [150, -355]],
     // abyss: hoogte van de wolkenzee. Buiten de lus valt de berg daarheen weg, binnen de lus staan de toppen
@@ -247,7 +272,10 @@ export const TRACKS = {
     // sky: twee echte sprongen, zie flight.js. base = hoogte van het wolkendek, rise = hoeveel hoger het boven de aanloop hangt; moon = richting van de maan, recht voor je op de aanloop en op de rug; at = rand van de schans, len = meters lucht tot de overkant, h en up = hoogte en oploop van de schans, drop = hoeveel de overkant hoger (+) of lager (-) ligt, slope en run = hoe steil en hoe lang de landing afloopt
     sky: { base: 50, rise: 22, moon: [-0.906, 0.262, 0.333], up: { at: [245, -303], len: 42, h: 6.5, up: 34, drop: 0.5, slope: -0.07, run: 70 }, down: { at: [-107, -175], len: 14, h: 2.2, up: 22, drop: -7, slope: 0.31, run: 150 } },
     mud: [[[302, 226], [252, 138]], [[-345, 118], [-255, 66]], [[85, 195], [-20, 240]]],
-    paths: [{ mud: 0, side: 1, off: 21, ease: 60, post: 46 }, { mud: 1, side: 1, off: 21, ease: 66 }, { mud: 2, side: 1, off: 21, ease: 66 }],
+    paths: [
+      { mud: 0, side: -1, pre: 95, post: 66, bord: 'RICHEL', line: [[0, 0], [0.235, 21.2], [0.581, 28], [0.94, 0]], hoog: [[0, 0], [0.17, 0], [0.42, 9], [0.70, 9], [1, 9]], hops: [[0.69, 1.6, 20, 8, 9]] },
+      { mud: 1, side: 1, off: 21, ease: 66 },
+      { mud: 2, side: 1, bord: 'BULTEN', w: 5, line: [[0, 0], [0.28, 22], [0.72, 22], [1, 0]], hoog: [[0, 0], [0.18, 0.5], [0.32, 3], [0.70, 3], [0.9, 0], [1, 0]], hops: [[0.36, 1.9, 17, 9], [0.53, 2.1, 17, 9], [0.70, 1.9, 17, 9]] }],
     fords: [[[268, 18], 13], [[-404, 290], 13]],
     arch: null, flags: [[300, -323], [-60, 352]],
     land: { mesa: 0.05, tall: 0.62, dune: 1.1, step: 12, rocks: 720, bush: 0, dust: 0.5, kinds: 0.8,

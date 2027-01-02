@@ -13,7 +13,7 @@ import { cleanLight } from './light.js';
 import { cleanModel } from './garage.js';
 import { clamp } from './noise.js';
 
-export const PROTO = 19, MAX = MAX_RACERS, RATE = 20; // PROTO ophogen zodra berichten of rijgedrag veranderen: oud en nieuw kunnen niet samen rijden
+export const PROTO = 20, MAX = MAX_RACERS, RATE = 20; // PROTO ophogen zodra berichten of rijgedrag veranderen: oud en nieuw kunnen niet samen rijden
 export const CODE = 8; // letters in een kamercode
 const SIZE = 46,  LOST = 1.2, WHY = ['', 'oververhit', 'geramd', 'dak', 'val', 'geplet', 'steen', 'wand', 'rots', 'door jou', 'lava'];
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // zonder I en O, die lijken op 1 en 0
@@ -175,7 +175,7 @@ export class Play {
     const age = clamp(race.time - t, 0, 0.4), w = race.world, air = !(s.flags & 8), wreck = !!(s.flags & 1), moved = !fresh && s.respawns !== R.respawns; R.respawns = s.respawns;
     // waar is hij nu, als hij sinds het versturen zo doorreed?
     const P = [s.p[0] + s.v[0] * age, s.p[1], s.p[2] + s.v[2] * age], V = [...s.v], Q = [...s.q]; turn(Q, s.w.map((v) => v * age));
-    if (air) { P[1] += V[1] * age - 0.5 * G * age * age; V[1] -= G * age; } else P[1] += w.height(P[0], P[2]) - w.height(s.p[0], s.p[2]);
+    if (air) { P[1] += V[1] * age - 0.5 * G * age * age; V[1] -= G * age; } else P[1] += (w.decks?.under(P[0], P[2], P[1])?.y ?? w.height(P[0], P[2])) - (w.decks?.under(s.p[0], s.p[2], s.p[1])?.y ?? w.height(s.p[0], s.p[2]));
     if (moved || (c.wrecked && !wreck)) { c.wrecked = 0; c.dead = false; c.second = false; c.upside = 0; c.tumble = 0; c.roll = 0; c.ghost = 1.6; c.respawns++; c.events.push({ t: 'respawn' }); R.jump = true; }
     if (wreck && !c.wrecked) { c.ghost = 0; const mine = this.claims.has(c.id) && race.time - this.claims.get(c.id) < 1.5 && (s.why === 'geramd' || s.why === 'geplet'); if (mine) c.by = race.player; Car.prototype.wreck.call(c, mine && s.why === 'geramd' ? 'door jou' : s.why || 'wand'); }
     const far = Math.hypot(P[0] - c.p[0], P[1] - c.p[1], P[2] - c.p[2]) > 8;
