@@ -171,7 +171,7 @@ export const SHOTS = {
   doof: () => { const o = noise(buf(0.7).length, 625); sweep(o, (t) => 140 + 900 * Math.exp(-t / 0.09), 0.8); env(o, (t) => Math.min(1, t / 0.012) * Math.exp(-t / 0.11)); toPeak(o, 0.9); mix(o, env(filt(noise(o.length, 626), 'bp', 5000, 0.6), (t) => Math.min(1, t / 0.02) * Math.exp(-t / 0.14)), 0.18); return fadeOut(toPeak(o, 0.8), 0.2); },
   // de tijd vertraagt: alles zakt weg
   zak: () => { const o = boomSine(1.8, 170, 24, 0.42, 0.7), w = noise(o.length, 631); sweep(w, (t) => 90 + 1600 * Math.exp(-t / 0.3), 0.6); mix(o, env(w, (t) => Math.min(1, t / 0.05) * Math.exp(-t / 0.5)), 0.8); return fadeOut(toPeak(drive(o, 1.6), 0.85), 0.3); },
-  // alarm als de boost te heet wordt: de noodzoemer uit een cockpit, in felle drietallen. Steeds dezelfde toon, dus geen vrolijk piepje en geen sirene; de tweede is de laatste waarschuwing
+  // alarm als de boost te heet wordt: de noodzoemer uit een cockpit, in lange, harde stoten. Steeds dezelfde toon, dus geen vrolijk piepje en geen sirene; de tweede is de laatste waarschuwing
   alarm0: () => buzzer(0), alarm1: () => buzzer(1),
   start: () => horn(1), aftel: () => horn(0), klik: () => fadeOut(toPeak(mix(hitNoise(0.1, 641, 2400, 1.2, 0.012), boomSine(0.1, 330, 190, 0.02, 0.025), 0.6), 0.6)),
 };
@@ -187,8 +187,8 @@ function timber(s) { const o = buf(1.0), r = rng(s * 23); for (let k = 0, t = 0;
 function landing(s) { const o = boomSine(0.7, 125, 41, 0.05, 0.13); mix(o, hitNoise(0.3, s * 9 + 800, 340, 0.6, 0.05), 2.6); mix(o, modal(0.5, s * 13 + 810, { n: 12, lo: 190, hi: 1900, dec: 0.05, tilt: 0.6 }), 0.16, 0.012); mix(o, hitNoise(0.5, s + 820, 1900, 0.5, 0.11), 0.5, 0.03); drive(o, 1.7); return fadeOut(toPeak(o, 0.9), 0.1); }
 function backfire(s) { const o = buf(0.4), r = rng(s * 3); for (let k = 0, t = 0; k < s; k++) { mix(o, hitNoise(0.2, s * 40 + k + 900, 700 + r() * 500, 0.5, 0.018), 2.6, t); mix(o, boomSine(0.2, 210, 70, 0.012, 0.03), 0.9, t); t += 0.045 + r() * 0.05; } return fadeOut(toPeak(drive(o, 2.6), 0.9), 0.05); }
 // Ligt ruim boven de motor en zonder dreun eronder, anders lijkt het of de motor stottert. Tonen die tegen elkaar schuren (kleine secunde en tritonus) geven de spanning,
-// drie harde stoten vlak na elkaar de haast. n = aantal stoten, on en gap = duur van een stoot en van de stilte erna.
-function buzzer(hi, n = 3, on = 0.062, gap = 0.033) {
+// lange, harde stoten die steeds sneller komen de haast (keuze van Joeri; drie korte stoten viel af). n = aantal stoten, on en gap = duur van een stoot en van de stilte erna.
+function buzzer(hi, n = 1, on = 0.25, gap = 0.035) {
   const o = buf(n * (on + gap)), r = rng(661); for (const [f, a] of [[784, 1], [831, 0.85], [1109, hi ? 0.9 : 0.6], [1568, hi ? 0.5 : 0.2]]) { let ph = r(); for (let i = 0; i < o.length; i++) { ph += f / SR; o[i] += a * (ph % 1 < 0.35 ? 1 : -0.54); } }
   toPeak(o, 1); drive(o, hi ? 2.6 : 1.8); filt(o, 'hp', 620); filt(o, 'pk', 2300, 0.9, { db: hi ? 7 : 4 }); filt(o, 'lp', hi ? 7000 : 5000);
   env(o, (t) => { const u = t % (on + gap); return Math.min(1, u / 0.002) * smooth(on, on - 0.008, u); }); return toPeak(o, 0.85);
