@@ -46,7 +46,7 @@ export class Field {
     this.sort = sort; this.lodAt = lodAt; this.cells = new Map();
     // soft: planten vloeien korrel voor korrel in en uit beeld (zie foliage.js). Elke plant heeft daarbij zijn eigen afstand, zodat ze nooit met een hele rij tegelijk verschijnen.
     const soft = this.soft = !!(mat.userData.soft && lodMat.userData.soft), own = (e, r) => max(r) * (soft ? 0.72 + 0.53 * (Math.abs(Math.sin(e[12] * 12.9898 + e[14] * 78.233) * 43758.5453) % 1) : 1);
-    this.tall = tall || (soft && items.some((i) => i.r > 6)); // kruinen steken boven de rand van een heuvel uit waar hun grond nog achter ligt: die wachten dus niet op de vooraf berekende zichtbaarheid
+    this.tall = tall || soft; this.big = items.some((i) => i.r > 6); // planten en rotsplaten steken boven de rand van een heuvel uit waar hun grond nog achter ligt: die wachten dus niet op de vooraf berekende zichtbaarheid
     for (const { m, r } of items) { const e = m.elements, c = chunkOf(e[12], e[14]); (this.cells.get(c) || this.cells.set(c, []).get(c)).push({ e: Float32Array.from(e), r, x: e[12], y: e[13], z: e[14], max: own(e, r) }); }
     const mk = (g, n, sh, mt = mat) => { const im = new THREE.InstancedMesh(g, mt, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; im.castShadow = sh; im.receiveShadow = sh || !lod; im.count = 0; if (soft) { const h = im.geometry = new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) h.setAttribute(k, g.attributes[k]); h.setIndex(g.index); h.groups = g.groups; im.fade = new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage); im.geometry.setAttribute('aFade', im.fade); } scene.add(im); return im; };
     this.near = mk(geo, items.length, cast); this.far = lod ? mk(lod, items.length, false, lodMat) : null; this.biggest = Math.max(...items.map((i) => max(i.r))) * (soft ? 1.25 : 1);
@@ -55,7 +55,7 @@ export class Field {
   }
   hide() { this.near.visible = false; if (this.far) this.far.visible = false; }
   update(cu) {
-    let n = 0, f = 0; const soft = this.soft, FA = soft && this.near.fade.array, FB = soft && this.far?.fade.array, lodAt = this.lodAt, band = this.tall ? 0.12 : 0.35, A = this.near.instanceMatrix.array, B = this.far?.instanceMatrix.array, far1 = cu.reach, reach = this.biggest * far1 + 46;
+    let n = 0, f = 0; const soft = this.soft, FA = soft && this.near.fade.array, FB = soft && this.far?.fade.array, lodAt = this.lodAt, band = this.big ? 0.12 : 0.35, A = this.near.instanceMatrix.array, B = this.far?.instanceMatrix.array, far1 = cu.reach, reach = this.biggest * far1 + 46;
     // eerst de zichtbare blokken, en alleen die op afstand zetten: invoegen, want het zijn er weinig
     const list = this.live, all = this.order; let k = 0; for (let i = 0; i < all.length; i++) { const e = all[i]; e.d = cu.dist2(e.x, e.z); if (e.d > reach * reach || (!this.tall && !cu.sees(e.c))) continue; let j = k++; if (this.sort) for (; j > 0 && list[j - 1].d > e.d; j--) list[j] = list[j - 1]; list[j] = e; }
     for (let i = 0; i < k; i++) { const l = list[i].l, b = list[i].ball, ins = cu.inBall(b[0], b[1], b[2], b[3]), dark = this.near.castShadow && cu.dist2(b[0], b[2]) < (b[3] + 20) ** 2; // eerst het hele blok: ligt dat buiten beeld, dan hoeft geen enkele plant meer bekeken te worden
