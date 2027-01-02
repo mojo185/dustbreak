@@ -86,7 +86,7 @@ function slabGeo(seed, fine) {
 }
 
 export function buildLandscape(world, root, q, scan = null, plants = null) { // scan = gescande rotsen, zie scan.js; plants = gefotografeerde bladeren, zie foliage.js
-  const scene = new THREE.Group(); root.add(scene); // alles hierin staat stil
+  world.plant(null); const scene = new THREE.Group(); root.add(scene); // alles hierin staat stil
   const terrain = new Terrain(world, scene, q.lod, !q.fine), skin = new MudSkin(world, scene, q), culler = new Culler(world), fields = []; const d = new THREE.Object3D(), r = rng(4242);
   // --- stenen ---
   const rm = rockMaterial(-0.6), vis = world.rocks.filter((k) => !k.hidden);

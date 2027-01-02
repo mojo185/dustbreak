@@ -140,7 +140,8 @@ export function buildJungle(world, scene, q, culler, photos) {
     if (!set.plant[kind] && kind !== 'jong') return; const l = []; for (let t = 0; t < n * 9 && l.length < n; t++) {
       const R = world.routes[r() < 0.85 ? 0 : 1], i = (r() * R.n) | 0, side = (r() < 0.5 ? -1 : 1) * (R.w[i] + from + Math.pow(r(), pow) * reach), x = R.x[i] - R.tz[i] * side + (r() - 0.5) * 2, z = R.z[i] + R.tx[i] * side + (r() - 0.5) * 2;
       if (world.edgeAt(x, z) < from || world.decks?.low(x, z, world.height(x, z)) || world.mudAt(x, z) > 0.45 || vnoise(x * 0.09 + seed, z * 0.09) < patch || world.waterAt(x, z) > 0.05 || inFalls(world.falls, x, z, 5.5) || world.normal(x, z, nn)[1] < steep || (C && C.glow(x, z) < 0.55) || (world.cascades.length && world.sprayAt(x, z) > 2)) continue; const s = size * (0.65 + r() * 0.75); put(l, x, world.height(x, z) - 0.05, z, nn[2] * 0.5, r() * TAU, -nn[0] * 0.5, s, s * (0.8 + r() * 0.35), s, s * 1.6);
-    } if (l.length) fields.push(new Field(scene, l, { ...(kind === 'jong' ? { geo: set.tree(1, false, false, 1), lod: set.tree(1, true, false, 1), lodMat: distant, lodAt: q.high ? 45 : 24 } : shapes(kind)), mat: kind === 'jong' ? tall : low, max: () => max * V, sort: true }));
+    } if (kind === 'jong') world.plant(l.map(({ m: { elements: e }, r }) => ({ x: e[12], y: e[13], z: e[14], dik: 0.3 * r / 1.6, hoog: 8 * r / 1.6 }))); // ook jonge bomen zijn hard
+    if (l.length) fields.push(new Field(scene, l, { ...(kind === 'jong' ? { geo: set.tree(1, false, false, 1), lod: set.tree(1, true, false, 1), lodMat: distant, lodAt: q.high ? 45 : 24 } : shapes(kind)), mat: kind === 'jong' ? tall : low, max: () => max * V, sort: true }));
   }, m = q.high ? 1 : q.lod > 0.6 ? 0.55 : 0.35;
   if (!set.photo) {
     grow('varen', 9000 * m, { from: 0.2, reach: 26, pow: 1.7, patch: 0.30, seed: 3, size: 0.95, max: 78, steep: 0.5 }); grow('gras', 9000 * m, { from: -0.8, reach: 14, pow: 1.5, patch: 0.36, seed: 40, size: 0.8, max: 62 });
